@@ -8,6 +8,30 @@ from build import ROOT,stage_chromium
 sys.path.insert(0,str(ROOT/'desktop'))
 from start import run
 @contextlib.contextmanager
+def temporary_stage():
+    # Windows holds a running executable open until its native cleanup helper
+    # exits. This can briefly outlive the tested browser process, particularly
+    # after an assertion failure. Retry real removal; never ignore a primary
+    # browser-test failure or mark a failed run successful.
+    tmp=tempfile.TemporaryDirectory()
+    try:
+        yield tmp.name
+    finally:
+        primary=sys.exc_info()[0] is not None
+        deadline=time.monotonic()+20
+        while True:
+            try:
+                tmp.cleanup()
+                break
+            except OSError as exc:
+                retry=os.name=='nt' and getattr(exc,'winerror',None) in (5,32,33,145)
+                if not retry or time.monotonic()>=deadline:
+                    if not primary:raise
+                    print('Additional test staging cleanup failure:',exc,flush=True)
+                    break
+                time.sleep(.25)
+
+@contextlib.contextmanager
 def site():
     # Small positive-control endpoint used for the startup interlock negative test.
     with shop() as (url,hits,_result,cv):yield url,hits,cv
@@ -17,7 +41,7 @@ def check(engine,binary):
             def ready(proc,profile): print('Gecko shop:',verified(hits,result,cv),flush=True)
             run(binary,url,headless=True,ready_callback=ready)
         else:
-            with tempfile.TemporaryDirectory() as tmp:
+            with temporary_stage() as tmp:
                 stage=stage_chromium(Path(tmp)/'app')
                 package=stage/'package.json';meta=json.loads(package.read_text());meta['main']='test-entry.cjs';package.write_text(json.dumps(meta),encoding='utf-8')
                 (stage/'test-entry.cjs').write_text((ROOT/'tests/chromium-ui-probe.cjs').read_text(encoding='utf-8').replace('FIXTURE_URL',json.dumps(url)),encoding='utf-8')
@@ -31,11 +55,15 @@ def check(engine,binary):
                     log=stage/'qa-probe.log'
                     if log.is_file():print(log.read_text(encoding='utf-8',errors='replace')[-16000:],flush=True)
                     else:print('Chromium probe did not reach its JS entry point',flush=True)
+                    session_file=stage/'qa-session.txt'
+                    if session_file.is_file():
+                        session_root=Path(session_file.read_text()).parent
+                        deadline=time.monotonic()+16
+                        while session_root.exists() and time.monotonic()<deadline:
+                            time.sleep(.1)
+                        print('Ephemeral test session removed:',not session_root.exists(),flush=True)
                 print('Chromium shop:',verified(hits,result,cv,chromium=True),flush=True)
                 parent=Path((stage/'qa-session.txt').read_text()).parent
-                for _ in range(100):
-                    if not parent.exists():break
-                    time.sleep(.1)
                 assert not parent.exists(),'Ephemeral session directory still exists'
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('engine',choices=['chromium','gecko']);p.add_argument('runtime',type=Path)

@@ -68,12 +68,28 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   // Reproduce the previously untested combination: native popup followed
   // by multi-host redirect and attachment, without committing a document.
   const popupDest=path.join(__dirname,'qa-popup-download.txt');
+  const onFixturePopup=(_event,contents)=>{
+    if(contents.id===win.webContents.id)return;
+    report('Fixture new webContents',contents.id,contents.getType());
+    contents.on('did-start-loading',()=>report('Fixture popup loading',contents.id));
+    contents.on('did-stop-loading',()=>report('Fixture popup stopped',contents.id));
+    contents.on('did-fail-load',(_e,code,_description,_url,mainFrame)=>{if(mainFrame)report('Fixture popup main-frame error',contents.id,code);});
+    contents.once('destroyed',()=>report('Fixture popup destroyed'));
+  };
+  app.on('web-contents-created',onFixturePopup);
   let popupOwner=0;
   first.session.once('will-download',(_event,item,owner)=>{
     popupOwner=owner?.id||0;item.setSavePath(popupDest);
   });
   await first.executeJavaScript("(()=>{window.open("+JSON.stringify(url+'download-redirect')+",'_blank');return true})()",true);
-  const popupFile=await until(async()=>{const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.status==='saved');},'popup attachment');
+  let popupFile;
+  try{
+    popupFile=await until(async()=>{const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.status==='saved');},'popup attachment');
+  }catch(e){
+    const snap=await cmd('snapshot'),jobs=await cmd('tool.fileJobs');
+    report('Popup timeout diagnostic',JSON.stringify({tabCount:snap.tabs.length,busy:snap.busy,status:snap.status,issue:snap.downloadIssue,downloadStates:jobs.value?.files.map(f=>({status:f.status,bytes:f.bytes,total:f.total}))}));
+    throw e;
+  }finally{app.removeListener('web-contents-created',onFixturePopup);}
   assert.ok(popupOwner&&popupOwner!==first.id);
   assert.equal(fs.readFileSync(popupDest,'utf8'),'Privacy Browser download fixture\n');
   assert.equal(popupFile.name,'pb-fixture.txt');
