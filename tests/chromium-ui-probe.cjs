@@ -3,11 +3,20 @@
 const {app,BrowserWindow,webContents}=require('electron');
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
 const url=FIXTURE_URL, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-require('./main.cjs');
+const log=path.join(__dirname,'qa-probe.log');
+function report(...args){try{fs.appendFileSync(log,args.map(x=>x instanceof Error?x.stack||x.message:String(x)).join(' ')+'\n','utf8');}catch{}}
+const originalError=console.error.bind(console);
+console.error=(...args)=>{report(...args);originalError(...args);};
+process.on('uncaughtExceptionMonitor',e=>report('Uncaught:',e));
+process.on('unhandledRejection',e=>{report('Unhandled rejection:',e);app.exit(1);});
+report('Chromium probe entry',process.platform,process.versions.electron);
+try{require('./main.cjs');}catch(e){report('Main load failed:',e);app.exit(1);throw e;}
+report('Main module loaded');
 async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)return v;await sleep(100);}throw Error('Timeout: '+label);}
 (async()=>{
-  await app.whenReady();
+  await app.whenReady();report('Electron ready');
   const win=await until(()=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('index.html')&&!w.webContents.isLoading()),'shell');
+  report('Browser shell ready');
   const cmd=(a,x=null)=>win.webContents.executeJavaScript('window.browserUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
   await until(async()=>(await cmd('snapshot')).tabs.length,'first tab');
   fs.writeFileSync(path.join(__dirname,'qa-session.txt'),app.getPath('sessionData'));

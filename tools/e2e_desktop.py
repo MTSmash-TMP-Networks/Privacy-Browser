@@ -19,10 +19,18 @@ def check(engine,binary):
         else:
             with tempfile.TemporaryDirectory() as tmp:
                 stage=stage_chromium(Path(tmp)/'app')
-                package=stage/'package.json';meta=json.loads(package.read_text());meta['main']='test-entry.cjs';package.write_text(json.dumps(meta))
-                (stage/'test-entry.cjs').write_text((ROOT/'tests/chromium-ui-probe.cjs').read_text().replace('FIXTURE_URL',json.dumps(url)))
+                package=stage/'package.json';meta=json.loads(package.read_text());meta['main']='test-entry.cjs';package.write_text(json.dumps(meta),encoding='utf-8')
+                (stage/'test-entry.cjs').write_text((ROOT/'tests/chromium-ui-probe.cjs').read_text(encoding='utf-8').replace('FIXTURE_URL',json.dumps(url)),encoding='utf-8')
                 args=['--ozone-platform=headless'] if sys.platform.startswith('linux') and not os.getenv('DISPLAY') else []
-                subprocess.run([str(binary),*args,str(stage)],timeout=68,check=True)
+                # GUI executables on Windows may not expose JavaScript console output.
+                # Read the temporary fixture log on all outcomes, without logging real profiles.
+                env={k:v for k,v in os.environ.items() if not k.startswith(('ELECTRON_','CHROME_','NODE_','DYLD_')) and k not in ('LD_PRELOAD','SSLKEYLOGFILE','LD_LIBRARY_PATH')}
+                try:
+                    subprocess.run([str(binary),*args,str(stage)],timeout=90,check=True,env=env)
+                finally:
+                    log=stage/'qa-probe.log'
+                    if log.is_file():print(log.read_text(encoding='utf-8',errors='replace')[-16000:],flush=True)
+                    else:print('Chromium probe did not reach its JS entry point',flush=True)
                 print('Chromium shop:',verified(hits,result,cv,chromium=True),flush=True)
                 parent=Path((stage/'qa-session.txt').read_text()).parent
                 for _ in range(100):

@@ -55,17 +55,19 @@ function startCleaner({dir,token}) {
   return new Promise((resolve,reject)=>{
     const win=process.platform==='win32';
     const command=win?path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'):'/bin/sh';
-    const args=win?['-NoProfile','-NoLogo','-NonInteractive','-Command',windows]:['-c',posix];
+    const args=win?['-NoProfile','-NoLogo','-NonInteractive','-EncodedCommand',Buffer.from(windows,'utf16le').toString('base64')]:['-c',posix];
     const env={...process.env,PB_DIR:dir,PB_PID:String(process.pid),PB_TOKEN:token};
-    const child=spawn(command,args,{env,stdio:['pipe','pipe','ignore'],detached:true,windowsHide:true});
-    let started=false,buf='';
-    const timer=setTimeout(()=>{if(!started){child.kill();reject(Error('Session cleanup helper did not start'));}},15000);
+    const child=spawn(command,args,{env,stdio:['pipe','pipe','pipe'],detached:true,windowsHide:true});
+    let started=false,buf='',errors='';
+    child.stderr.on('data',chunk=>{if(!started)errors=(errors+chunk.toString('utf8')).slice(-2000);});
+    const detail=()=>errors.trim()?': '+errors.trim():'';
+    const timer=setTimeout(()=>{if(!started){child.kill();reject(Error('Session cleanup helper did not start'+detail()));}},15000);
     child.on('error',err=>{clearTimeout(timer);reject(err);});
-    child.on('exit',()=>{if(!started){clearTimeout(timer);reject(Error('Session cleanup helper exited'));}});
+    child.on('close',(code,signal)=>{if(!started){clearTimeout(timer);reject(Error('Session cleanup helper exited ('+(signal||code)+')'+detail()));}});
     child.stdout.on('data',chunk=>{
       buf+=chunk.toString('utf8');
       if(!started&&buf.trim()==='ready'){
-        started=true;clearTimeout(timer);child.stdout.destroy();child.unref();child.stdin.unref?.();
+        started=true;clearTimeout(timer);child.stdout.destroy();child.stderr.destroy();child.unref();child.stdin.unref?.();
         child.stdin.on('error',()=>{});process.once('exit',()=>child.stdin.destroy());resolve();
       }
     });

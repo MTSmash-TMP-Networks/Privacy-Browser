@@ -78,7 +78,7 @@ def publish_source(root, checkout, v):
     run('git','add','--',*paths,cwd=checkout)
     changed=output('git','diff','--cached','--name-only',cwd=checkout)
     if changed:
-        run('git','diff','--cached','--stat',cwd=checkout)
+        run('git','--no-pager','diff','--cached','--stat',cwd=checkout)
         confirm('Vollstaendigen geprueften Quellcode in das OEFFENTLICHE Repository '+REPO+' pushen?')
         login=output('gh','api','user','--jq','.login');uid=output('gh','api','user','--jq','.id')
         run('git','-c','user.name='+login,'-c','user.email='+uid+'+'+login+'@users.noreply.github.com','commit','-m','Privacy Browser '+v+' source and release workflow',cwd=checkout)

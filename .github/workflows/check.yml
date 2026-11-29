@@ -31,6 +31,13 @@ jobs:
       - if: runner.os == 'Linux'
         run: python tools/build.py --engine chromium --sanitize --test --out out-sanitize
       - run: python tools/ci_runtime.py ${{ matrix.target }} vendor.zip --unpack engine
+      - name: Configure verified Linux sandbox helper
+        if: runner.os == 'Linux'
+        run: |
+          test -f engine/chrome-sandbox && test ! -L engine/chrome-sandbox
+          sudo chown root:root engine/chrome-sandbox
+          sudo chmod 4755 engine/chrome-sandbox
+          test "$(stat -c '%u:%g:%a' engine/chrome-sandbox)" = "0:0:4755"
       - run: python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
       - if: runner.os == 'Linux'
         run: |
@@ -55,6 +62,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           dpkg-deb -x dist/Privacy-Browser-0.6.2-Linux-amd64.deb unpacked
+          # dpkg-deb -x as a non-root user cannot restore root ownership.
+          sudo chown root:root unpacked/opt/privacy-browser/chrome-sandbox
+          sudo chmod 4755 unpacked/opt/privacy-browser/chrome-sandbox
+          test "$(stat -c '%u:%g:%a' unpacked/opt/privacy-browser/chrome-sandbox)" = "0:0:4755"
           python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
       - if: runner.os == 'macOS'
         run: pkgutil --expand "dist/Privacy-Browser-0.6.2-macOS-Apple-Silicon.pkg" expanded
