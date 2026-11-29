@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 'use strict';
-const {app,BrowserWindow,WebContentsView,session,ipcMain,Menu,protocol,dialog,shell,nativeImage} = require('electron');
+const {app,BrowserWindow,WebContentsView,session,ipcMain,Menu,protocol,dialog,shell,nativeImage,clipboard} = require('electron');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 protocol.registerSchemesAsPrivileged([{scheme:'privacy-ui',privileges:{standard:true,secure:true}}]);
 const {webURL,address,seal,bindNetwork,partition,publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip} = require('./network.cjs');
@@ -62,7 +62,7 @@ const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()
 function state(){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   const bookmarkURL=historyURL(t?.url);
-  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
+  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
     route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,scraper:scraper.summary()};
 }
@@ -124,7 +124,7 @@ async function startGroup(){
   const route=pool.length?pool[sequence%pool.length]:'';
   const grp={ses,tabs:new Map(),origins:new Set(),trustedHosts:new Set(),unsafeHosts:new Set(),live:true,route,cores:[4,8][randomInt(2)]};
   await ses.setProxy(route?{mode:'fixed_servers',proxyRules:route,proxyBypassRules:'<-loopback>'}:{mode:'system'});
-  const ua=publicUserAgent(ses.getUserAgent());
+  const ua=publicUserAgent(ses.getUserAgent(),app.getVersion());
   app.userAgentFallback=ua;
   ses.setUserAgent(ua,'en-US,en');bindNetwork(ses,grp,adapter,()=>rules,increment,(item,wc)=>{
     const accepted=tools.files.track(item,grp,wc),t=grp.tabs.get(wc.id);
@@ -186,15 +186,11 @@ function register(view,grp,pending='',prime=false){
   });
   wc.setWindowOpenHandler(details=>{
     if(grp!==group||!grp.live||grp.tabs.size>=64||!(webURL(details.url)||details.url==='about:blank'))return {action:'deny'};
-    // A recognized signed download popup needs no opener or wrapper document.
-    // Preserve ordinary popup behavior (including POST bodies) for all other URLs.
-    if(!details.postBody&&chipNavigation(details.url,adapter,rules,nativeId)){
-      void enqueue(()=>group===grp&&grp.live?makeTab(details.url):false);
-      return {action:'deny'};
-    }
+    // Preserve Chromium's native popup/opener, referrer and server navigation.
     return {action:'allow',overrideBrowserWindowOptions:{webPreferences:tabPrefs(grp)},createWindow:options=>{
       const child=new WebContentsView({...options,webPreferences:{...options.webPreferences,...tabPrefs(grp),webContents:options.webContents}});
       const entry=register(child,grp,webURL(details.url)?.href||'');
+      if(beginChip(entry,details.url,'wrapper'))noteChip(entry,'original',details.url);
       select(entry.contents.id);return entry.contents;
     }};
   });
@@ -227,14 +223,16 @@ async function makeTab(url=''){
   const view=new WebContentsView({webPreferences:tabPrefs(grp)}), t=register(view,grp,url,true);
   await t.ready;select(t.contents.id);if(url)go(t,url);return true;
 }
-function go(t,url){
+function go(t,url,directChoice=false){
   if(!t||!webURL(url)||t.contents.isDestroyed()||!group?.live||group.tabs.get(t.contents.id)!==t)return false;
-  // Resolve at the navigation boundary as well as in webRequest. This path
-  // avoids an internal network redirect when opening/pasting a CHIP link.
+  // Default to the server's own flow, preserving any required intermediate
+  // cookies and navigation. Direct signed target is an explicit fallback only.
+  const direct=directChoice?chipNavigation(url,adapter,rules,t.contents.id):null;
+  if(directChoice&&!direct)return false;
   clearChip(t);
   if(beginChip(t,url,'wrapper')){
-    const direct=chipNavigation(url,adapter,rules,t.contents.id);
     if(direct){noteChip(t,'direct',direct);url=direct;}
+    else noteChip(t,'original',url);
   }
   tools.cancelLoginObservation(t);t.url=url;t.pending=url;t.status='';t.downloadIssue=null;panel=false;tools.hide();layout();send();
   t.ready.then(()=>t.contents.loadURL(url)).catch(error=>{if(!t.contents.isDestroyed() && error.code!=='ERR_ABORTED'){t.status='failed';send();}});
@@ -262,8 +260,16 @@ async function command(action,arg){
   if(action==='home')return makeTab(tools.homepage.url);
   if(action==='chipRetry'){
     const raw=t?.chipWrapper;
-    if(!raw||t.chipTrace?.some(x=>x.stage==='download')||!chipNavigation(raw,adapter,rules,t.contents.id))return false;
-    return go(t,raw);
+    if(!raw||t.busy||t.chipTrace?.some(x=>x.stage==='download')||!['direct','original'].includes(arg)||
+       !chipNavigation(raw,adapter,rules,t.contents.id))return false;
+    return go(t,raw,arg==='direct');
+  }
+  if(action==='chipCopyTrace'){
+    if(!t?.chipTrace?.length)return false;
+    // Only the already-redacted local diagnostic, no signed URLs or headers.
+    clipboard.writeText(JSON.stringify({version:app.getVersion(),platform:process.platform,
+      mode:source.mode,proxy:!!group?.route,issue:t.downloadIssue||null,events:t.chipTrace},null,2));
+    return true;
   }
   if(action==='select')return select(arg);
   if(action==='close'){

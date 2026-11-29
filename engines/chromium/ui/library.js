@@ -81,11 +81,12 @@ window.pbTools=(()=>{
     if(trace.length){
       const diagnostic=el('section',undefined,'home-config');
       diagnostic.append(el('h2',tr('CHIP-Download-Diagnose','CHIP download diagnostics')));
-      const stages={wrapper:tr('Downloadlink erkannt','Download link recognized'),direct:tr('Direktes Ziel gewählt','Direct destination selected'),request:tr('Anfrage','Request'),redirect:tr('Weiterleitung','Redirect'),http:tr('Serverantwort','Server response'),complete:tr('Netzwerkanfrage beendet','Request complete'),'network-error':tr('Netzwerkfehler','Network error'),download:tr('Datei-Download gestartet','File download started'),blocked:tr('Schutzregel','Protection rule'),retry:tr('Erneuter Versuch','Retry')};
-      for(const event of trace)diagnostic.append(addRow(stages[event.stage]||event.stage,[event.host,event.http?'HTTP '+event.http:'',event.error,event.reason].filter(Boolean).join(' · '),[]));
-      if(state.chipCanRetry)diagnostic.append(button(tr('CHIP-Downloadziel erneut öffnen','Open CHIP download destination again'),async()=>{
-        const ok=await api.run('chipRetry');if(!ok)feedback(tr('Downloadlink oder Schutzmodus prüfen.','Check download link or protection mode.'));
-      }));
+      const stages={wrapper:tr('Downloadlink erkannt','Download link recognized'),direct:tr('Direktes Ziel gewählt','Direct destination selected'),request:tr('Anfrage','Request'),redirect:tr('Weiterleitung','Redirect'),http:tr('Serverantwort','Server response'),complete:tr('Netzwerkanfrage beendet','Request complete'),'network-error':tr('Netzwerkfehler','Network error'),download:tr('Datei-Download gestartet','File download started'),blocked:tr('Schutzregel','Protection rule'),retry:tr('Erneuter Versuch','Retry'),original:tr('Original-Weiterleitung','Original redirect'),'download-denied':tr('Download nicht zugelassen','Download not accepted')};
+      for(const event of trace)diagnostic.append(addRow(stages[event.stage]||event.stage,[event.host,event.http?'HTTP '+event.http:'',event.error,event.reason,event.content,event.resource].filter(Boolean).join(' · '),[]));
+      diagnostic.append(button(tr('Diagnose kopieren','Copy diagnostics'),async()=>{if(await api.run('chipCopyTrace'))feedback(tr('Diagnose kopiert.','Diagnostics copied.'));}));
+      if(state.chipCanRetry)for(const [choice,label] of [['original',tr('Original-Weiterleitung erneut öffnen','Retry original redirect')],['direct',tr('Direktes CHIP-Downloadziel öffnen','Open direct CHIP download destination')]]){
+        diagnostic.append(button(label,async()=>{const ok=await api.run('chipRetry',choice);if(!ok)feedback(tr('Downloadlink oder Schutzmodus prüfen.','Check download link or protection mode.'));}));
+      }
       diagnostic.append(el('p',tr('Bei HTTP 401, 403 oder 410 bitte einen frischen Downloadlink auf der CHIP-Produktseite erzeugen. Eine beendete Netzwerkanfrage allein bedeutet noch keinen Datei-Download.','For HTTP 401, 403 or 410, generate a fresh download link from the CHIP product page. A completed network request alone is not a file download.')));
       box.append(diagnostic);
     }

@@ -109,7 +109,7 @@ def verified(hits,result,cv,chromium=False):
         for _,p,headers,_ in events:
             if p=='/':
                 ua=next((v for k,v in headers.items() if k.lower()=='user-agent'),'')
-                assert 'Chrome/' in ua and 'privacybrowser/' not in ua.lower() and 'privacy-browser/' not in ua.lower() and 'electron/' not in ua.lower(),ua
+                assert 'Chrome/' in ua and 'PrivacyBrowser/' in ua and 'electron/' not in ua.lower() and ua.count('PrivacyBrowser/')==1,ua
     assert r['etag']=='"stock"',r
     assert not any(p=='/tracking-pixel.gif' for _,p,_,_ in events),events
     assert any(p=='/checkout' and 'localhost' in host and body==b'cart=lamp' for host,p,_,body in events),events

@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {FileDownloads,safeName}=require('../engines/chromium/file-downloads.cjs');
-const {publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip,bindNetwork,seal}=require('../engines/chromium/network.cjs');
+const {publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip,requestOwners,responseKind,bindNetwork,seal}=require('../engines/chromium/network.cjs');
 require('../engines/gecko/extension/policy-data.js');require('../engines/gecko/extension/reviewed.js');require('../engines/gecko/extension/adapter.js');
 const adapter=makePrivacyAdapter(policyData);
 const signed='https://www.chip.de/downloads/getfile/fluentcleaner_351051?t=1795985890&v=3600&deliver=web&dl=test%3D&s=3c2f693676783f4c7c189d7f172077b6&src=d3d3LmNoaXAuZGU%253D';
@@ -18,11 +18,12 @@ class Item extends EventEmitter{
   cancel(){this.cancelled=true;this.emit('done',{},'cancelled');}
 }
 function group(){return {live:true,tabs:new Map([[1,{contents:{id:1,getURL:()=> 'https://www.chip.de/'},pending:'https://x.chip.de/'}]]),origins:new Set()};}
-test('public Chromium UA removes all branding variants but preserves platform and version',()=>{
+test('public Chromium UA advertises current browser once without Electron',()=>{
   const base='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.109 Safari/537.36';
   for(const p of ['PrivacyBrowser','privacy-browser','Privacy Browser','Electron'])
-    assert.equal(publicUserAgent(base.replace(' Chrome/',' '+p+'/0.6.3 Chrome/')),base);
-  assert.equal(publicUserAgent(base),base);
+    assert.equal(publicUserAgent(base.replace(' Chrome/',' '+p+'/0.6.3 Chrome/'),'0.6.7'),base+' PrivacyBrowser/0.6.7');
+  assert.equal(publicUserAgent(base,'0.6.7'),base+' PrivacyBrowser/0.6.7');
+  assert.equal(publicUserAgent(publicUserAgent(base,'0.6.7'),'0.6.7'),base+' PrivacyBrowser/0.6.7');
 });
 test('exact CHIP wrapper preserves signed query and rejects arbitrary, malformed or duplicate destinations',()=>{
   assert.equal(chipDownloadTarget(wrap()),signed);
@@ -37,12 +38,12 @@ function fakeSession(){
   s.webRequest={onBeforeRequest(_f,cb){s.before=cb;},onBeforeSendHeaders(){},onHeadersReceived(){}};
   return s;
 }
-test('redirect compatibility respects both hosts, mode, request kind and method',async()=>{
+test('original navigation follows ordinary filter rules; direct selection is separate',async()=>{
   const g=group(),s=fakeSession(),events=[];
   const config={mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''};
   bindNetwork(s,g,adapter,()=>adapter.parseConfig(config),x=>events.push(x));
   const req=(changes={})=>new Promise(resolve=>s.before({url:wrap(),resourceType:'mainFrame',webContentsId:1,method:'GET',...changes},resolve));
-  assert.deepEqual(await req(),{redirectURL:signed});
+  assert.deepEqual(await req(),{cancel:false});
   config.blocked='x.chip.de';assert.deepEqual(await req(),{cancel:true});
   assert.equal(g.tabs.get(1).downloadIssue.reason,'rule');
   config.blocked='www.chip.de';assert.deepEqual(await req(),{cancel:false});
@@ -106,14 +107,58 @@ test('realistic CHIP long signed link remains byte-for-byte intact at navigation
   assert.deepEqual(tab.chipTrace.map(x=>[x.stage,x.host,x.http||0]),[['wrapper','x.chip.de',0],['direct','www.chip.de',0],['http','www.chip.de',403],['network-error','www.chip.de',0]]);
   assert.ok(!JSON.stringify(tab.chipTrace).includes('126177'));
   assert.ok(!JSON.stringify(tab.chipTrace).includes('src='));
-  for(let i=0;i<25;i++)noteChip(tab,'http',inner,{http:200+i});
-  assert.equal(tab.chipTrace.length,16);clearChip(tab);assert.deepEqual(tab.chipTrace,[]);
+  for(let i=0;i<40;i++)noteChip(tab,'http',inner,{http:200+i});
+  assert.equal(tab.chipTrace.length,32);clearChip(tab);assert.deepEqual(tab.chipTrace,[]);
 });
 test('request ownership supports Electron optional webContents ID without trusting anonymous downloads',async()=>{
   const g=group(),s=fakeSession();
   const cfg=adapter.parseConfig({mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''});
   bindNetwork(s,g,adapter,()=>cfg,()=>{});
   const req=changes=>new Promise(resolve=>s.before({url:wrap(),resourceType:'mainFrame',method:'GET',...changes},resolve));
-  assert.deepEqual(await req({webContents:{id:1}}),{redirectURL:signed});
+  assert.deepEqual(await req({webContents:{id:1}}),{cancel:false});
   assert.deepEqual(await req({}),{cancel:true});
+});
+
+test('redirect provenance survives missing Electron ownership only for exact native request chain',()=>{
+  const g=group();let time=0;
+  const o=requestOwners(g,()=>time);
+  const first={id:13,url:wrap(),resourceType:'mainFrame',webContentsId:1};
+  const missing={id:13,url:wrap(),resourceType:'mainFrame'};
+  assert.equal(o.tab(missing),undefined);
+  o.allow(first,o.tab(first));
+  assert.equal(o.tab(missing),g.tabs.get(1));
+  assert.equal(o.tab({...missing,url:'https://evil.example/'}),undefined);
+  assert.equal(o.tab({...missing,id:14}),undefined);
+  assert.equal(o.tab({...missing,webContentsId:999}),undefined);
+  assert.equal(o.tab({...missing,webContentsId:1,webContents:{id:999}}),undefined);
+  assert.equal(o.tab({...missing,resourceType:'xhr'}),undefined);
+  o.redirect({...missing,redirectURL:signed});
+  const next={...missing,url:signed};
+  assert.equal(o.tab(next),g.tabs.get(1));o.allow(next,o.tab(next));
+  assert.equal(o.tab(missing),undefined);
+  time=10*60*1000+1;assert.equal(o.tab(next),undefined);
+  o.allow(first,o.tab(first));o.finish(first);assert.equal(o.tab(missing),undefined);
+  o.allow(first,o.tab(first));g.tabs.delete(1);assert.equal(o.tab(missing),undefined);
+});
+test('known redirect request remains filterable when Electron omits tab ID',async()=>{
+  const g=group(),s=fakeSession(),input={mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''};
+  s.webRequest.onBeforeRedirect=(_f,cb)=>s.redirect=cb;
+  s.webRequest.onCompleted=(_f,cb)=>s.complete=cb;
+  bindNetwork(s,g,adapter,()=>adapter.parseConfig(input),()=>{});
+  const req=d=>new Promise(resolve=>s.before(d,resolve));
+  const first={id:9,url:wrap(),resourceType:'mainFrame',method:'GET',webContentsId:1};
+  const next={id:9,url:signed,resourceType:'mainFrame',method:'GET'};
+  assert.deepEqual(await req(first),{cancel:false});
+  s.redirect({...first,redirectURL:signed,statusCode:302});
+  input.blocked='www.chip.de';assert.deepEqual(await req(next),{cancel:true});
+  input.blocked='';assert.deepEqual(await req(next),{cancel:true});
+  const again={...first,id:10},later={...next,id:10};
+  assert.deepEqual(await req(again),{cancel:false});
+  s.redirect({...again,redirectURL:signed,statusCode:302});
+  assert.deepEqual(await req(later),{cancel:false});
+  s.complete({...later,statusCode:200});
+  assert.deepEqual(await req(later),{cancel:true});
+  assert.deepEqual(await req(next),{cancel:true});
+  assert.equal(responseKind({'Content-Disposition':['attachment; filename="private.exe"']}),'attachment');
+  assert.equal(responseKind({'content-type':['text/html; charset=utf-8']}),'html');
 });

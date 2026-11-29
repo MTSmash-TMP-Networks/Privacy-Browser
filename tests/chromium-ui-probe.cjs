@@ -45,7 +45,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await sleep(300);assert.ok(!first.isDestroyed(),'terminating a short-lived worker must not close its tab');
   console.log('PASS new tab, shared cart and short-lived workers');
   const ua=await first.executeJavaScript('navigator.userAgent');
-  assert.match(ua,/Chrome\//);assert.doesNotMatch(ua,/Privacy[- ]?Browser\/|Electron\//i);
+  assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());
   // Test-only save path override, registered after the real download manager.
   const dest=path.join(__dirname,'qa-file-download.txt');
@@ -62,6 +62,23 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal((await cmd('tool.fileControl',{id:file.id,action:'remove'})).ok,true);
   assert.ok(fs.existsSync(dest),'Removing the list entry must not delete the saved file');
   console.log('PASS native file download, cross-origin redirects, download manager and safe list removal');
+  // Reproduce the previously untested combination: native popup followed
+  // by multi-host redirect and attachment, without committing a document.
+  const popupDest=path.join(__dirname,'qa-popup-download.txt');
+  let popupOwner=0;
+  first.session.once('will-download',(_event,item,owner)=>{
+    popupOwner=owner?.id||0;item.setSavePath(popupDest);
+  });
+  await first.executeJavaScript("(()=>{window.open("+JSON.stringify(url+'download-redirect')+",'_blank');return true})()",true);
+  const popupFile=await until(async()=>{const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.status==='saved');},'popup attachment');
+  assert.ok(popupOwner&&popupOwner!==first.id);
+  assert.equal(fs.readFileSync(popupDest,'utf8'),'Privacy Browser download fixture\n');
+  assert.equal(popupFile.name,'pb-fixture.txt');
+  assert.equal((await cmd('snapshot')).tabs.length,3);
+  assert.equal((await cmd('tool.fileControl',{id:popupFile.id,action:'remove'})).ok,true);
+  assert.equal(await cmd('close',popupOwner),true);
+  assert.equal((await cmd('snapshot')).selected,first.id);
+  console.log('PASS native popup, multi-host redirect, attachment download and tab ownership');
   assert.equal(await cmd('go',url+'html-analysis'),true);
   await until(async()=>{const s=await cmd('snapshot');return s.url===url+'html-analysis'&&!s.busy&&first.getURL()===s.url&&!first.isLoading();},'HTML fixture');
   assert.equal((await cmd('tool.open','analysis')).ok,true);

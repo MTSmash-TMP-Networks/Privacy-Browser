@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.6 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.7 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -43,3 +43,5 @@ Version 0.6.4: Native Datei-Downloads bleiben an einen registrierten Tab und des
 Version 0.6.5: Die Startseiten-Einstellung liegt im vorhandenen AES-GCM-Profil; kein automatischer Abruf vor Entsperrung. Nur ausdruecklich gespeicherte HTTP(S)-Adressen ohne eingebettete Zugangsdaten sind zulaessig. Der lokale DOM-Inspektor arbeitet im isolierten Renderer-Kontext, begrenzt seine Ausgabe und liest keine Formularwerte, Skripttexte, Cookies, Storage oder HTTP-Header. Links werden ohne Query und Fragment dargestellt. Analyseberichte werden nicht dauerhaft gespeichert oder gesendet. Die Sandbox, Update-Signatur und bestehenden Netzwerkregeln bleiben unveraendert.
 
 Version 0.6.6: CHIP-Zielauflösung zusätzlich an der Browser-Navigationsgrenze und bei erkannten GET-Download-Popups. Beide Hosts müssen im ausgewogenen Modus den Regeln entsprechen. Signierte Ziel-URL bleibt unverändert; keine generische Freigabe von Redirects oder anonyme Download-Zuordnung. Diagnose ausschließlich lokal im aktiven Tab, maximal 16 Ereignisse, nur Host, Statuscode und fest begrenzte Fehler-/Regelbezeichnungen; keine URL-Parameter, Cookie-/Headerwerte oder Dateiinhalte. Wiederholen nur auf Benutzeraktion, kein automatischer Retry und keine Lockerung der Sandbox oder Zertifikatsprüfung.
+
+Version 0.6.7: Der User-Agent enthält wieder den Produktnamen und die tatsächliche Versionsnummer, was Wiedererkennung des Browserprodukts erleichtert, aber keine eindeutige Benutzerkennung hinzufügt. Die CHIP-Originalnavigation ist erneut Standard. Direkte Zielauflösung nur nach expliziter Benutzeraktion und unveränderter Prüfung beider Hosts. Ausschließlich bereits zugelassene Hauptframe-Anfragen erhalten eine zeitlich und mengenmäßig begrenzte native Anfrage-ID-Zuordnung; Folgeziel muss durch denselben nativen Redirect gemeldet worden sein und wird erneut gefiltert. Unbekannte Anfragen und Downloads ohne gültigen Tab werden nicht freigegeben. Diagnosen bleiben lokal und enthalten nur begrenzte Statusangaben und Hosts; Kopieren nur auf ausdrückliche Aktion im Browser-Chrome.

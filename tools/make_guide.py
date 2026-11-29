@@ -23,7 +23,7 @@ for name,f in [('OS','OpenSans-Regular.ttf'),('OSB','OpenSans-Semibold.ttf')]:
 pdfmetrics.registerFontFamily('OS',normal='OS',bold='OSB')
 W,H=A4
 c=canvas.Canvas(str(path),pagesize=A4,invariant=1,pageCompression=1)
-c.setTitle('Privacy Browser 0.6.6 – Kurzanleitung');c.setAuthor('Privacy Browser')
+c.setTitle('Privacy Browser 0.6.7 – Kurzanleitung');c.setAuthor('Privacy Browser')
 ink='#171724';muted='#45495b';blue='#174a97';light='#e0e4ed'
 def label(x,top,s,size=9,colour=ink,font='OS'):
     c.setFillColor(HexColor(colour));c.setFont(font,size);c.drawString(x,H-top,s)
@@ -34,7 +34,7 @@ def rule(top):c.setStrokeColor(HexColor(light));c.setLineWidth(.65);c.line(43,H-
 c.setFillColor(HexColor(blue));c.rect(0,H-7,W,7,fill=1,stroke=0)
 label(43,45,'KURZANLEITUNG',8.8,blue,'OSB')
 c.setFont('OS',8.8);c.setFillColor(HexColor(muted));c.drawRightString(W-43,H-45,'28. November 2026')
-label(42,88,'Privacy Browser 0.6.6',32,ink,'OSB')
+label(42,88,'Privacy Browser 0.6.7',32,ink,'OSB')
 para(44,105,W-88,'Videos von Instagram und Facebook auf dem eigenen Gerät speichern.',11.4,16)
 rule(138)
 label(43,166,'Ein Reel oder Video als MP4 speichern',17.3,ink,'OSB')
