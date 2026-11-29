@@ -339,7 +339,7 @@ Promise.all([app.whenReady(),cleaner]).then(async()=>{
   Menu.setApplicationMenu(null);
   const ui=session.fromPartition(partition(),{cache:false});seal(ui);seal(session.defaultSession);
   session.defaultSession.webRequest.onBeforeRequest({urls:['<all_urls>']},(_d,cb)=>cb({cancel:true}));
-  const assets=new Map([['index.html','text/html; charset=utf-8'],['ui.js','text/javascript; charset=utf-8'],['ui.css','text/css; charset=utf-8'],['library.js','text/javascript; charset=utf-8'],['words.js','text/javascript; charset=utf-8'],['chrome.js','text/javascript; charset=utf-8'],['chrome.css','text/css; charset=utf-8'],['tmp-scraper.png','image/png'],['privacy-browser.png','image/png'],['about.css','text/css; charset=utf-8'],['about.js','text/javascript; charset=utf-8'],...ABOUT_ROUTES.map(n=>[n,'text/html; charset=utf-8'])]);
+  const assets=new Map([['index.html','text/html; charset=utf-8'],['ui.js','text/javascript; charset=utf-8'],['ui.css','text/css; charset=utf-8'],['library.js','text/javascript; charset=utf-8'],['words.js','text/javascript; charset=utf-8'],['chrome.js','text/javascript; charset=utf-8'],['chrome.css','text/css; charset=utf-8'],['tmp-scraper.png','image/png'],['privacy-browser.png','image/png'],['tmp-networks-logo.png','image/png'],['about.css','text/css; charset=utf-8'],['about.js','text/javascript; charset=utf-8'],...ABOUT_ROUTES.map(n=>[n,'text/html; charset=utf-8'])]);
   const allowed=new Set([...assets.keys()].map(n=>'privacy-ui://shell/'+n));
   ui.protocol.handle('privacy-ui',async req=>{
     if(req.method!=='GET'||!allowed.has(req.url))return new Response(null,{status:404});

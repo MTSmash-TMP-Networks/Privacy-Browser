@@ -48,9 +48,9 @@ body.tmp-tools-open main{max-width:1240px;margin:0 auto;padding:0 30px 48px}
 .tmp-toolbrand{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:18px;min-height:72px;padding:16px 24px;background:linear-gradient(112deg,#101c2b 12%,#0b1828 56%,#123859);border:1px solid #26445e;border-top:0;border-radius:0 0 16px 16px;color:#fff}
 .tmp-toolbrand::before,.tmp-toolbrand::after{content:"";position:absolute;z-index:-1;width:62%;height:280px;border-radius:50%;right:-3%;top:-252px;transform:rotate(-12deg);border:27px solid #1d6fa36b;pointer-events:none}
 .tmp-toolbrand::after{right:-14%;top:-242px;border-width:52px;border-color:#1a507d50}
-.tmp-brandname{font-size:clamp(19px,3vw,30px);font-weight:900;letter-spacing:-.045em;white-space:nowrap;line-height:1}
-.tmp-brandname b{color:#4bb5e3;font-weight:900}.tmp-brand-o{display:inline-block;color:transparent;position:relative;width:.74em}.tmp-brand-o::before{content:"";position:absolute;width:.69em;height:.69em;background:#fff;border-radius:50%;left:.025em;top:.025em}
-.tmp-branddivider{width:1px;height:25px;background:#7891ab}.tmp-product{font-size:14px;color:#d1dfef;white-space:nowrap}
+.tmp-brand-logo{display:block;width:clamp(160px,28vw,300px);max-width:100%;min-width:0;height:auto;flex:0 1 auto;object-fit:contain}
+
+.tmp-branddivider{width:1px;height:25px;flex:none;background:#7891ab}.tmp-product{font-size:14px;flex:none;color:#d1dfef;white-space:nowrap}
 .tmp-toolbody{padding-top:28px}.tmp-title{display:flex;align-items:center;gap:15px;min-width:0}
 #toolbox h1{font-size:clamp(28px,4vw,42px);font-weight:760;letter-spacing:-.04em;line-height:1.15;margin:0;overflow-wrap:anywhere}
 .tmp-title-icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border:1px solid var(--tmp-accent);border-radius:13px;background:var(--tmp-card);color:var(--tmp-accent)}

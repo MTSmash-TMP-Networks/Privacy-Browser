@@ -29,3 +29,19 @@ test('brand asset formats contain real platform icon members',()=>{
   let at=8;const types=[];while(at<icns.length){types.push(icns.subarray(at,at+4).toString());const n=icns.readUInt32BE(at+4);assert.ok(n>8&&at+n<=icns.length);at+=n;}
   assert.deepEqual(types,['icp4','icp5','icp6','ic07','ic08','ic09','ic10']);assert.equal(at,icns.length);
 });
+
+test('shared tools header uses the byte-exact supplied TMP Networks logo offline',()=>{
+  const ui=path.resolve(__dirname,'../engines/chromium/ui');
+  const asset=fs.readFileSync(path.join(ui,'tmp-networks-logo.png'));
+  assert.equal(asset.length,6806);
+  assert.equal(asset.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  assert.equal(asset.readUInt32BE(16),1024);assert.equal(asset.readUInt32BE(20),98);
+  assert.equal(require('node:crypto').createHash('sha256').update(asset).digest('hex'),'2f5a8146654f812ff73ca25c8bc223fb72a50f8c8a8aabace636b743868db77c');
+  const html=fs.readFileSync(path.join(ui,'index.html'),'utf8');
+  assert.match(html,/<img class="tmp-brand-logo" src="tmp-networks-logo\.png" alt="TMP Networks" width="1024" height="98"/);
+  assert.doesNotMatch(html,/tmp-brandname|tmp-brand-o/);
+  const css=fs.readFileSync(path.join(ui,'ui.css'),'utf8');
+  assert.doesNotMatch(css,/\.tmp-brandname|\.tmp-brand-o\b/);
+  const main=fs.readFileSync(path.join(ui,'../main.cjs'),'utf8');
+  assert.ok(main.includes("['tmp-networks-logo.png','image/png']"));
+});

@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.8 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.9 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -49,3 +49,5 @@ Version 0.6.7: Der User-Agent enthält wieder den Produktnamen und die tatsächl
 Version 0.6.8: Nach einem plattformübergreifenden Popup-Testfehler wurde die bereits in 0.6.7 geprüfte CDP-Initialisierungsreihenfolge wiederhergestellt. Die Cookie-Controls müssen vor der Netzfreigabe erfolgreich installiert sein. Die weitere Dokument-/Related-Target-Initialisierung und Sandbox bleiben aktiv. Hauptnavigationen werden anhand ihres Ziel-Ursprungs und der bestehenden Tab-/Request-ID-Zuordnung geprüft, ohne einen möglicherweise zerstörten alten Frame auszulesen. Keine Domainfreigabe und kein Sicherheits-Timeout-Fallback. Das neue lokale Werkzeugdesign verwendet feste SVG-Pfade, Textknoten und CSS, keine fremden Ressourcen.
 
 0.6.8 (Initialisierungsreihenfolge): Electron 45.5.0 erzeugt native WebContents auch für OpenURLFromTab. Die ursprüngliche Navigation wird nicht neu ausgelöst. Network.setCookieControls muss vor der Netzfreigabe erfolgreich sein; die Renderer-Antwort auf Network.enable ist danach abzuwarten, weil sie von der ersten Navigation abhängen kann. Die Netzfreigabe bleibt an die registrierte Sitzung und Tab-ID gebunden. Festhängende Initialisierung endet nach 20 Sekunden mit Fehler; keine zeitbasierte Freigabe. Fehlgeschlagene Tabs erhalten keine weiteren Netzwerkanfragen oder Downloads. Die übrige CDP-Initialisierung und Sandbox bleiben aktiv. Keine Domain- oder Zertifikatsausnahmen. Release-Skript verlangt zusätzlich erfolgreiche Browser checks für den exakten Commit.
+
+Version 0.6.9: Originales TMP-Networks-PNG als lokales, mitgeliefertes Asset in der vorhandenen expliziten privacy-ui-Asset-Liste. Keine externen Bildabrufe, keine CSP-Lockerung, keine neuen Berechtigungen oder Änderungen der Navigation und Sitzungsverwaltung.

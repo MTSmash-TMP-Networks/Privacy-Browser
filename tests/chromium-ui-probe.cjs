@@ -62,7 +62,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await until(()=>win.webContents.executeJavaScript("document.querySelector('[data-download-id]')?.textContent.includes('pb-fixture.txt')"),'download manager UI');
   const styled=await win.webContents.executeJavaScript("(()=>{const r=document.querySelector('.download-row');return !!r && r.dataset.status==='saved' && !!r.querySelector('.tmp-file-icon svg') && !!r.querySelector('.tmp-file-state svg') && !!document.querySelector('.tmp-toolbrand') && document.body.classList.contains('tmp-tools-open') && getComputedStyle(r).display==='grid' && parseFloat(getComputedStyle(r).borderTopLeftRadius)>=10 && [...document.querySelectorAll('.toolnav button')].every(n=>!!n.querySelector('svg'));})()");
   assert.equal(styled,true,'TMP branded download cards and navigation');
-  console.log('PASS TMP branded library, local SVG icons and download card styles');
+  await until(()=>win.webContents.executeJavaScript("(()=>{const img=document.querySelector('.tmp-toolbrand img.tmp-brand-logo');if(!img||!img.complete||img.naturalWidth!==1024||img.naturalHeight!==98||img.src!=='privacy-ui://shell/tmp-networks-logo.png')return false;const rect=img.getBoundingClientRect();return rect.width>0&&rect.height>0&&Math.abs(rect.width/rect.height-1024/98)<0.05&&!document.querySelector('.tmp-brandname,.tmp-brand-o');})()"),'local original TMP Networks logo visible with correct aspect ratio');
+  console.log('PASS TMP branded library, original local wordmark, SVG icons and download card styles');
   assert.equal((await cmd('tool.close')).ok,true);
   assert.equal((await cmd('tool.fileControl',{id:file.id,action:'remove'})).ok,true);
   assert.ok(fs.existsSync(dest),'Removing the list entry must not delete the saved file');
