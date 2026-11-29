@@ -38,7 +38,17 @@ jobs:
           sudo chown root:root engine/chrome-sandbox
           sudo chmod 4755 engine/chrome-sandbox
           test "$(stat -c '%u:%g:%a' engine/chrome-sandbox)" = "0:0:4755"
-      - run: python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
+      - name: Install virtual desktop for Linux UI tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth dbus-x11
+      - name: Chromium end-to-end test (Linux virtual desktop)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
+      - name: Chromium end-to-end test (native desktop)
+        if: runner.os != 'Linux'
+        run: python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
       - if: runner.os == 'Linux'
         run: |
           python tools/ci_runtime.py gecko-linux-x64 vendor-gecko.tar.xz --unpack vendor-gecko
@@ -48,9 +58,9 @@ jobs:
           python tools/test_gecko_identity.py vendor-gecko/firefox
           sudo apt-get update
           sudo apt-get install -y ffmpeg libnss3-tools
-          python tools/test_browser_tools.py engine/electron
-          python tools/test_meta_videos.py engine/electron
-          python tools/test_proxy.py engine/electron
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_browser_tools.py engine/electron
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_meta_videos.py engine/electron
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_proxy.py engine/electron
           python packaging/gecko_deb.py
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -66,7 +76,7 @@ jobs:
           sudo chown root:root unpacked/opt/privacy-browser/chrome-sandbox
           sudo chmod 4755 unpacked/opt/privacy-browser/chrome-sandbox
           test "$(stat -c '%u:%g:%a' unpacked/opt/privacy-browser/chrome-sandbox)" = "0:0:4755"
-          python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
       - if: runner.os == 'macOS'
         run: pkgutil --expand "dist/Privacy-Browser-0.6.2-macOS-Apple-Silicon.pkg" expanded
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two loopback SOCKS5 relays, a real document per exit and a dead-exit negative control."""
-import argparse,contextlib,json,select,socket,socketserver,struct,subprocess,tempfile,threading
+import argparse,contextlib,json,os,select,socket,socketserver,struct,subprocess,sys,tempfile,threading
 from pathlib import Path
 from build import stage_chromium
 from functional_site import shop
@@ -48,7 +48,8 @@ const cmd=(a,x=null)=>win.webContents.executeJavaScript('window.browserUI.run('+
         if product_asar:
             entry=app/'drive.cjs'
             entry.write_text(entry.read_text().replace("require('./main.cjs')", 'require('+json.dumps(str(product_asar.resolve()/'main.cjs'))+')', 1))
-        subprocess.run([str(binary),*(args if args is not None else ['--ozone-platform=headless']),str(app)],check=True,timeout=105,env=env)
+        default_args=['--ozone-platform=headless'] if sys.platform.startswith('linux') and not (env if env is not None else os.environ).get('DISPLAY') else []
+        subprocess.run([str(binary),*(args if args is not None else default_args),str(app)],check=True,timeout=105,env=env)
 def check(binary):
     with shop() as (url,hits,_,_cv):
         port=int(url.split(':')[-1].split('/')[0])
