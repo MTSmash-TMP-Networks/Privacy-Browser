@@ -86,7 +86,7 @@ function openAbout(){
   const w=new BrowserWindow({parent:win,modal:true,show:false,title:de?'Über Privacy Browser':'About Privacy Browser',
     width:650,height:535,minWidth:450,minHeight:400,backgroundColor:'#f3f8fd',autoHideMenuBar:true,icon,
     webPreferences:{...seals,session:win.webContents.session}});
-  aboutWindow=w;w.setMenu(null);
+  aboutWindow=w;if(process.platform!=='darwin')w.setMenu(null);
   w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   w.webContents.on('will-navigate',e=>e.preventDefault());
   w.webContents.on('will-frame-navigate',e=>e.preventDefault());
