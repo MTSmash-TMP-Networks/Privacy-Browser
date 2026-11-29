@@ -1,0 +1,91 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {FileDownloads,safeName}=require('../engines/chromium/file-downloads.cjs');
+const {publicUserAgent,chipDownloadTarget,bindNetwork,seal}=require('../engines/chromium/network.cjs');
+require('../engines/gecko/extension/policy-data.js');require('../engines/gecko/extension/reviewed.js');require('../engines/gecko/extension/adapter.js');
+const adapter=makePrivacyAdapter(policyData);
+const signed='https://www.chip.de/downloads/getfile/fluentcleaner_351051?t=1795985890&v=3600&deliver=web&dl=test%3D&s=3c2f693676783f4c7c189d7f172077b6&src=d3d3LmNoaXAuZGU%253D';
+const wrap=(v=signed)=>'https://x.chip.de/intern/dl/?url='+encodeURIComponent(v)+'&a001=tracking';
+class Item extends EventEmitter{
+  constructor(file=''){super();this.file=file;this.n=0;this.paused=false;this.cancelled=false;this.name='file.txt';}
+  getURL(){return 'https://files.example/file?secret=never-log';}getFilename(){return this.name;}
+  getReceivedBytes(){return this.n;}getTotalBytes(){return 4096;}getSavePath(){return this.file;}
+  canResume(){return true;}isPaused(){return this.paused;}
+  setSaveDialogOptions(o){this.options=o;}
+  pause(){this.paused=true;this.emit('updated',{},'progressing');}
+  resume(){this.paused=false;this.emit('updated',{},'progressing');}
+  cancel(){this.cancelled=true;this.emit('done',{},'cancelled');}
+}
+function group(){return {live:true,tabs:new Map([[1,{contents:{id:1,getURL:()=> 'https://www.chip.de/'},pending:'https://x.chip.de/'}]]),origins:new Set()};}
+test('public Chromium UA removes all branding variants but preserves platform and version',()=>{
+  const base='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.109 Safari/537.36';
+  for(const p of ['PrivacyBrowser','privacy-browser','Privacy Browser','Electron'])
+    assert.equal(publicUserAgent(base.replace(' Chrome/',' '+p+'/0.6.3 Chrome/')),base);
+  assert.equal(publicUserAgent(base),base);
+});
+test('exact CHIP wrapper preserves signed query and rejects arbitrary, malformed or duplicate destinations',()=>{
+  assert.equal(chipDownloadTarget(wrap()),signed);
+  for(const v of [signed.replace('www.chip.de','evil.example'),signed.replace('https:','http:'),signed.replace('www.chip.de','www.chip.de.evil.example'),signed.replace('www.chip.de','user@www.chip.de'),signed.replace('getfile','login'),signed+'&s=duplicate',signed+'#fragment',signed.replace('deliver=web','deliver=other'),signed.replace('&s=','&bad=')])
+    assert.equal(chipDownloadTarget(wrap(v)),null,v);
+  assert.equal(chipDownloadTarget(wrap().replace('x.chip.de','x.chip.de.evil.example')),null);
+  assert.equal(chipDownloadTarget(wrap()+'&url='+encodeURIComponent(signed)),null);
+});
+function fakeSession(){
+  const s=new EventEmitter();
+  for(const n of ['setSpellCheckerEnabled','setSpellCheckerLanguages','setPermissionCheckHandler','setPermissionRequestHandler','setDevicePermissionHandler','setDisplayMediaRequestHandler'])s[n]=()=>{};
+  s.webRequest={onBeforeRequest(_f,cb){s.before=cb;},onBeforeSendHeaders(){},onHeadersReceived(){}};
+  return s;
+}
+test('redirect compatibility respects both hosts, mode, request kind and method',async()=>{
+  const g=group(),s=fakeSession(),events=[];
+  const config={mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''};
+  bindNetwork(s,g,adapter,()=>adapter.parseConfig(config),x=>events.push(x));
+  const req=(changes={})=>new Promise(resolve=>s.before({url:wrap(),resourceType:'mainFrame',webContentsId:1,method:'GET',...changes},resolve));
+  assert.deepEqual(await req(),{redirectURL:signed});
+  config.blocked='x.chip.de';assert.deepEqual(await req(),{cancel:true});
+  assert.equal(g.tabs.get(1).downloadIssue.reason,'rule');
+  config.blocked='www.chip.de';assert.deepEqual(await req(),{cancel:false});
+  config.blocked='';config.mode='strict';assert.deepEqual(await req(),{cancel:false});
+  config.mode='balanced';config.isolated='www.chip.de';assert.deepEqual(await req(),{cancel:false});
+  config.isolated='';assert.deepEqual(await req({method:'POST'}),{cancel:false});
+  assert.deepEqual(await req({resourceType:'xhr'}),{cancel:false});
+  assert.deepEqual(await req({webContentsId:999}),{cancel:true});
+  assert.ok(events.includes('rule'));
+});
+test('file manager measures transfer, pauses, resumes, reveals only saved path and forgets metadata without deleting file',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-file-test-'));
+  try{
+    const saved=path.join(dir,'file.txt');fs.writeFileSync(saved,'fixture');
+    let time=0,shown=[],notices=0;
+    const m=new FileDownloads({clock:()=>time,notify:()=>notices++,reveal:p=>shown.push(p)}),g=group(),item=new Item(saved);
+    assert.equal(m.track(item,g,{id:9}),false);
+    assert.equal(m.track(item,g,{id:1}),true);
+    const id=m.list()[0].id;
+    time=500;item.n=1024;item.emit('updated',{},'progressing');
+    assert.equal(m.list()[0].speed,2048);assert.equal(m.list()[0].bytes,1024);
+    assert.equal(m.control(id,'reveal'),false);assert.equal(m.control(id,'remove'),false);
+    assert.equal(m.control(id,'pause'),true);assert.equal(m.list()[0].status,'paused');
+    assert.equal(m.control(id,'resume'),true);assert.equal(m.list()[0].status,'loading');
+    item.emit('updated',{},'interrupted');assert.equal(m.list()[0].canResume,true);
+    assert.equal(m.control(id,'resume'),true);
+    time=1000;item.n=4096;item.emit('done',{},'completed');
+    assert.equal(m.active(),0);assert.equal(m.list()[0].status,'saved');assert.equal(m.list()[0].bytes,4096);
+    assert.ok(!JSON.stringify(m.list()).includes('secret='));
+    assert.ok(!JSON.stringify(m.list()).includes(dir));
+    assert.equal(m.control(id,'reveal'),true);assert.deepEqual(shown,[saved]);
+    m.clear();assert.equal(m.list().length,0);assert.ok(fs.existsSync(saved));assert.ok(notices>=4);
+    const pending=new Item();m.track(pending,g,{id:1});m.clear();assert.equal(m.active(),1);
+    m.closeGroup(g);assert.equal(m.list().length,0);assert.equal(pending.cancelled,true);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('session hook rejects unknown tabs and still prompts for a safe save name',()=>{
+  const s=fakeSession(),m=new FileDownloads(),g=group();seal(s,id=>g.tabs.has(id),(item,wc)=>m.track(item,g,wc));
+  let denied=0;const e={preventDefault(){denied++;}},item=new Item();item.name='../CON.txt';
+  s.emit('will-download',e,item,{id:999});assert.equal(denied,1);assert.equal(m.active(),0);
+  s.emit('will-download',e,item,{id:1});assert.equal(denied,1);assert.equal(m.active(),1);
+  assert.equal(item.options.defaultPath,'_CON.txt');
+  assert.equal(safeName('..'),'download');
+  assert.equal(safeName('bad\u202ename.exe'),'bad_name.exe');
+  m.closeGroup(g);
+});

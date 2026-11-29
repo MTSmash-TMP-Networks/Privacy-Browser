@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 'use strict';
 const {randomUUID} = require('node:crypto');
-const path = require('node:path');
+const {safeName}=require('./file-downloads.cjs');
 function webURL(raw) {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\u0000-\u0020\\]/.test(raw)) return null;
   try {
@@ -29,7 +29,26 @@ function routes(value='') {
     return 'socks5://'+u.host;
   }))];
 }
-function seal(s, owns=()=>false) {
+// Keep the real Chromium engine/version/platform; remove only our app brand.
+function publicUserAgent(raw) {
+  return String(raw||'').replace(/(?:^|\s)(?:Electron|Privacy[- ]?Browser)\/[^\s;()]+/gi,'').replace(/\s{2,}/g,' ').trim();
+}
+// Only the known CHIP download wrapper, not generic open redirect URLs.
+// Decode precisely the outer query; preserve the embedded signature.
+function chipDownloadTarget(raw) {
+  const wrapper=webURL(raw);
+  if(!wrapper||wrapper.origin!=='https://x.chip.de'||wrapper.pathname!=='/intern/dl/'||wrapper.hash||
+     wrapper.searchParams.getAll('url').length!==1)return null;
+  const signed=wrapper.searchParams.get('url'),target=webURL(signed);
+  if(!target||target.origin!=='https://www.chip.de'||target.hash||
+     !/^\/downloads\/getfile\/[a-z0-9_-]+_\d+$/i.test(target.pathname)||target.href!==signed)return null;
+  for(const k of ['s','t','v','deliver'])if(target.searchParams.getAll(k).length!==1)return null;
+  if(!/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/i.test(target.searchParams.get('s'))||
+     !/^\d{1,16}$/.test(target.searchParams.get('t'))||
+     !/^\d{1,8}$/.test(target.searchParams.get('v'))||target.searchParams.get('deliver')!=='web')return null;
+  return signed;
+}
+function seal(s, owns=()=>false, onDownload=null) {
   s.setSpellCheckerEnabled(false);
   if(process.platform!=='darwin') s.setSpellCheckerLanguages([]);
   s.setPermissionCheckHandler(()=>false);
@@ -38,15 +57,15 @@ function seal(s, owns=()=>false) {
   s.setDisplayMediaRequestHandler((_req,reply)=>reply({}));
   s.on('will-download',(event,item,wc)=>{
     if(!wc || !owns(wc.id) || !/^(?:https?:|blob:https?:)/i.test(item.getURL())){event.preventDefault();return;}
-    const safe=path.basename(item.getFilename()).replace(/[\x00-\x1f<>:"/\\|?*]/g,'_');
-    item.setSaveDialogOptions({defaultPath:safe||'download',properties:['showOverwriteConfirmation']});
+    item.setSaveDialogOptions({defaultPath:safeName(item.getFilename()),properties:['showOverwriteConfirmation']});
+    if(onDownload&&onDownload(item,wc)!==true)event.preventDefault();
   });
 }
 const types={mainFrame:'main_frame',subFrame:'sub_frame',script:'script',image:'image',stylesheet:'stylesheet',
   font:'font',xhr:'xmlhttprequest',ping:'ping',cspReport:'csp_report',media:'media',webSocket:'websocket',
   object:'object',other:'other'};
-function bindNetwork(s,owner,adapter,config,increment) {
-  seal(s,id=>owner.tabs.has(id));
+function bindNetwork(s,owner,adapter,config,increment,onDownload=null) {
+  seal(s,id=>owner.live&&owner.tabs.has(id),onDownload);
   const all={urls:['<all_urls>']};
   function context(d) {
     const network=d.url.replace(/^ws(s?):/,'http$1:'), target=webURL(network);
@@ -65,15 +84,24 @@ function bindNetwork(s,owner,adapter,config,increment) {
   function local(d) {
     return owner.live && owner.tabs.has(d.webContentsId) && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
   }
+  function issue(d,reason){
+    const tab=owner.tabs.get(d.webContentsId);
+    if(tab&&d.resourceType==='mainFrame')tab.downloadIssue={reason};
+  }
   function before(d,done){
     try{
       if(local(d))return done({});
       const c=context(d);
-      const reason=c?adapter.decide(c,config()):'context';
-      if(reason!=='allow')increment(reason);
-      else if(c.type==='main_frame'){owner.origins.add(new URL(c.url).origin);if(owner.origins.size>512)owner.origins.delete(owner.origins.values().next().value);}
-      done({cancel:reason!=='allow'});
-    }catch{increment('context');done({cancel:true});}
+      const cfg=config(), reason=c?adapter.decide(c,cfg):'context';
+      if(reason!=='allow'){increment(reason);issue(d,reason);return done({cancel:true});}
+      if(c.type==='main_frame'){
+        const direct=cfg.mode==='balanced'&&d.method==='GET'&&owner.tabs.has(d.webContentsId)&&
+          !cfg.isolated?.has('x.chip.de')&&!cfg.isolated?.has('www.chip.de')&&chipDownloadTarget(c.url);
+        if(direct&&adapter.decide({...c,url:direct},cfg)==='allow')return done({redirectURL:direct});
+        owner.origins.add(new URL(c.url).origin);if(owner.origins.size>512)owner.origins.delete(owner.origins.values().next().value);
+      }
+      done({cancel:false});
+    }catch{increment('context');issue(d,'context');done({cancel:true});}
   }
   s.webRequest.onBeforeRequest(all,(d,done)=>{
     const t=owner.tabs.get(d.webContentsId);
@@ -82,11 +110,11 @@ function bindNetwork(s,owner,adapter,config,increment) {
   });
   function revise(d,dir) {
     if(local(d))return {};
-    const c=context(d);if(!c)return {cancel:true};
+    const c=context(d);if(!c){issue(d,'context');return {cancel:true};}
     const response=dir==='response',key=response?'responseHeaders':'requestHeaders';
     c[key]=Object.entries(d[key]||{}).flatMap(([name,v])=>(Array.isArray(v)?v:[v]).map(value=>({name,value})));
     const result=adapter.revise(c,dir,config());for(const e of result.events)increment(e);
-    if(result.cancel)return {cancel:true};
+    if(result.cancel){issue(d,result.events[0]||'conditional');return {cancel:true};}
     const out=Object.create(null);
     for(const {name,value} of result.headers) {
       const k=name.toLowerCase();if(response)(out[k]??=[]).push(value);else out[k]=value;
@@ -96,4 +124,4 @@ function bindNetwork(s,owner,adapter,config,increment) {
   s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{cb({cancel:true});}});
   s.webRequest.onHeadersReceived(all,(d,cb)=>{try{cb(revise(d,'response'));}catch{cb({cancel:true});}});
 }
-module.exports={webURL,address,routes,seal,bindNetwork,partition:()=>'pb-'+randomUUID()};
+module.exports={webURL,address,routes,seal,bindNetwork,publicUserAgent,chipDownloadTarget,partition:()=>'pb-'+randomUUID()};

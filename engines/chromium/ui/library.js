@@ -19,6 +19,9 @@ window.pbTools=(()=>{
   function draw(s){
     state=s;const t=s.tools;if(!t)return;
     $('collection').setAttribute('aria-expanded',String(!!t.section));
+    const active=Math.min(99,t.activeDownloads||0);
+    $('clips').dataset.active=active?String(active):'';
+    $('clips').setAttribute('aria-label','Downloads'+(active?' ('+active+')':''));
     $('candidate').hidden=!t.prompt&&!t.canManageLogins;
     $('candidate').title=lang==='de'?'Passwörter und Anmeldung speichern':'Passwords and save sign-in';
     const prompt=t.prompt;
@@ -67,6 +70,34 @@ window.pbTools=(()=>{
       const count=new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(j.bytes/1048576)+' MiB';
       box.append(addRow(j.name,[w[j.status],count,j.total?j.done+'/'+j.total:'',j.error?note(j.error):''].filter(Boolean).join(' · '),controls));
     }
+  }
+  const tr=(d,e)=>lang==='de'?d:e;
+  function bytes(n){const units=['B','KiB','MiB','GiB','TiB'];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}return new Intl.NumberFormat(undefined,{maximumFractionDigits:i?1:0}).format(n)+' '+units[i];}
+  function fileRows(data){
+    const box=$('toolContent');box.replaceChildren();
+    const labels={loading:tr('Wird geladen','Downloading'),paused:tr('Pausiert','Paused'),interrupted:tr('Unterbrochen','Interrupted'),saved:tr('Gespeichert','Saved'),cancelled:tr('Abgebrochen','Cancelled'),error:tr('Fehlgeschlagen','Failed')};
+    const issue=state?.downloadIssue;
+    if(issue)box.append(el('p',tr('Letzte Navigation: ','Last navigation: ')+[issue.reason?tr('Schutzregel ','Protection rule ')+issue.reason:'',issue.code?'Chromium '+issue.code:''].filter(Boolean).join(' · '),'download-note'));
+    box.append(el('p',tr('Die Downloadliste wird beim Identitätswechsel oder Beenden geleert; gespeicherte Dateien bleiben erhalten.','The download list clears on identity change or exit; saved files remain.')));
+    if(!data.files.length)box.append(el('p',tr('Noch keine Datei-Downloads in dieser Sitzung.','No file downloads in this session.')));
+    for(const f of data.files){
+      const controls=[],ctl=a=>act('fileControl',{id:f.id,action:a});
+      if(f.canPause)controls.push(button(tr('Pause','Pause'),()=>ctl('pause')));
+      if(f.canResume)controls.push(button(tr('Fortsetzen','Resume'),()=>ctl('resume')));
+      if(f.active)controls.push(button(w.cancel,()=>ctl('cancel')));
+      if(f.status==='saved')controls.push(button(tr('Im Ordner zeigen','Show in folder'),()=>ctl('reveal')));
+      if(!f.active)controls.push(button(tr('Entfernen','Remove'),()=>ctl('remove')));
+      const amount=bytes(f.bytes)+(f.total?' / '+bytes(f.total):'');
+      const details=[labels[f.status]||f.status,amount,f.speed>0?bytes(f.speed)+'/s':'',f.host].filter(Boolean).join(' · ');
+      const row=addRow(f.name,details,controls);row.classList.add('download-row');row.dataset.downloadId=f.id;
+      if(f.active||f.status==='saved'){
+        const p=el('progress');p.max=f.total||1;if(f.total)p.value=Math.min(f.bytes,f.total);else if(f.status==='saved')p.value=1;
+        p.setAttribute('aria-label',tr('Downloadfortschritt','Download progress'));row.firstElementChild.append(p);
+      }
+      box.append(row);
+    }
+    jobs(data.jobs);
+    if(data.jobs.length)$('jobList').prepend(el('h2',tr('Video-Aufträge','Video jobs')));
   }
   async function render(){
     const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
@@ -126,6 +157,9 @@ window.pbTools=(()=>{
         if(l.origin===origin)controls.unshift(button(w.fill,()=>act('fill',l.id,false)));
         box.append(addRow(l.username||w.username,l.origin,controls));
       }
+    }else if(name==='downloads'){
+      actions.append(button(tr('Abgeschlossene Einträge leeren','Clear finished entries'),()=>act('clearFiles')),button(tr('Video-Downloads','Video downloads'),()=>act('open','videos',false)));
+      fileRows(v);
     }else if(name==='videos'){
       actions.append(button(w.rescan,()=>render()));
       videoEntries(v.items);
@@ -150,7 +184,7 @@ window.pbTools=(()=>{
     };
     api.bookmarkImport(()=>$('importBookmarks').click());api.bookmarkAction(()=>$('star').click());
     $('star').onclick=async()=>{pendingBookmark=state.tools.profile!=='open';await act('bookmark');};
-    $('collection').onclick=()=>act('open','history',false);$('clips').onclick=()=>act('open','videos',false);
+    $('collection').onclick=()=>act('open','history',false);$('clips').onclick=()=>act('open','downloads',false);
     $('loginPromptSave').onclick=()=>act('confirmLogin',state.tools.prompt?.token);$('loginPromptDismiss').onclick=()=>act('dismissLogin',state.tools.prompt?.token);
     $('candidate').onclick=()=>act('open','passwords',false);$('return').onclick=()=>act('close',null,false);
     $('unlockForm').onsubmit=async e=>{
@@ -161,7 +195,16 @@ window.pbTools=(()=>{
       try{if(await act(creating?'create':'unlock',phrase)){secretClear();if(pendingBookmark&&section==='bookmarks')await act('bookmark');if(pendingImport&&section==='bookmarks')await act('importBookmarks');pendingBookmark=false;pendingImport=false;}}
       finally{$('unlockButton').disabled=false;}
     };
-    setInterval(async()=>{if(section==='videos'){const r=await api.run('tool.jobs');if(section==='videos'&&r.ok)jobs(r.value);}},650);
+    let filePolling=false;
+    setInterval(async()=>{
+      if(section==='videos'){const r=await api.run('tool.jobs');if(section==='videos'&&r.ok)jobs(r.value);}
+      if(section==='downloads'&&!filePolling){
+        if($('toolContent').contains(document.activeElement)||$('jobList').contains(document.activeElement))return;
+        filePolling=true;const rev=version;
+        try{const r=await api.run('tool.fileJobs');if(section==='downloads'&&version===rev&&r.ok)fileRows(r.value);}
+        finally{filePolling=false;}
+      }
+    },650);
     // Late GraphQL responses and lazy-loaded players can arrive after the download panel opens.
     setInterval(async()=>{
       if(section!=='videos'||!waitingVideo||videoPolling)return;

@@ -34,7 +34,7 @@ function draw(s){
   open=dashboardVisible;
   window.pbTools.draw(s);
   for(const [k,n] of metrics)n.textContent=String(s.counts[k]||0);
-  $('status').textContent=s.busy?'…':s.sessionError?(document.documentElement.lang.startsWith('de')?'Website-Anmeldungen konnten nicht gespeichert oder geladen werden.':'Website sessions could not be saved or restored.'):s.status?words[5]:'';
+  $('status').textContent=s.busy?'…':s.sessionError?(document.documentElement.lang.startsWith('de')?'Website-Anmeldungen konnten nicht gespeichert oder geladen werden.':'Website sessions could not be saved or restored.'):s.status?(words[5]+(s.downloadIssue?.reason?' ('+s.downloadIssue.reason+')':s.downloadIssue?.code?' ('+s.downloadIssue.code+')':'')):'';
 }
 (async()=>{
   const s=await api.run('init');labels=s.language.labels;

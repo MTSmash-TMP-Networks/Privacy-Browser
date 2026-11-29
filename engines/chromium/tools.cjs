@@ -1,5 +1,6 @@
 'use strict';
-const {dialog}=require('electron');
+const {dialog,shell}=require('electron');
+const {FileDownloads}=require('./file-downloads.cjs');
 const {importBookmarks}=require('./bookmarks.cjs');
 const {Profile,addVisit,saveLogin,bookmarkId}=require('./profile.cjs');
 const {loginForm,captureLogin}=require('./forms.cjs');
@@ -7,7 +8,7 @@ const {loginDiagnostics}=require('./login-diagnostics.cjs');
 const {webURL}=require('./network.cjs');
 const {SiteSessions}=require('./site-sessions.cjs');
 const {Downloads,proposedName}=require('./downloads.cjs');
-const sections=new Set(['history','bookmarks','passwords','source','videos','profile']);
+const sections=new Set(['history','bookmarks','passwords','source','videos','downloads','profile']);
 function historyURL(raw){
   const url=webURL(raw);if(!url)return '';
   for(const key of [...url.searchParams.keys()])if(/^(?:access_token|refresh_token|id_token|password|sessionid|code|state)$/i.test(key))url.searchParams.delete(key);
@@ -16,14 +17,14 @@ function historyURL(raw){
 }
 class BrowserTools{
   constructor(directory, host){
-    this.profile=new Profile(directory);this.siteSessions=new SiteSessions(this.profile,()=>{this.sessionError=true;this.host.send();});this.sessionError=false;this.host=host;this.downloads=new Downloads();
+    this.profile=new Profile(directory);this.siteSessions=new SiteSessions(this.profile,()=>{this.sessionError=true;this.host.send();});this.sessionError=false;this.host=host;this.downloads=new Downloads();this.files=new FileDownloads({notify:()=>this.host.send(),reveal:file=>shell.showItemInFolder(file)});
     this.bar=[];this.history=[];this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
   }
   summary(){
     const tab=this.host.current(),pending=tab?this.candidates.get(tab.contents.id):null;
     return {section:this.section,profile:this.profile.unlocked?'open':this.profile.exists()?'locked':'none',
       canManageLogins:!!tab&&this.profile.unlocked&&this.secureTab(tab),
-      prompt:pending&&pending.until>Date.now()?{token:pending.token,origin:pending.origin,username:pending.username,update:pending.update}:null,activeDownloads:this.downloads.list().filter(j=>j.status==='loading'||j.status==='mux').length};
+      prompt:pending&&pending.until>Date.now()?{token:pending.token,origin:pending.origin,username:pending.username,update:pending.update}:null,activeDownloads:this.files.active()+this.downloads.list().filter(j=>j.status==='loading'||j.status==='mux').length};
   }
   show(section){if(!sections.has(section))return false;this.section=section;this.host.show();return true;}
   hide(){this.section='';}
@@ -87,7 +88,7 @@ class BrowserTools{
     }catch{}finally{request.busy=false;}
   }
   lock(){this.siteSessions.stop();this.profile.lock();this.saveHistory=false;this.candidates.clear();this.loginSteps.clear();this.loginObservations.clear();this.setCapture();}
-  async rotate(previous,{forget=true}={}){this.history=[];this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous)await this.downloads.closeGroup(previous);}
+  async rotate(previous,{forget=true}={}){this.history=[];this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous){this.files.closeGroup(previous);await this.downloads.closeGroup(previous);}}
   forget(tab,id){this.loginObservations.delete(id);this.loginSteps.delete(id);this.candidates.delete(id);this.downloads.cancelTab(tab);}
   visit(tab,raw){
     const url=historyURL(raw);if(!url)return;
@@ -199,6 +200,7 @@ class BrowserTools{
     }
     if(name==='profile')return {saveHistory:d?.saveHistory||false,rememberSessions:d?.rememberSessions!==false};
     if(name==='source')return tab?.url?tab.docs.source():null;
+    if(name==='downloads')return {files:this.files.list(),jobs:this.downloads.list()};
     if(name==='videos')return {items:tab?.url?await tab.docs.scan():[],jobs:this.downloads.list()};
     throw Error('invalid');
   }
@@ -210,6 +212,9 @@ class BrowserTools{
       if(action==='tool.close'){this.hide();this.host.close();return {ok:true};}
       if(action==='tool.list')return {ok:true,value:await this.list(arg,tab)};
       if(action==='tool.jobs')return {ok:true,value:this.downloads.list()};
+      if(action==='tool.fileJobs')return {ok:true,value:{files:this.files.list(),jobs:this.downloads.list()}};
+      if(action==='tool.fileControl'){const ok=this.files.control(arg?.id,arg?.action);return ok?{ok:true}:{ok:false,error:'unavailable'};}
+      if(action==='tool.clearFiles'){this.files.clear();return {ok:true};}
       if(action==='tool.unlock'||action==='tool.create'){await profile.access(arg,action==='tool.create');this.saveHistory=profile.read().saveHistory;this.siteSessions.profile=profile;try{await this.siteSessions.restore(this.host.group());this.sessionError=false;}catch{this.sessionError=true;}this.setCapture();}
       else if(action==='tool.lock'){if(this.host.lockSession)await this.host.lockSession();else this.lock();}
       else if(action==='tool.rememberSessions'){if(typeof arg!=='boolean')throw Error('invalid');await this.siteSessions.option(this.host.group(),arg);}

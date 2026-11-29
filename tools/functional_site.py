@@ -56,6 +56,9 @@ def shop():
             elif p=='/popup':self.reply('<title>Payment return</title><script>if(opener)opener.postMessage("payment-complete","'+a+'")</script>')
             elif p=='/end':self.reply('<title>Order complete</title><p>Order complete</p>')
             elif p=='/fresh':self.reply('<title>New identity</title>')
+            elif p=='/download-redirect':self.reply(headers=[('Location',b+'/download-hop')],status=302)
+            elif p=='/download-hop':self.reply(headers=[('Location',a+'/download-file')],status=302)
+            elif p=='/download-file':self.reply(b'Privacy Browser download fixture\n','application/octet-stream',[('Content-Disposition','attachment; filename="pb-fixture.txt"'),('ETag','"fixture"'),('Last-Modified','Wed, 21 Oct 2015 07:28:00 GMT')])
             else:self.reply(status=404)
         def do_PUT(self):
             data=self.rfile.read(int(self.headers.get('Content-Length','0')));p=self.record(data)
@@ -100,7 +103,12 @@ def verified(hits,result,cv,chromium=False):
     assert all(r.get(k) is True for k in ('script','css','font','image','cart','conditional','storage','db','worker','ws')),r
     assert r['rtc']=='undefined' and r['audio']=='undefined' and r['mic'] is False,r
     assert r['workerCPU']==r['cpu'],r
-    if chromium:assert 'third=plain' not in r['jar'] and 'part=embed' in r['jar'],r
+    if chromium:
+        assert 'third=plain' not in r['jar'] and 'part=embed' in r['jar'],r
+        for _,p,headers,_ in events:
+            if p=='/':
+                ua=next((v for k,v in headers.items() if k.lower()=='user-agent'),'')
+                assert 'Chrome/' in ua and 'privacybrowser/' not in ua.lower() and 'privacy-browser/' not in ua.lower() and 'electron/' not in ua.lower(),ua
     assert r['etag']=='"stock"',r
     assert not any(p=='/tracking-pixel.gif' for _,p,_,_ in events),events
     assert any(p=='/checkout' and 'localhost' in host and body==b'cart=lamp' for host,p,_,body in events),events

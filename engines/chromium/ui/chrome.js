@@ -18,7 +18,7 @@ window.pbChrome=(()=>{
       if(e.key==='ArrowDown'){e.preventDefault();e.target.click();}else if(['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){e.preventDefault();i=e.key==='Home'?0:e.key==='End'?list.length-1:(i+(e.key==='ArrowRight'?1:-1)+list.length)%list.length;list[i].focus();}};
     api.menuFocus(()=>$('menubar').firstElementChild.focus());api.rotateConfirm(()=>$('applyReset').click());
     $('importText').textContent=w.importBookmarks;tip($('importBookmarks'),w.importBookmarks);tip($('bookmarkMore'),w.bookmarks);$('bookmarkBar').setAttribute('aria-label',w.bookmarksBar);
-    tip($('more'),w.more);tip($('collection'),w.history);tip($('clips'),labels.videoMenu);tip($('pageSource'),w.pageActions);tip($('candidate'),labels.passwordMenu);
+    tip($('more'),w.more);tip($('collection'),w.history);tip($('clips'),'Downloads (Ctrl/⌘+J)');tip($('pageSource'),w.pageActions);tip($('candidate'),labels.passwordMenu);
     for(const [key,id] of [['more','more'],['scraper','scraper'],['bookmarkMore','bookmarkMore']])menuButton($(id),key);
     $('pageSource').onclick=()=>api.run('tool.open','source');$('reload').onclick=()=>api.run(state?.busy?'stop':'reload');
     new ResizeObserver(()=>{const h=Math.ceil($('browserChrome').getBoundingClientRect().height);if(h!==importBar){importBar=h;void api.run('toolbar.height',h);}overflow();}).observe($('browserChrome'));

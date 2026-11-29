@@ -44,6 +44,24 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await first.executeJavaScript("(()=>{for(let i=0;i<8;i++){const w=new Worker('/worker.js');w.terminate()}return true})()");
   await sleep(300);assert.ok(!first.isDestroyed(),'terminating a short-lived worker must not close its tab');
   console.log('PASS new tab, shared cart and short-lived workers');
+  const ua=await first.executeJavaScript('navigator.userAgent');
+  assert.match(ua,/Chrome\//);assert.doesNotMatch(ua,/Privacy[- ]?Browser\/|Electron\//i);
+  assert.equal(ua,first.session.getUserAgent());
+  // Test-only save path override, registered after the real download manager.
+  const dest=path.join(__dirname,'qa-file-download.txt');
+  first.session.once('will-download',(_e,item,owner)=>{
+    assert.equal(owner.id,first.id);item.setSavePath(dest);
+  });
+  await first.executeJavaScript("(()=>{const a=document.createElement('a');a.href="+JSON.stringify(url+'download-redirect')+";a.textContent='Fixture download';document.body.append(a);a.click();return true})()",true);
+  const file=await until(async()=>{const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.status==='saved');},'redirected file download');
+  assert.equal(file.name,'pb-fixture.txt');assert.equal(fs.readFileSync(dest,'utf8'),'Privacy Browser download fixture\n');
+  assert.equal(file.bytes,fs.statSync(dest).size);assert.ok(!('path' in file)&&!('url' in file));
+  assert.equal((await cmd('tool.open','downloads')).ok,true);
+  await until(()=>win.webContents.executeJavaScript("document.querySelector('[data-download-id]')?.textContent.includes('pb-fixture.txt')"),'download manager UI');
+  assert.equal((await cmd('tool.close')).ok,true);
+  assert.equal((await cmd('tool.fileControl',{id:file.id,action:'remove'})).ok,true);
+  assert.ok(fs.existsSync(dest),'Removing the list entry must not delete the saved file');
+  console.log('PASS native file download, cross-origin redirects, download manager and safe list removal');
   const pop=await first.executeJavaScript("new Promise(resolve=>{const t=setTimeout(()=>resolve(false),4000);addEventListener('message',e=>{if(e.data==='payment-complete'){clearTimeout(t);resolve(true)}},{once:true});window.open("+JSON.stringify(url.replace('127.0.0.1','localhost')+'popup')+",'_blank')})",true);
   assert.ok(pop,'payment popup and opener');assert.equal((await cmd('snapshot')).tabs.length,3);
   console.log('PASS payment popup');
