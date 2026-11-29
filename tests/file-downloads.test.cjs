@@ -162,3 +162,19 @@ test('known redirect request remains filterable when Electron omits tab ID',asyn
   assert.equal(responseKind({'Content-Disposition':['attachment; filename="private.exe"']}),'attachment');
   assert.equal(responseKind({'content-type':['text/html; charset=utf-8']}),'html');
 });
+
+test('first main-frame navigation does not depend on a stale or destroyed frame',async()=>{
+  const g=group(),s=fakeSession(),input={mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''};
+  s.webRequest.onBeforeSendHeaders=(_f,cb)=>s.headers=cb;
+  s.webRequest.onHeadersReceived=(_f,cb)=>s.response=cb;
+  bindNetwork(s,g,adapter,()=>adapter.parseConfig(input),()=>{});
+  const details={id:43,url:'https://docs.example/verify.html',resourceType:'mainFrame',method:'GET',webContentsId:1,
+    get frame(){throw Error('Render frame was destroyed');}};
+  assert.deepEqual(await new Promise(resolve=>s.before(details,resolve)),{cancel:false});
+  const request=Object.create(details);request.requestHeaders={'User-Agent':'Chrome/156.0 PrivacyBrowser/0.6.8'};
+  assert.equal((await new Promise(resolve=>s.headers(request,resolve))).cancel,undefined);
+  const response=Object.create(details);response.responseHeaders={'Content-Type':['text/html']};
+  assert.equal((await new Promise(resolve=>s.response(response,resolve))).cancel,undefined);
+  input.blocked='docs.example';
+  assert.deepEqual(await new Promise(resolve=>s.before(details,resolve)),{cancel:true});
+});

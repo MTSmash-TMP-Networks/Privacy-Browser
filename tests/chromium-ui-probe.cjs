@@ -58,6 +58,9 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(file.bytes,fs.statSync(dest).size);assert.ok(!('path' in file)&&!('url' in file));
   assert.equal((await cmd('tool.open','downloads')).ok,true);
   await until(()=>win.webContents.executeJavaScript("document.querySelector('[data-download-id]')?.textContent.includes('pb-fixture.txt')"),'download manager UI');
+  const styled=await win.webContents.executeJavaScript("(()=>{const r=document.querySelector('.download-row');return !!r && r.dataset.status==='saved' && !!r.querySelector('.tmp-file-icon svg') && !!r.querySelector('.tmp-file-state svg') && !!document.querySelector('.tmp-toolbrand') && document.body.classList.contains('tmp-tools-open') && getComputedStyle(r).display==='grid' && parseFloat(getComputedStyle(r).borderTopLeftRadius)>=10 && [...document.querySelectorAll('.toolnav button')].every(n=>!!n.querySelector('svg'));})()");
+  assert.equal(styled,true,'TMP branded download cards and navigation');
+  console.log('PASS TMP branded library, local SVG icons and download card styles');
   assert.equal((await cmd('tool.close')).ok,true);
   assert.equal((await cmd('tool.fileControl',{id:file.id,action:'remove'})).ok,true);
   assert.ok(fs.existsSync(dest),'Removing the list entry must not delete the saved file');
@@ -79,6 +82,24 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('close',popupOwner),true);
   assert.equal((await cmd('snapshot')).selected,first.id);
   console.log('PASS native popup, multi-host redirect, attachment download and tab ownership');
+  // First navigation only: no reload, cached visit or provider-specific rule.
+  assert.equal(await cmd('go',url+'verify-start'),true);
+  await until(async()=>first.getURL()===url+'verify-start'&&!first.isLoading()&&await first.executeJavaScript("!!document.querySelector('#verify')"),'verify source');
+  await first.executeJavaScript("document.querySelector('#verify').click()",true);
+  const verifyURL=url.replace('127.0.0.1','localhost')+'verify-doc';
+  const verify=await until(async()=>{
+    const tab=webContents.getAllWebContents().find(x=>x.getURL()===verifyURL&&!x.isLoading());
+    return tab&&await tab.executeJavaScript("document.title==='Verify guide'&&document.documentElement.dataset.ready==='yes'&&getComputedStyle(document.querySelector('h1')).getPropertyValue('--verify-loaded').trim()==='yes'")?tab:null;
+  },'first external Verify navigation with noopener and COOP');
+  assert.equal((await cmd('snapshot')).selected,verify.id);
+  assert.equal((await cmd('snapshot')).tabs.length,3);
+  assert.equal(verify.getLastWebPreferences().sandbox,true);
+  assert.equal(verify.session,first.session);
+  assert.equal(await verify.executeJavaScript("window.opener===null"),true);
+  assert.equal(await verify.executeJavaScript("navigator.hardwareConcurrency"),await first.executeJavaScript("navigator.hardwareConcurrency"));
+  assert.equal(await cmd('close',verify.id),true);
+  assert.equal((await cmd('snapshot')).selected,first.id);
+  console.log('PASS first external Verify link, noopener, redirect, COOP, CSS and privacy settings');
   assert.equal(await cmd('go',url+'html-analysis'),true);
   await until(async()=>{const s=await cmd('snapshot');return s.url===url+'html-analysis'&&!s.busy&&first.getURL()===s.url&&!first.isLoading();},'HTML fixture');
   assert.equal((await cmd('tool.open','analysis')).ok,true);

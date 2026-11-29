@@ -157,17 +157,25 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
       noteChip(tab,stage,raw,{...extra,resource:d.resourceType});signal();
     }
   };
+  function frameURL(d){try{return webURL(d.frame?.url);}catch{return null;}}
   function context(d) {
     const network=d.url.replace(/^ws(s?):/,'http$1:'), target=webURL(network);
     if(!target || !owner.live)return null;
     const tab=tabFor(d);
     const resource=types[d.resourceType];if(!resource)return null;
-    const hinted=[d.initiatorOrigin,d.initiator,d.frame?.url,d.referrer].map(webURL).find(Boolean);
-    // Network requests from dedicated/service workers can lack a WebContents id.
-    // Only dispatch when a document in this identity already visited their own origin.
-    if(!tab && (resource==='main_frame'||!hinted||!owner.origins.has(hinted.origin)))return null;
+    // A main-frame request is first-party to its destination in the adapter.
+    // Its old frame can be destroyed during a process swap (notably COOP and
+    // new external tabs). Do not dereference it to classify a navigation.
+    if(resource==='main_frame'){
+      if(!tab)return null;
+      return {url:target.href,type:resource,tabId:tab.contents.id,frameId:0,
+        documentUrl:target.href,method:d.method,top:target,doc:target};
+    }
+    const frame=frameURL(d),hinted=[webURL(d.initiatorOrigin),webURL(d.initiator),frame,webURL(d.referrer)].find(Boolean);
+    // Workers without a WebContents id still need a previously visited origin.
+    if(!tab&&(!hinted||!owner.origins.has(hinted.origin)))return null;
     const top=tab ? webURL(tab.contents.getURL()) || webURL(tab.pending) || hinted : hinted;
-    const doc=webURL(d.frame?.url)||hinted||top;
+    const doc=frame||hinted||top;
     return {url:target.href,type:resource,tabId:tab?.contents.id??0,frameId:0,
       documentUrl:top?.href,method:d.method,top,doc};
   }
@@ -216,7 +224,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     }
     return {[key]:out};
   }
-  s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{cb({cancel:true});}});
+  s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}});
   s.webRequest.onHeadersReceived(all,(d,cb)=>{
     try{trace(d,'http',d.url,{http:d.statusCode,content:responseKind(d.responseHeaders)});cb(revise(d,'response'));}catch{issue(d,'context');cb({cancel:true});}
   });

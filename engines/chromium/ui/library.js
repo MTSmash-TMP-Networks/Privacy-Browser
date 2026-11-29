@@ -15,6 +15,15 @@ window.pbTools=(()=>{
     if(!r.ok){feedback(note(r.error==='locked'?'lockedError':r.error));return false;}
     if(refresh && section)await render();return true;
   }
+  // Fixed local icon vocabulary. All labels, names and server data remain text.
+  const toolIcons={history:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 4v4l3 2',bookmarks:'M4 2h8v12l-4-3-4 3z',passwords:'M10.5 2a3.5 3.5 0 1 1-2.8 5.6L3 12.5H1.5V10l5.7-5A3.5 3.5 0 0 1 10.5 2z',source:'M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 2.5l-2 11',analysis:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',downloads:'M8 1.5v8m-3-3 3 3 3-3M2.5 11v2.5h11V11',videos:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 5l5 3-5 3z',profile:'M8 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2.5 14v-1.5c0-2 2-3 5.5-3s5.5 1 5.5 3V14',external:'M9 2h5v5m0-5L7.5 8.5M6 3H2v11h11v-4',trash:'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 7v4m3-4v4',file:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M6 9h4m-4 2.5h4',disc:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 9.7v.6',check:'M3 8l3 3 7-7',cross:'M4 4l8 8M12 4l-8 8',pause:'M5.5 3v10m5-10v10',folder:'M2 4h5l2 2h5v8H2z',info:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4m0-7v.2',play:'M5 3l8 5-8 5z'};
+  function symbol(name){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+    svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+    svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.45');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+    p.setAttribute('d',toolIcons[name]||toolIcons.file);svg.append(p);return svg;
+  }
+  function markedButton(label,kind,click){const b=button(label,click);b.replaceChildren(symbol(kind),document.createTextNode(label));b.classList.add('tmp-action');return b;}
   function secretClear(){for(const id of ['phrase','repeatPhrase','manualPass'])if($(id))$(id).value='';}
   function draw(s){
     state=s;const t=s.tools;if(!t)return;
@@ -34,7 +43,7 @@ window.pbTools=(()=>{
       $('loginPromptDismiss').textContent=lang==='de'?'Nicht jetzt':'Not now';
     }
     const page=s.panel?t.section:'';
-    $('toolbox').hidden=!page;if(page)$('dashboard').hidden=true;
+    $('toolbox').hidden=!page;document.body.classList.toggle('tmp-tools-open',!!page);if(page)$('dashboard').hidden=true;
     const sig=JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'?[s.analysisEpoch,s.busy]:null]);
     if(sig===signature)return;
     signature=sig;waitingVideo=false;if(page!=='bookmarks'){pendingImport=false;pendingBookmark=false;}secretClear();section=page;feedback('');$('filterTools').value='';$('jobList').replaceChildren();$('toolContent').replaceChildren();
@@ -91,22 +100,28 @@ window.pbTools=(()=>{
       box.append(diagnostic);
     }
     if(issue)box.append(el('p',tr('Letzte Navigation: ','Last navigation: ')+[issue.reason?tr('Schutzregel ','Protection rule ')+issue.reason:'',issue.code?'Chromium '+issue.code:''].filter(Boolean).join(' · '),'download-note'));
-    box.append(el('p',tr('Die Downloadliste wird beim Identitätswechsel oder Beenden geleert; gespeicherte Dateien bleiben erhalten.','The download list clears on identity change or exit; saved files remain.')));
-    if(!data.files.length)box.append(el('p',tr('Noch keine Datei-Downloads in dieser Sitzung.','No file downloads in this session.')));
+    const notice=el('p',undefined,'tmp-download-notice');
+    notice.append(symbol('info'),el('span',tr('Die Downloadliste wird beim Identitätswechsel oder Beenden geleert; gespeicherte Dateien bleiben erhalten.','The download list clears on identity change or exit; saved files remain.')));box.append(notice);
+    if(!data.files.length){const empty=el('div',undefined,'tmp-download-empty');empty.append(symbol('downloads'),el('strong',tr('Keine Datei-Downloads','No file downloads')),el('small',tr('Neue Downloads erscheinen hier.','New downloads will appear here.')));box.append(empty);}
     for(const f of data.files){
       const controls=[],ctl=a=>act('fileControl',{id:f.id,action:a});
-      if(f.canPause)controls.push(button(tr('Pause','Pause'),()=>ctl('pause')));
-      if(f.canResume)controls.push(button(tr('Fortsetzen','Resume'),()=>ctl('resume')));
-      if(f.active)controls.push(button(w.cancel,()=>ctl('cancel')));
-      if(f.status==='saved')controls.push(button(tr('Im Ordner zeigen','Show in folder'),()=>ctl('reveal')));
-      if(!f.active)controls.push(button(tr('Entfernen','Remove'),()=>ctl('remove')));
+      if(f.canPause)controls.push(markedButton(tr('Pause','Pause'),'pause',()=>ctl('pause')));
+      if(f.canResume)controls.push(markedButton(tr('Fortsetzen','Resume'),'play',()=>ctl('resume')));
+      if(f.active)controls.push(markedButton(w.cancel,'cross',()=>ctl('cancel')));
+      if(f.status==='saved')controls.push(markedButton(tr('Im Ordner zeigen','Show in folder'),'folder',()=>ctl('reveal')));
+      if(!f.active)controls.push(markedButton(tr('Entfernen','Remove'),'trash',()=>ctl('remove')));
       const amount=bytes(f.bytes)+(f.total?' / '+bytes(f.total):'');
       const details=[labels[f.status]||f.status,amount,f.speed>0?bytes(f.speed)+'/s':'',f.host].filter(Boolean).join(' · ');
       const row=addRow(f.name,details,controls);row.classList.add('download-row');row.dataset.downloadId=f.id;
+      row.dataset.status=Object.hasOwn(labels,f.status)?f.status:'error';
+      const art=el('span',undefined,'tmp-file-icon');art.append(symbol(/\.(iso|img|dmg)$/i.test(f.name)?'disc':'file'));
+      const flag=el('span',undefined,'tmp-file-state');
+      flag.append(symbol(f.status==='saved'?'check':f.status==='paused'?'pause':f.status==='loading'?'downloads':'cross'));art.append(flag);
       if(f.active||f.status==='saved'){
         const p=el('progress');p.max=f.total||1;if(f.total)p.value=Math.min(f.bytes,f.total);else if(f.status==='saved')p.value=1;
         p.setAttribute('aria-label',tr('Downloadfortschritt','Download progress'));row.firstElementChild.append(p);
       }
+      row.prepend(art);
       box.append(row);
     }
     jobs(data.jobs);
@@ -162,7 +177,7 @@ window.pbTools=(()=>{
   async function render(){
     const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
     const actions=$('toolActions'),box=$('toolContent'),locked=s.tools.profile!=='open',creating=s.tools.profile==='none';
-    $('toolTitle').textContent=w[name];
+    $('toolTitle').textContent=w[name];$('toolIcon').replaceChildren(symbol(name));
     for(const n of document.querySelectorAll('[data-page]'))n.setAttribute('aria-current',n.dataset.page===name?'page':'false');
     const gate=locked&&['bookmarks','passwords','profile'].includes(name);
     $('vaultGate').hidden=!gate;$('repeatBox').hidden=!creating;$('repeatPhrase').required=creating;
@@ -221,7 +236,7 @@ window.pbTools=(()=>{
         box.append(addRow(l.username||w.username,l.origin,controls));
       }
     }else if(name==='downloads'){
-      actions.append(button(tr('Abgeschlossene Einträge leeren','Clear finished entries'),()=>act('clearFiles')),button(tr('Video-Downloads','Video downloads'),()=>act('open','videos',false)));
+      actions.append(markedButton(tr('Abgeschlossene Einträge leeren','Clear finished entries'),'trash',()=>act('clearFiles')),markedButton(tr('Video-Downloads','Video downloads'),'videos',()=>act('open','videos',false)));
       fileRows(v);
     }else if(name==='videos'){
       actions.append(button(w.rescan,()=>render()));
@@ -238,7 +253,8 @@ window.pbTools=(()=>{
   function init(code){
     lang=code.split('_')[0];w=window.pbWords(code);
     for(const n of document.querySelectorAll('[data-word]'))n.textContent=w[n.dataset.word];
-    for(const n of document.querySelectorAll('[data-page]')){n.textContent=w[n.dataset.page];n.onclick=()=>act('open',n.dataset.page,false);}
+    for(const n of document.querySelectorAll('[data-page]')){n.replaceChildren(symbol(n.dataset.page),document.createTextNode(w[n.dataset.page]));n.onclick=()=>act('open',n.dataset.page,false);}
+    $('return').replaceChildren(symbol('external'),document.createTextNode(w.back));
     $('filterTools').placeholder=w.search;$('filterTools').setAttribute('aria-label',w.search);$('filterTools').oninput=entries;
     $('star').title=w.bookmark+' (Ctrl/Cmd+D)';$('star').setAttribute('aria-label',w.bookmark);
     $('importBookmarks').onclick=async()=>{

@@ -12,12 +12,14 @@
 <div id="personalHome" hidden><div class="home-title"><h2 id="favoriteTitle"></h2><button id="homeSettings" type="button"></button></div><div id="homeFavorites"></div><p id="homeEmpty" hidden></p><button id="openCustomHome" type="button" hidden></button></div>
 <button id="homeUnlock" type="button"></button></section>
 <section id="toolbox" hidden>
-<div class="toolhead"><h1 id="toolTitle"></h1><button id="return" type="button" data-word="back"></button></div>
+<div class="tmp-toolbrand"><div class="tmp-brandname" aria-label="TMP Networks"><span>TMP</span> <b>NETW<span class="tmp-brand-o">O</span>RKS</b></div><span class="tmp-branddivider" aria-hidden="true"></span><span class="tmp-product">Privacy Browser</span></div>
+<div class="tmp-toolbody">
+<div class="toolhead"><div class="tmp-title"><span id="toolIcon" class="tmp-title-icon" aria-hidden="true"></span><h1 id="toolTitle"></h1></div><button id="return" type="button"></button></div>
 <nav class="toolnav" aria-label="Browser tools">
 <button data-page="history"></button><button data-page="bookmarks"></button><button data-page="passwords"></button><button data-page="source"></button><button data-page="analysis"></button><button data-page="downloads"></button><button data-page="videos"></button><button data-page="profile"></button></nav>
 <div id="vaultGate" hidden><p id="gateText"></p><form id="unlockForm"><label><span data-word="master"></span><input id="phrase" type="password" autocomplete="off" maxlength="1024" required></label><label id="repeatBox" hidden><span data-word="repeat"></span><input id="repeatPhrase" type="password" maxlength="1024" autocomplete="off"></label><button class="save" id="unlockButton"></button></form></div>
 <div id="toolActions"></div><input id="filterTools" type="search" hidden autocomplete="off"><output id="toolFeedback" aria-live="polite"></output><div id="toolContent"></div>
-<div id="jobList"></div></section>
+<div id="jobList"></div></div></section>
 <section id="dashboard" hidden><h1 data-msg="title"></h1><p data-msg="scope"></p><p><span data-msg="exitLabel"></span> · <strong dir="ltr" id="exit"></strong></p><div id="metrics"></div>
 <form id="findForm"><input id="find" type="search" data-placeholder="find" maxlength="512"><button type="submit" data-msg="find"></button></form>
 <details id="reset"><summary data-msg="rotate"></summary><p data-msg="resetText"></p><button id="applyReset" type="button" data-msg="rotate"></button></details>

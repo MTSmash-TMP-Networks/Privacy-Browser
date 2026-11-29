@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.7 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.8 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -45,3 +45,5 @@ Version 0.6.5: Die Startseiten-Einstellung liegt im vorhandenen AES-GCM-Profil; 
 Version 0.6.6: CHIP-Zielauflösung zusätzlich an der Browser-Navigationsgrenze und bei erkannten GET-Download-Popups. Beide Hosts müssen im ausgewogenen Modus den Regeln entsprechen. Signierte Ziel-URL bleibt unverändert; keine generische Freigabe von Redirects oder anonyme Download-Zuordnung. Diagnose ausschließlich lokal im aktiven Tab, maximal 16 Ereignisse, nur Host, Statuscode und fest begrenzte Fehler-/Regelbezeichnungen; keine URL-Parameter, Cookie-/Headerwerte oder Dateiinhalte. Wiederholen nur auf Benutzeraktion, kein automatischer Retry und keine Lockerung der Sandbox oder Zertifikatsprüfung.
 
 Version 0.6.7: Der User-Agent enthält wieder den Produktnamen und die tatsächliche Versionsnummer, was Wiedererkennung des Browserprodukts erleichtert, aber keine eindeutige Benutzerkennung hinzufügt. Die CHIP-Originalnavigation ist erneut Standard. Direkte Zielauflösung nur nach expliziter Benutzeraktion und unveränderter Prüfung beider Hosts. Ausschließlich bereits zugelassene Hauptframe-Anfragen erhalten eine zeitlich und mengenmäßig begrenzte native Anfrage-ID-Zuordnung; Folgeziel muss durch denselben nativen Redirect gemeldet worden sein und wird erneut gefiltert. Unbekannte Anfragen und Downloads ohne gültigen Tab werden nicht freigegeben. Diagnosen bleiben lokal und enthalten nur begrenzte Statusangaben und Hosts; Kopieren nur auf ausdrückliche Aktion im Browser-Chrome.
+
+Version 0.6.8: Der Hauptframe wird pro registriertem Tab durch dessen eigene Debugger-Sitzung vorbereitet. Die Auto-Attach-Filterung schließt separat verwaltete Page-Targets aus, während Iframes und Worker weiterhin behandelt werden. Der Netzwerkstart wartet auf die vollständige Schutzinitialisierung. Hauptnavigationen werden anhand ihres Ziel-Ursprungs und der bestehenden Tab-/Request-ID-Zuordnung geprüft, ohne einen möglicherweise zerstörten alten Frame auszulesen. Keine Domainfreigabe und kein Sicherheits-Timeout-Fallback. Das neue lokale Werkzeugdesign verwendet feste SVG-Pfade, Textknoten und CSS, keine fremden Ressourcen.
