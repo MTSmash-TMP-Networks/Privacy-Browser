@@ -7,7 +7,6 @@ const {webURL,address,seal,bindNetwork,partition,publicUserAgent,chipDownloadTar
 const {randomInt}=require('node:crypto');
 const {routes}=require('./network.cjs');
 const {protect}=require('./guest.cjs');
-const {startIndependentPopup,cancelIndependentPopup}=require('./popup-navigation.cjs');
 const {trustedHost}=require('./site-sessions.cjs');
 const {permit}=require('./cert-exceptions.cjs');
 const expected='45.5.0';
@@ -63,7 +62,7 @@ const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()
 function state(){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   const bookmarkURL=historyURL(t?.url);
-  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
+  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,protectionPhase:t?.protectionPhase||'',networkGate:!!t?.networkGate,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
     route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,scraper:scraper.summary()};
 }
@@ -165,7 +164,10 @@ function tabPrefs(grp){
 }
 function register(view,grp,pending='',prime=false){
   const wc=view.webContents;
-  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0};
+  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0,protectionPhase:'register',networkGate:false,setupFailed:false};
+  let allowNetwork,refuseNetwork;
+  t.networkReady=new Promise((yes,no)=>{allowNetwork=yes;refuseNetwork=no;});
+  t.networkReady.catch(()=>{});
   const nativeId=wc.id;t.docs=new Documents(wc,()=>tools.downloads.cancelTab(t));
   wc.on('dom-ready',()=>tools.configureTab(t));
   grp.tabs.set(wc.id,t);win.contentView.addChildView(view);wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
@@ -189,17 +191,13 @@ function register(view,grp,pending='',prime=false){
     if(grp!==group||!grp.live||grp.tabs.size>=64||!(webURL(details.url)||details.url==='about:blank'))return {action:'deny'};
     // Preserve Chromium's native popup/opener, referrer and server navigation.
     return {action:'allow',overrideBrowserWindowOptions:{webPreferences:tabPrefs(grp)},createWindow:options=>{
-      const existing=options.webContents;
-      // Electron's OpenURLFromTab path (e.g. noopener/middle-click) does not
-      // always provide a guest. With a custom createWindow handler Electron
-      // does not itself start navigation for that fresh WebContents.
-      const child=new WebContentsView({webPreferences:{...options.webPreferences,...tabPrefs(grp)},...(existing?{webContents:existing}:{})});
-      const entry=register(child,grp,webURL(details.url)?.href||'',!existing);
+      // Electron 45.5.0 supplies a native guest for both window.open and
+      // OpenURLFromTab. Its controller loads the original navigation with
+      // the native initiator, referrer and any POST data. Never replay it.
+      if(!options.webContents)throw Error('Missing native popup WebContents');
+      const child=new WebContentsView({webContents:options.webContents,webPreferences:{...options.webPreferences,...tabPrefs(grp)}});
+      const entry=register(child,grp,webURL(details.url)?.href||'');
       if(beginChip(entry,details.url,'wrapper'))noteChip(entry,'original',details.url);
-      if(!existing)void startIndependentPopup(entry,details,{
-        live:()=>grp===group&&grp.live&&grp.tabs.get(entry.contents.id)===entry,
-        notify:send
-      });
       select(entry.contents.id);return entry.contents;
     }};
   });
@@ -217,14 +215,20 @@ function register(view,grp,pending='',prime=false){
     ]).popup({window:win});
   });
   toolbarKeys(wc);
-  let allowNetwork,refuseNetwork;
-  t.networkReady=new Promise((yes,no)=>{allowNetwork=yes;refuseNetwork=no;});
-  t.networkReady.catch(()=>{});
   async function initialize(){
-    if(prime)await wc.loadURL('about:blank');
-    await protect(wc,grp,audioOrigins(source.audio),increment,allowNetwork);
+    if(prime){t.protectionPhase='blank';await wc.loadURL('about:blank');}
+    await protect(wc,grp,audioOrigins(source.audio),increment,()=>{
+      if(t.setupFailed||wc.isDestroyed()||!grp.live||grp.tabs.get(nativeId)!==t)return;
+      t.networkGate=true;allowNetwork();
+    },stage=>{if(!t.setupFailed)t.protectionPhase=stage;});
   }
-  t.ready=initialize().catch(e=>{refuseNetwork(e);throw e;});
+  // A broken engine must report a failure rather than hold a request forever.
+  // The timer NEVER opens the gate. Pending requests are rejected, and any
+  // later requests for this failed view are denied until a new tab is created.
+  let deadline;
+  const timeout=new Promise((_,no)=>{deadline=setTimeout(()=>no(Error('Privacy setup timeout')),20000);deadline.unref?.();});
+  wc.once('destroyed',()=>{refuseNetwork(Error('Tab closed'));clearTimeout(deadline);});
+  t.ready=Promise.race([initialize(),timeout]).catch(e=>{t.setupFailed=true;t.networkGate=false;refuseNetwork(e);throw e;}).finally(()=>clearTimeout(deadline));
   t.ready.catch(()=>{t.downloadIssue={reason:'context'};t.status='failed';t.busy=false;if(!wc.isDestroyed())wc.stop();send();});return t;
 }
 async function makeTab(url=''){
@@ -238,7 +242,6 @@ function go(t,url,directChoice=false){
   // cookies and navigation. Direct signed target is an explicit fallback only.
   const direct=directChoice?chipNavigation(url,adapter,rules,t.contents.id):null;
   if(directChoice&&!direct)return false;
-  cancelIndependentPopup(t);
   clearChip(t);
   if(beginChip(t,url,'wrapper')){
     if(direct){noteChip(t,'direct',direct);url=direct;}
@@ -264,7 +267,7 @@ async function command(action,arg){
       bookmarkLabel:extra.bookmarkMenu||words.bookmarks,passwordLabel:extra.passwordMenu||words.profile,videosLabel:extra.videoMenu||'Videos',
       toggleBar(){bookmarkBar=!bookmarkBar;send();},run:(a,b)=>void enqueue(()=>command(a,b))});
   }
-  if(action==='stop'){if(t){cancelIndependentPopup(t);if(t.busy)wc.stop();t.busy=false;send();}return true;}
+  if(action==='stop'){if(t?.busy)wc.stop();return true;}
 
   if(action==='new')return makeTab(tools.homepage.auto?tools.homepage.url:'');
   if(action==='home')return makeTab(tools.homepage.url);
@@ -290,10 +293,7 @@ async function command(action,arg){
   if(action==='go'){const u=address(arg);return !!u&&go(t,u.href);}
   if(action==='back'&&hist?.canGoBack()){tools.cancelLoginObservation(t);hist.goBack();}
   if(action==='next'&&hist?.canGoForward()){tools.cancelLoginObservation(t);hist.goForward();}
-  if(action==='reload'&&t?.url){
-    if(t.independentPopup)return true; // First navigation is still being prepared; never launch it twice.
-    tools.cancelLoginObservation(t);t.status='';t.downloadIssue=null;wc.reload();
-  }
+  if(action==='reload'&&t?.url){tools.cancelLoginObservation(t);t.status='';t.downloadIssue=null;wc.reload();}
   if(action==='panel'){panel=tools.section?true:!panel;tools.hide();layout();}
   if(action==='rotate')return reset();
   if(action==='find'&&typeof arg==='string'&&arg.trim()&&wc){panel=false;layout();wc.findInPage(arg.slice(0,512));}

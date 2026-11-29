@@ -94,7 +94,27 @@ def publish_source(root, checkout, v):
     return sha
 
 
+def require_browser_checks(sha):
+    # Avoid another expensive installer matrix for a known failing commit.
+    # This is an additional release precondition, not a replacement for the
+    # mandatory end-to-end tests in the installer workflow itself.
+    if not re.fullmatch(r'[0-9a-f]{40}',sha):raise ValueError('Invalid source commit')
+    data=api_json('actions/workflows/check.yml/runs?head_sha='+sha+'&branch=main&per_page=30')
+    runs=[r for r in data.get('workflow_runs',[]) if r.get('head_sha')==sha
+          and r.get('head_branch')=='main' and r.get('path')=='.github/workflows/check.yml'
+          and r.get('event') in ('push','workflow_dispatch')]
+    latest=max(runs,key=lambda r:r.get('id',0),default=None)
+    if not latest or latest.get('status')!='completed' or latest.get('conclusion')!='success':
+        link=f'https://github.com/{REPO}/actions/workflows/check.yml'
+        if latest and isinstance(latest.get('id'),int):
+            link=f'https://github.com/{REPO}/actions/runs/{latest["id"]}'
+        state=(latest.get('conclusion') or latest.get('status')) if latest else 'missing'
+        raise ValueError('Browser checks fuer diesen exakten Commit noch nicht erfolgreich ('+str(state)+'): '+link)
+    print('Browser checks erfolgreich:',f'https://github.com/{REPO}/actions/runs/{latest["id"]}',flush=True)
+
+
 def build(sha):
+    require_browser_checks(sha)
     request=uuid.uuid4().hex
     gh('workflow','run',WORKFLOW,'--ref','main','-f','request_id='+request)
     for _ in range(90):

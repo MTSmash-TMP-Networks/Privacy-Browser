@@ -114,10 +114,11 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   }catch(e){
     const snap=await cmd('snapshot');
     const views=webContents.getAllWebContents().filter(x=>x.id!==win.webContents.id).map(x=>({id:x.id,url:x.getURL(),loading:x.isLoading()}));
-    report('Verify timeout diagnostic',JSON.stringify({selected:snap.selected,status:snap.status,busy:snap.busy,issue:snap.downloadIssue,tabs:snap.tabs.map(t=>({id:t.id,url:t.url})),views}));
+    report('Verify timeout diagnostic',JSON.stringify({selected:snap.selected,status:snap.status,busy:snap.busy,issue:snap.downloadIssue,phase:snap.protectionPhase,networkGate:snap.networkGate,tabs:snap.tabs.map(t=>({id:t.id,url:t.url})),views}));
     throw e;
   }
   assert.equal((await cmd('snapshot')).selected,verify.id);
+  await until(async()=>{const s=await cmd('snapshot');return s.protectionPhase==='ready'&&s.networkGate;},'Verify tab privacy setup finished');
   assert.equal((await cmd('snapshot')).tabs.length,3);
   assert.equal(verify.getLastWebPreferences().sandbox,true);
   assert.equal(verify.session,first.session);
@@ -126,7 +127,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('close',verify.id),true);
   assert.equal((await cmd('snapshot')).selected,first.id);
   console.log('PASS first external Verify link, noopener, redirect, COOP, CSS and privacy settings');
-  // Independent attachment link, same missing-guest path, and no referrer.
+  // Native independent attachment link, with no opener or referrer.
   const independentDest=path.join(__dirname,'qa-independent-download.txt');
   let independentOwner=0;
   first.session.once('will-download',(_event,item,owner)=>{

@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const {protect}=require('../engines/chromium/guest.cjs');
 
-test('native popup network gate waits for cookie controls, not a Page command which depends on navigation',async()=>{
+test('native popup gate waits for browser cookie controls, not Network.enable renderer response',async()=>{
   const dbg=new EventEmitter(),calls=[];
   let cookieDone,atCookie,opened=0;
   const cookie=new Promise(r=>cookieDone=r),entered=new Promise(r=>atCookie=r);
@@ -13,7 +13,7 @@ test('native popup network gate waits for cookie controls, not a Page command wh
     calls.push({method,params,id});
     if(method==='Network.setCookieControls'&&!id){atCookie();await cookie;}
     // Model a native popup with its first request blocked in onBeforeRequest.
-    if(method==='Page.enable'&&!id)await navigation;
+    if((method==='Network.enable'||method==='Page.enable')&&!id)await navigation;
   };
   const work=protect({debugger:dbg,isDestroyed:()=>false},{cores:4},[],()=>{},()=>{
     opened++;releaseNavigation();
@@ -21,9 +21,12 @@ test('native popup network gate waits for cookie controls, not a Page command wh
   await entered;
   assert.equal(opened,0);
   assert.equal(calls.some(x=>x.method==='Page.enable'),false);
+  assert.equal(calls.some(x=>x.method==='Network.enable'),false);
   cookieDone();
   await work;
   assert.equal(opened,1);
+  const methods=calls.filter(x=>!x.id).map(x=>x.method);
+  assert.ok(methods.indexOf('Network.setCookieControls')<methods.indexOf('Network.enable'));
   const policy=calls.find(x=>x.method==='Network.setCookieControls').params;
   assert.deepEqual(policy,{enableThirdPartyCookieRestriction:true,disableThirdPartyCookieMetadata:true,disableThirdPartyCookieHeuristics:true});
   assert.ok(calls.some(x=>x.method==='Page.addScriptToEvaluateOnNewDocument'&&!x.id&&x.params.runImmediately));
@@ -54,4 +57,13 @@ test('related popup and iframe receive the document protection before being resu
     assert.ok(methods.indexOf('Page.addScriptToEvaluateOnNewDocument')<methods.indexOf('Runtime.runIfWaitingForDebugger'));
   }
   assert.ok(!calls.some(x=>x.method==='Target.closeTarget'));
+});
+
+test('a failed renderer command is not swallowed after cookie gate opens',async()=>{
+  const dbg=new EventEmitter(),phases=[];let opened=0;
+  dbg.attach=()=>{};
+  dbg.sendCommand=async method=>{if(method==='Network.enable')throw Error('renderer unavailable');};
+  await assert.rejects(protect({debugger:dbg,isDestroyed:()=>false},{cores:4},[],()=>{},()=>opened++,s=>phases.push(s)),/renderer unavailable/);
+  assert.equal(opened,1);
+  assert.deepEqual(phases,['attach','cookie-controls','network-enable']);
 });

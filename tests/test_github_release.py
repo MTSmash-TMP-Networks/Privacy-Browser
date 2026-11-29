@@ -77,3 +77,17 @@ class GithubReleaseTests(unittest.TestCase):
         with patch.object(gr,'draft_for',return_value=draft),patch.object(gr,'verify_remote_assets'),patch.object(gr,'output',return_value=''),patch.object(gr,'confirm'),patch.object(gr,'api_json',side_effect=[published,{**published,'id':43}]):
             with self.assertRaisesRegex(ValueError,'current latest release'):
                 gr.finalize_draft('v0.6.2',sha,[],42)
+
+    def test_release_requires_successful_browser_checks_for_exact_commit(self):
+        sha='a'*40
+        run={'id':42,'head_sha':sha,'head_branch':'main','path':'.github/workflows/check.yml',
+             'event':'push','status':'completed','conclusion':'success'}
+        with patch.object(gr,'api_json',return_value={'workflow_runs':[run]}):
+            gr.require_browser_checks(sha)
+        for rows in ([],[{**run,'head_sha':'b'*40}],[{**run,'conclusion':'failure'}],
+                     [run,{**run,'id':43,'status':'in_progress','conclusion':None}],
+                     [{**run,'event':'pull_request'}],[{**run,'path':'.github/workflows/build-release.yml'}]):
+            with patch.object(gr,'api_json',return_value={'workflow_runs':rows}),patch.object(gr,'gh') as gh:
+                with self.assertRaisesRegex(ValueError,'Browser checks'):
+                    gr.build(sha)
+                gh.assert_not_called()

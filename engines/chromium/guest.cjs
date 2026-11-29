@@ -2,21 +2,27 @@
 'use strict';
 // Runs before the page's first script in each attached document or worker.
 const restrictSurface=require('./surface.cjs');
-async function protect(contents,group,approved,audit,allowNetwork) {
+async function protect(contents,group,approved,audit,allowNetwork,phase=()=>{}) {
   const dbg=contents.debugger;
-  dbg.attach('1.3');
+  phase('attach');dbg.attach('1.3');
   const source='('+restrictSurface.toString()+')('+JSON.stringify(approved)+','+group.cores+')';
   const send=(m,p={},id)=>dbg.sendCommand(m,p,id);
   const cookiePolicy={enableThirdPartyCookieRestriction:true,disableThirdPartyCookieMetadata:true,disableThirdPartyCookieHeuristics:true};
   async function setup(type,id) {
     if(['page','iframe'].includes(type)) {
-      await send('Network.enable',{maxTotalBufferSize:24*1024*1024,maxResourceBufferSize:8*1024*1024},id);
+      // CookieControls is a browser-side command. Network.enable can
+      // fall through to the renderer and wait for its first navigation.
+      // Awaiting that renderer reply BEFORE releasing onBeforeRequest
+      // deadlocks a fresh native WebContents without an existing document.
+      // Chromium NetworkHandler::ApplyCookieControlsOverrides uses the
+      // cookie-control flag independently of Network.enable's renderer reply.
+      if(!id)phase('cookie-controls');
       await send('Network.setCookieControls',cookiePolicy,id);
-      // A native popup's navigation can already be waiting in onBeforeRequest.
-      // Cookie controls must be installed first, but waiting for Page.enable
-      // or auto-attach to finish before releasing that request can deadlock.
-      // Retain the tested navigation interlock order from 0.6.7.
-      if (!id) allowNetwork();
+      if(!id)phase('network-enable');
+      const network=send('Network.enable',{maxTotalBufferSize:24*1024*1024,maxResourceBufferSize:8*1024*1024},id);
+      if(!id)allowNetwork();
+      await network;
+      if(!id)phase('document-policy');
       await send('Emulation.setHardwareConcurrencyOverride',{hardwareConcurrency:group.cores},id);
       await send('Page.enable',{},id);
       await send('Page.addScriptToEvaluateOnNewDocument',{source,runImmediately:true},id);
@@ -25,6 +31,7 @@ async function protect(contents,group,approved,audit,allowNetwork) {
       await send('Emulation.setHardwareConcurrencyOverride',{hardwareConcurrency:group.cores},id).catch(()=>{});
       return;
     }
+    if(!id)phase('related-targets');
     await send('Target.setAutoAttach',{autoAttach:true,waitForDebuggerOnStart:true,flatten:true},id);
   }
   const attached=new Set();
@@ -46,6 +53,6 @@ async function protect(contents,group,approved,audit,allowNetwork) {
       });
     }
   });
-  await setup('page');
+  await setup('page');phase('ready');
 }
 module.exports={protect};

@@ -147,7 +147,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   const all={urls:['<all_urls>']},owners=requestOwners(owner);
   const tabFor=owners.tab;
   const signal=()=>{try{notify();}catch{}};
-  seal(s,id=>owner.live&&owner.tabs.has(id),onDownload,(item,wc)=>{
+  seal(s,id=>owner.live&&owner.tabs.has(id)&&!owner.tabs.get(id).setupFailed,onDownload,(item,wc)=>{
     const t=wc&&owner.live&&owner.tabs.get(wc.id);
     if(t?.chipWrapper){noteChip(t,'download-denied',item.getURL(),{reason:'context'});signal();}
   });
@@ -162,6 +162,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     const network=d.url.replace(/^ws(s?):/,'http$1:'), target=webURL(network);
     if(!target || !owner.live)return null;
     const tab=tabFor(d);
+    if(tab?.setupFailed)return null;
     const resource=types[d.resourceType];if(!resource)return null;
     // A main-frame request is first-party to its destination in the adapter.
     // Its old frame can be destroyed during a process swap (notably COOP and
@@ -180,7 +181,8 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
       documentUrl:top?.href,method:d.method,top,doc};
   }
   function local(d) {
-    return owner.live && !!tabFor(d) && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
+    const tab=tabFor(d);
+    return owner.live && !!tab && !tab.setupFailed && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
   }
   function issue(d,reason){
     const tab=tabFor(d);
