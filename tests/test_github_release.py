@@ -55,7 +55,25 @@ class GithubReleaseTests(unittest.TestCase):
     def test_publish_uses_numeric_id_after_confirmation(self):
         sha='a'*40
         draft={'id':42,'draft':True,'tag_name':'v0.6.2','target_commitish':sha,'assets':[]}
-        published={**draft,'draft':False}
-        with patch.object(gr,'draft_for',return_value=draft),patch.object(gr,'verify_remote_assets'),patch.object(gr,'output',return_value=''),patch.object(gr,'confirm'),patch.object(gr,'api_json',return_value=published) as api:
+        published={**draft,'draft':False,'prerelease':False}
+        with patch.object(gr,'draft_for',return_value=draft),patch.object(gr,'verify_remote_assets') as verify,patch.object(gr,'output',return_value=''),patch.object(gr,'confirm'),patch.object(gr,'api_json',side_effect=[published,published]) as api:
             gr.finalize_draft('v0.6.2',sha,[],42)
-            api.assert_called_once_with('releases/42','--method','PATCH','-F','draft=false','-f','make_latest=true')
+            self.assertEqual(api.call_args_list[0].args,('releases/42','--method','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true'))
+            self.assertEqual(api.call_args_list[1].args,('releases/latest',))
+            self.assertEqual(verify.call_count,2)
+
+    def test_prerelease_publication_is_not_success(self):
+        sha='a'*40
+        draft={'id':42,'draft':True,'tag_name':'v0.6.2','target_commitish':sha,'assets':[]}
+        published={**draft,'draft':False,'prerelease':True}
+        with patch.object(gr,'draft_for',return_value=draft),patch.object(gr,'verify_remote_assets'),patch.object(gr,'output',return_value=''),patch.object(gr,'confirm'),patch.object(gr,'api_json',return_value=published):
+            with self.assertRaisesRegex(ValueError,'stable version'):
+                gr.finalize_draft('v0.6.2',sha,[],42)
+
+    def test_latest_must_match_published_release(self):
+        sha='a'*40
+        draft={'id':42,'draft':True,'tag_name':'v0.6.2','target_commitish':sha,'assets':[]}
+        published={**draft,'draft':False,'prerelease':False}
+        with patch.object(gr,'draft_for',return_value=draft),patch.object(gr,'verify_remote_assets'),patch.object(gr,'output',return_value=''),patch.object(gr,'confirm'),patch.object(gr,'api_json',side_effect=[published,{**published,'id':43}]):
+            with self.assertRaisesRegex(ValueError,'current latest release'):
+                gr.finalize_draft('v0.6.2',sha,[],42)

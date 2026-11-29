@@ -241,10 +241,18 @@ def finalize_draft(tag,sha,assets,ident=None):
     current=draft_for(tag,sha,r['id'])
     if current.get('assets')!=r.get('assets'):
         raise ValueError('Draft assets changed during confirmation')
-    published=api_json('releases/'+str(r['id']),'--method','PATCH','-F','draft=false','-f','make_latest=true')
-    if published.get('draft') is not False or published.get('tag_name')!=tag or published.get('id')!=r['id']:
-        raise ValueError('Unexpected publication response; inspect GitHub releases')
-    print('Freigabe erfolgreich:',f'https://github.com/{REPO}/releases/tag/{tag}',flush=True)
+    published=api_json('releases/'+str(r['id']),'--method','PATCH','-F','draft=false','-F','prerelease=false','-f','make_latest=true')
+    if (published.get('draft') is not False or published.get('prerelease') is not False
+        or published.get('tag_name')!=tag or published.get('id')!=r['id']):
+        raise ValueError('Release is not a published stable version; inspect GitHub release settings')
+    # GitHub's /latest endpoint excludes prereleases and drafts. Check the
+    # exact channel consumed by the browser before declaring success.
+    latest=api_json('releases/latest')
+    if (latest.get('id')!=r['id'] or latest.get('tag_name')!=tag
+        or latest.get('draft') is not False or latest.get('prerelease') is not False):
+        raise ValueError('Stable release is not the current latest release; inspect GitHub release settings')
+    verify_remote_assets(latest,assets)
+    print('Freigabe erfolgreich (stabiler Live-Update-Kanal geprueft):',f'https://github.com/{REPO}/releases/tag/{tag}',flush=True)
 
 
 def resume_release(ident, draft_id, folder, v, public):
