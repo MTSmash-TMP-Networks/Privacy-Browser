@@ -95,7 +95,15 @@ int wmain() {
         if (raw_token.size() != prefix.size() + 64 || raw_token.compare(0, prefix.size(), prefix)) return 2;
         for (wchar_t c : raw_token.substr(prefix.size()))
             if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'))) return 2;
-        const std::string token(raw_token.begin(), raw_token.end());
+        // The owner marker is an ASCII protocol, not a general Unicode string.
+        // Its prefix and hex suffix are already validated; reject any non-ASCII
+        // code unit explicitly before narrowing to avoid MSVC C4244 under /WX.
+        std::string token;
+        token.reserve(raw_token.size());
+        for (const wchar_t c : raw_token) {
+            if (static_cast<unsigned int>(c) > 0x7fu) return 2;
+            token.push_back(static_cast<char>(c));
+        }
         const fs::path dir(raw_dir);
         if (!dir.is_absolute() || dir.lexically_normal() != dir || !normal_dir(dir)) return 3;
         const std::wstring leaf = dir.filename().wstring();
