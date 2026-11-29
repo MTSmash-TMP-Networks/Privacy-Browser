@@ -58,8 +58,10 @@ def shop():
             elif p=='/fresh':self.reply('<title>New identity</title>')
             # Model a first-use external Verify link with a process boundary,
             # no opener and a redirect before the destination document.
-            elif p=='/verify-start':self.reply('<!doctype html><title>Verify start</title><a id="verify" target="_blank" rel="noopener" href="'+b+'/verify-hop">Verify</a>')
+            elif p=='/verify-start':self.reply('<!doctype html><title>Verify start</title><a id="verify" target="_blank" rel="noopener" href="'+b+'/verify-hop">Verify</a><a id="verify-download" target="_blank" rel="noopener noreferrer" href="'+b+'/verify-download-hop">Download</a>')
             elif p=='/verify-hop':self.reply(headers=[('Location',b+'/verify-doc')],status=302)
+            elif p=='/verify-download-hop':self.reply(headers=[('Location',a+'/verify-download-file')],status=302)
+            elif p=='/verify-download-file':self.reply(b'Privacy Browser download fixture\n','application/octet-stream',[('Content-Disposition','attachment; filename="pb-fixture.txt"'),('ETag','"fixture"')])
             elif p=='/verify-doc':self.reply('<!doctype html><title>Verify guide</title><link rel="stylesheet" href="/verify.css"><h1>Verify your ISO image</h1><script>document.documentElement.dataset.ready="yes"</script>',headers=[('Cross-Origin-Opener-Policy','same-origin')])
             elif p=='/verify.css':self.reply('h1 { --verify-loaded: yes; }','text/css')
             elif p=='/html-analysis':self.reply('<!doctype html><html lang="de"><head><title>HTML fixture</title><meta name="description" content="Local HTML analysis"></head><body><main><h1>Fixture heading</h1><a href="/link?secret=omit-me#hidden">A link</a><img src="/image.gif"><form method="post" action="/account?secret=omit-me"><input type="password" value="omit-me-password"><input type="hidden" value="omit-me-hidden"></form><p class="match">Text</p></main></body></html>')

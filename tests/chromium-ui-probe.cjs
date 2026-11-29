@@ -5,6 +5,8 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), path=require(
 const url=FIXTURE_URL, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const log=path.join(__dirname,'qa-probe.log');
 function report(...args){try{fs.appendFileSync(log,args.map(x=>x instanceof Error?x.stack||x.message:String(x)).join(' ')+'\n','utf8');}catch{}}
+const originalLog=console.log.bind(console);
+console.log=(...args)=>{report(...args);originalLog(...args);};
 const originalError=console.error.bind(console);
 console.error=(...args)=>{report(...args);originalError(...args);};
 process.on('uncaughtExceptionMonitor',e=>report('Uncaught:',e));
@@ -103,10 +105,18 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await until(async()=>first.getURL()===url+'verify-start'&&!first.isLoading()&&await first.executeJavaScript("!!document.querySelector('#verify')"),'verify source');
   await first.executeJavaScript("document.querySelector('#verify').click()",true);
   const verifyURL=url.replace('127.0.0.1','localhost')+'verify-doc';
-  const verify=await until(async()=>{
-    const tab=webContents.getAllWebContents().find(x=>x.getURL()===verifyURL&&!x.isLoading());
-    return tab&&await tab.executeJavaScript("document.title==='Verify guide'&&document.documentElement.dataset.ready==='yes'&&getComputedStyle(document.querySelector('h1')).getPropertyValue('--verify-loaded').trim()==='yes'")?tab:null;
-  },'first external Verify navigation with noopener and COOP');
+  let verify;
+  try{
+    verify=await until(async()=>{
+      const tab=webContents.getAllWebContents().find(x=>x.getURL()===verifyURL&&!x.isLoading());
+      return tab&&await tab.executeJavaScript("document.title==='Verify guide'&&document.documentElement.dataset.ready==='yes'&&!!document.querySelector('h1')&&getComputedStyle(document.querySelector('h1')).getPropertyValue('--verify-loaded').trim()==='yes'")?tab:null;
+    },'first external Verify navigation with noopener and COOP');
+  }catch(e){
+    const snap=await cmd('snapshot');
+    const views=webContents.getAllWebContents().filter(x=>x.id!==win.webContents.id).map(x=>({id:x.id,url:x.getURL(),loading:x.isLoading()}));
+    report('Verify timeout diagnostic',JSON.stringify({selected:snap.selected,status:snap.status,busy:snap.busy,issue:snap.downloadIssue,tabs:snap.tabs.map(t=>({id:t.id,url:t.url})),views}));
+    throw e;
+  }
   assert.equal((await cmd('snapshot')).selected,verify.id);
   assert.equal((await cmd('snapshot')).tabs.length,3);
   assert.equal(verify.getLastWebPreferences().sandbox,true);
@@ -116,6 +126,22 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('close',verify.id),true);
   assert.equal((await cmd('snapshot')).selected,first.id);
   console.log('PASS first external Verify link, noopener, redirect, COOP, CSS and privacy settings');
+  // Independent attachment link, same missing-guest path, and no referrer.
+  const independentDest=path.join(__dirname,'qa-independent-download.txt');
+  let independentOwner=0;
+  first.session.once('will-download',(_event,item,owner)=>{
+    independentOwner=owner?.id||0;item.setSavePath(independentDest);
+  });
+  await first.executeJavaScript("document.querySelector('#verify-download').click()",true);
+  const independentFile=await until(async()=>{const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.status==='saved');},'independent noopener attachment');
+  assert.ok(independentOwner&&independentOwner!==first.id);
+  assert.equal(fs.readFileSync(independentDest,'utf8'),'Privacy Browser download fixture\n');
+  assert.equal(independentFile.name,'pb-fixture.txt');
+  assert.equal((await cmd('snapshot')).tabs.length,3);
+  assert.equal((await cmd('tool.fileControl',{id:independentFile.id,action:'remove'})).ok,true);
+  assert.equal(await cmd('close',independentOwner),true);
+  assert.equal((await cmd('snapshot')).selected,first.id);
+  console.log('PASS independent noopener/noreferrer link and attachment');
   assert.equal(await cmd('go',url+'html-analysis'),true);
   await until(async()=>{const s=await cmd('snapshot');return s.url===url+'html-analysis'&&!s.busy&&first.getURL()===s.url&&!first.isLoading();},'HTML fixture');
   assert.equal((await cmd('tool.open','analysis')).ok,true);

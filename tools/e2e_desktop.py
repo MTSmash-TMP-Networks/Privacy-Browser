@@ -55,6 +55,9 @@ def check(engine,binary):
                     log=stage/'qa-probe.log'
                     if log.is_file():print(log.read_text(encoding='utf-8',errors='replace')[-16000:],flush=True)
                     else:print('Chromium probe did not reach its JS entry point',flush=True)
+                    with cv:
+                        trace=[(host,route) for host,route,_,_ in hits if route.startswith(('/verify-','/verify.','/download-'))]
+                    print('Local redirect fixture requests:',trace,flush=True)
                     session_file=stage/'qa-session.txt'
                     if session_file.is_file():
                         session_root=Path(session_file.read_text()).parent
@@ -63,6 +66,15 @@ def check(engine,binary):
                             time.sleep(.1)
                         print('Ephemeral test session removed:',not session_root.exists(),flush=True)
                 print('Chromium shop:',verified(hits,result,cv,chromium=True),flush=True)
+                with cv:
+                    requests=list(hits)
+                # One click, one initial request. Verify both navigation routes
+                # reached the real test server, without a reload or double load.
+                for route in ('/verify-hop','/verify-doc','/verify.css','/verify-download-hop','/verify-download-file'):
+                    matches=[(host,h) for host,p,h,_ in requests if p==route]
+                    assert len(matches)==1,(route,len(matches))
+                    if route.startswith('/verify-download-'):
+                        assert not any(any(k.lower()=='referer' and v for k,v in headers.items()) for _,headers in matches),'noreferrer was not respected'
                 parent=Path((stage/'qa-session.txt').read_text()).parent
                 assert not parent.exists(),'Ephemeral session directory still exists'
 if __name__=='__main__':
