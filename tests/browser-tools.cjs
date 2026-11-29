@@ -18,9 +18,24 @@ if(stage===1){
   assert.equal('password' in logins[0],false);
   await tool('fill',logins[0].id);
   assert.equal(await guest.executeJavaScript("document.querySelector('input[type=password]').value"),password);
-  await guest.executeJavaScript("document.querySelector('input[type=password]').value='Test-Only-Changed-Password';document.querySelector('input[type=password]').focus()");
-  guest.focus();guest.sendInputEvent({type:'keyDown',keyCode:'Enter'});guest.sendInputEvent({type:'char',keyCode:'Enter'});guest.sendInputEvent({type:'keyUp',keyCode:'Enter'});
-  await until(()=>guest.getURL()===origin+'/account'&&!guest.isLoading(),'login submit');
+  // Dispatch real Chromium input to the guest, not a synthetic DOM submit.
+  // Native keyboard routing in a WebContentsView varies with CI window focus.
+  // The browser's isTrusted/userActivation gates remain active throughout.
+  assert.equal((await cmd('snapshot')).panel,false);
+  win.show();win.focus();guest.focus();
+  const click=async selector=>{
+    const point=await guest.executeJavaScript("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,visible:e.contains(document.elementFromPoint(x,y))}})()");
+    assert.ok(point.visible,'Login fixture control is visible: '+selector);
+    const {x,y}=point;
+    await guest.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
+    await guest.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+  };
+  await click('input[type=password]');
+  await guest.executeJavaScript("document.querySelector('input[type=password]').select()");
+  await guest.debugger.sendCommand('Input.insertText',{text:'Test-Only-Changed-Password'});
+  assert.equal(await guest.executeJavaScript("document.querySelector('input[type=password]').value"),'Test-Only-Changed-Password');
+  await click('form button');
+  await until(()=>guest.getURL()===origin+'/account'&&!guest.isLoading(),'login submit (trusted Chromium click)');
   await until(async()=>(await cmd('snapshot')).tools.prompt,'save prompt');
   const prompt=(await cmd('snapshot')).tools.prompt;assert.equal(prompt.update,true);await tool('confirmLogin',prompt.token);await tool('open','source');
   await until(()=>win.webContents.executeJavaScript("document.querySelector('#toolContent pre')?.textContent.includes('ORIGINAL-POST-RESPONSE')"),'original source in UI');

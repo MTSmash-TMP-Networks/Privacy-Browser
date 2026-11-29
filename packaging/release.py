@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import plistlib
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,8 +35,18 @@ def run(args,**kw):
 
 
 def dates(root):
+    # Python on Windows does not implement utime(follow_symlinks=False).
+    # For ordinary files/directories use the portable API; never follow an
+    # unexpected link or junction when the no-follow API is unavailable.
+    nofollow = os.utime in os.supports_follow_symlinks
     for path in [*root.rglob('*'),root]:
-        os.utime(path,(EPOCH,EPOCH),follow_symlinks=False)
+        if nofollow:
+            os.utime(path,(EPOCH,EPOCH),follow_symlinks=False)
+        else:
+            info=path.lstat()
+            if stat.S_ISLNK(info.st_mode) or (getattr(info,'st_file_attributes',0) & getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0)):
+                raise ValueError('Unexpected link in package tree: '+str(path))
+            os.utime(path,(EPOCH,EPOCH))
 
 
 def windows(root,output):
