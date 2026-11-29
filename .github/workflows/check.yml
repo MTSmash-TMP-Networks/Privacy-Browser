@@ -58,10 +58,19 @@ jobs:
           python tools/test_gecko_identity.py vendor-gecko/firefox
           sudo apt-get update
           sudo apt-get install -y ffmpeg libnss3-tools
-          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_browser_tools.py engine/electron
-          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_meta_videos.py engine/electron
-          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_proxy.py engine/electron
           python packaging/gecko_deb.py
+      - name: Chromium login, profile and media integration
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_browser_tools.py engine/electron
+      - name: Chromium social media downloads
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_meta_videos.py engine/electron
+      - name: Chromium SOCKS proxy integration
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_proxy.py engine/electron
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

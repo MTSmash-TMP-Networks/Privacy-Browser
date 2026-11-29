@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 from test_proxy import drive
 
 def run(binary,product_asar=None):
@@ -35,7 +36,7 @@ def run(binary,product_asar=None):
             db=base/route;db.mkdir(parents=True);command(['certutil','-N','--empty-password','-d','sql:'+str(db)])
             command(['certutil','-A','-d','sql:'+str(db),'-n','Test Root','-t','C,,','-i','root.pem'])
         html=b'''<!doctype html><title>Fixture title</title><p id="marker">ORIGINAL-RESPONSE</p>
-        <form method="post" action="/account"><input autocomplete="username" name="user"><input name="pass" type="password" autocomplete="current-password"><button>Sign in</button></form>
+        <form method="post" action="/account"><input autocomplete="username" name="user"><input name="pass" type="password" autocomplete="current-password"><button type="submit">Sign in</button></form>
         <video controls preload="none" src="/movie.mp4"><source src="/partial.mp4" type="video/mp4"></video><script>
         document.getElementById('marker').textContent='DOM-CHANGED';
         fetch('/movie.m3u8');fetch('/movie.mpd');fetch('/locked.mpd');fetch('/encrypted.m3u8');fetch('/live.m3u8');</script>'''
@@ -65,7 +66,12 @@ def run(binary,product_asar=None):
                 if self.path.endswith(('.key','.pem','.csr')):return self.send_error(404)
                 super().do_GET()
             def do_POST(self):
-                calls.append((self.path,self.rfile.read(int(self.headers['Content-Length']))));self.page(html.replace(b'ORIGINAL-RESPONSE',b'ORIGINAL-POST-RESPONSE'))
+                length=int(self.headers.get('Content-Length','0'))
+                if length<1 or length>4096:return self.send_error(400)
+                body=self.rfile.read(length)
+                calls.append((self.path,body))
+                print('Login fixture received POST:',self.path,'bytes:',length,flush=True)
+                self.page(html.replace(b'ORIGINAL-RESPONSE',b'ORIGINAL-POST-RESPONSE'))
         with ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Server,directory=str(media))) as server:
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.load_cert_chain(media/'tls.pem',media/'tls.key');server.socket=ctx.wrap_socket(server.socket,server_side=True)
             thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -76,7 +82,11 @@ def run(binary,product_asar=None):
                 for stage in (1,2):
                     drive(binary,script.replace('FIXTURE_ORIGIN',json.dumps(origin)).replace('OUTPUT_DIR',json.dumps(str(out))).replace('TEST_STAGE',str(stage)),env=env,product_asar=product_asar)
             finally:server.shutdown();thread.join()
-        assert len(calls)==1,calls
+        assert len(calls)==1,'Expected exactly one original form POST'
+        path,body=calls[0]
+        assert path=='/account','Incorrect login destination'
+        expected={'user':['person-for-test'],'pass':['Test-Only-Changed-Password']}
+        assert parse_qs(body.decode('ascii'),strict_parsing=True)==expected,'POST form values differ'
         assert (out/'file.mp4').read_bytes()==(media/'movie.mp4').read_bytes()
         assert (out/'range.mp4').read_bytes()==(media/'movie.mp4').read_bytes()
         assert (out/'embed.webm').read_bytes()==(media/'play.webm').read_bytes()
@@ -94,7 +104,7 @@ def run(binary,product_asar=None):
         print('PASS playback WebM includes real video and audio, duration',recording['format']['duration'])
         assert not list(out.glob('.privacy-video-*'))
         db,=list((base/'config').rglob('profile.sqlite'));data=db.read_bytes()
-        for secret in (b'Test-Only-Password',b'person-for-test',b'Fixture title',b'127.0.0.1'): assert secret not in data
+        for secret in (b'Test-Only-Password',b'Test-Only-Changed-Password',b'person-for-test',b'Fixture title',b'127.0.0.1'): assert secret not in data
         print('PASS encrypted profile survived two browser processes, original POST read once, full media bytes and streams verified')
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('binary',type=Path);ap.add_argument('--asar',type=Path);a=ap.parse_args();run(a.binary.resolve(),a.asar)

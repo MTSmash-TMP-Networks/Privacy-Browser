@@ -6,7 +6,7 @@ async function page(url){
     return w&&(await w.executeJavaScript('document.title'))==='Fixture title'?w:null;},'load '+url);
 }
 async function tool(k,arg){const r=await cmd('tool.'+k,arg);assert.equal(r.ok,true,'tool '+k+' '+JSON.stringify(r));return r.value;}
-const master='Local-only test master',password='Test-Only-Password',username='person-for-test';
+const master='Local-only test master',password='Test-Only-Password',changedPassword='Test-Only-Changed-Password',username='person-for-test';
 if(stage===1){
   const guest=await page(origin+'/');
   assert.equal((await cmd('snapshot')).tools.profile,'none');
@@ -18,24 +18,59 @@ if(stage===1){
   assert.equal('password' in logins[0],false);
   await tool('fill',logins[0].id);
   assert.equal(await guest.executeJavaScript("document.querySelector('input[type=password]').value"),password);
-  // Dispatch real Chromium input to the guest, not a synthetic DOM submit.
-  // Native keyboard routing in a WebContentsView varies with CI window focus.
-  // The browser's isTrusted/userActivation gates remain active throughout.
-  assert.equal((await cmd('snapshot')).panel,false);
-  win.show();win.focus();guest.focus();
-  const click=async selector=>{
-    const point=await guest.executeJavaScript("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,visible:e.contains(document.elementFromPoint(x,y))}})()");
-    assert.ok(point.visible,'Login fixture control is visible: '+selector);
-    const {x,y}=point;
-    await guest.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1});
-    await guest.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1});
+  // Exercise a native form submission in the actual renderer, independently
+  // of window-manager mouse routing. requestSubmit runs validation, dispatches
+  // the browser's trusted submit event, and performs the original form POST.
+  // A CDP user gesture is allowed only in this local, unpacked test entry.
+  // No production security setting, IPC sender check, or save gate is changed.
+  const fixture=origin+'/account',trace=[];
+  const dbg=guest.debugger;
+  const record=(event,extra={})=>{if(trace.length<64)trace.push({event,...extra});};
+  const onMessage=(_event,method,d)=>{
+    if(method==='Network.requestWillBeSent'&&d.request?.url===fixture)
+      record('request',{method:d.request.method});
+    if(method==='Network.responseReceived'&&d.response?.url===fixture)
+      record('response',{status:d.response.status});
+    if(method==='Page.frameNavigated'&&d.frame?.url===fixture)
+      record('navigation');
+    if(method==='Runtime.consoleAPICalled'){
+      const value=d.args?.[0]?.value;
+      if(typeof value==='string'&&value.startsWith('PB_LOGIN_FIXTURE ')){
+        try{record('fixture',JSON.parse(value.slice('PB_LOGIN_FIXTURE '.length)));}catch{}
+      }
+    }
   };
-  await click('input[type=password]');
-  await guest.executeJavaScript("document.querySelector('input[type=password]').select()");
-  await guest.debugger.sendCommand('Input.insertText',{text:'Test-Only-Changed-Password'});
-  assert.equal(await guest.executeJavaScript("document.querySelector('input[type=password]').value"),'Test-Only-Changed-Password');
-  await click('form button');
-  await until(()=>guest.getURL()===origin+'/account'&&!guest.isLoading(),'login submit (trusted Chromium click)');
+  dbg.on('message',onMessage);
+  const onFailure=(_e,code,_description,url,main)=>{if(main&&url===fixture)record('load-failed',{code});};
+  guest.on('did-fail-load',onFailure);
+  try{
+    await dbg.sendCommand('Runtime.enable');
+    assert.equal((await cmd('snapshot')).panel,false);
+    win.show();win.focus();guest.focus();
+    assert.equal(await guest.executeJavaScript("(()=>{const e=document.querySelector('input[type=password]');e.focus();e.select();return document.activeElement===e})()"),true);
+    await dbg.sendCommand('Input.insertText',{text:changedPassword});
+    assert.equal(await guest.executeJavaScript("document.querySelector('input[type=password]').value"),changedPassword);
+    assert.equal(await guest.executeJavaScript("document.querySelector('input[autocomplete=username]').value"),username);
+    const result=await dbg.sendCommand('Runtime.evaluate',{
+      userGesture:true,returnByValue:true,
+      expression:"(()=>{const f=document.querySelector('form'),b=f.querySelector('button');if(!navigator.userActivation.isActive||f.action!==location.origin+'/account'||f.method!=='post'||!f.checkValidity()||b.type!=='submit')return false;f.addEventListener('submit',e=>{console.log('PB_LOGIN_FIXTURE '+JSON.stringify({trusted:e.isTrusted,activated:navigator.userActivation.isActive,submitter:e.submitter===b}));},{capture:true,once:true});f.requestSubmit(b);return true;})()"
+    });
+    assert.equal(result.exceptionDetails,undefined,'Fixture submission threw');
+    assert.equal(result.result?.value,true,'Native form preconditions and user activation');
+    await until(()=>guest.getURL()===fixture&&!guest.isLoading(),'login POST navigation');
+    await until(()=>trace.some(x=>x.event==='fixture'),'trusted submit event');
+    assert.ok(trace.some(x=>x.event==='fixture'&&x.trusted&&x.activated&&x.submitter),'Browser must dispatch a trusted, activated submit event');
+    assert.ok(trace.some(x=>x.event==='request'&&x.method==='POST'),'Original form must issue POST');
+    assert.ok(trace.some(x=>x.event==='response'&&x.status===200),'Original POST response must succeed');
+  }catch(e){
+    console.error('Login fixture trace:',JSON.stringify(trace));
+    const state=await cmd('snapshot').catch(()=>null);
+    console.error('Login navigation state:',JSON.stringify({atAccount:guest.getURL()===fixture,loading:guest.isLoading(),status:state?.status,prompt:!!state?.tools?.prompt,counts:state?.counts}));
+    throw e;
+  }finally{
+    dbg.off('message',onMessage);guest.off('did-fail-load',onFailure);
+  }
+  console.log('PASS native trusted form submit, activation and original POST response');
   await until(async()=>(await cmd('snapshot')).tools.prompt,'save prompt');
   const prompt=(await cmd('snapshot')).tools.prompt;assert.equal(prompt.update,true);await tool('confirmLogin',prompt.token);await tool('open','source');
   await until(()=>win.webContents.executeJavaScript("document.querySelector('#toolContent pre')?.textContent.includes('ORIGINAL-POST-RESPONSE')"),'original source in UI');
@@ -90,6 +125,11 @@ if(stage===1){
   assert.ok((await tool('list','history')).some(x=>x.url.endsWith('/account')));
   const bookmarks=await tool('list','bookmarks');assert.equal(bookmarks[0].title,'Saved test bookmark');
   const {logins}=await tool('list','passwords');assert.equal(logins[0].username,username);
+  const reopened=await page(origin+'/fresh');
+  // A second browser process must be able to fill the newly confirmed password.
+  await tool('fill',logins[0].id);
+  assert.equal(await reopened.executeJavaScript("document.querySelector('input[type=password]').value"),changedPassword);
+  console.log('PASS changed password persisted and fills after browser restart');
   await tool('removeLogin',logins[0].id);await tool('removeBookmark',bookmarks[0].id);await tool('historyClear');
   assert.deepEqual(await tool('list','history'),[]);assert.deepEqual(await tool('list','bookmarks'),[]);
   console.log('PASS encrypted profile reopen, lock and deletion');
