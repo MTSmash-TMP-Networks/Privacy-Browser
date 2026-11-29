@@ -42,59 +42,34 @@ const posix=[
   'test "$(/bin/cat "$PB_DIR/owner")" = "$PB_TOKEN"',
   '/bin/sleep 1','/bin/rm -rf -- "$PB_DIR"'
 ].join('\n');
-// Windows GUI processes cannot reliably use a PowerShell console handshake.
-// The fixed helper binds to the original process handle before reporting ready.
-// No website input, elevated privileges, or security-switch changes are needed.
-const windows=[
-  "$ErrorActionPreference='Stop'",
-  "$marker=[IO.Path]::Combine($env:PB_DIR,'owner')",
-  "$ready=[IO.Path]::Combine($env:PB_DIR,'cleaner-ready')",
-  "$failure=[IO.Path]::Combine($env:PB_DIR,'cleaner-error')",
-  'try {',
-  '  $info=New-Object IO.DirectoryInfo($env:PB_DIR)',
-  '  if(!$info.Exists -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Invalid session directory"}',
-  '  if([IO.File]::ReadAllText($marker) -cne $env:PB_TOKEN){throw "Invalid session owner"}',
-  '  $owner=[Diagnostics.Process]::GetProcessById([int]$env:PB_PID)',
-  '  $null=$owner.Handle',
-  '  if($owner.HasExited){throw "Session owner already exited"}',
-  '  [IO.File]::WriteAllText($ready,$env:PB_TOKEN)',
-  '  $owner.WaitForExit()',
-  '  if(!$owner.HasExited){throw "Session owner is still running"}',
-  '  for($i=0;$i -lt 30;$i++){',
-  '    Start-Sleep -Milliseconds 300',
-  '    try {',
-  '      $info.Refresh()',
-  '      if(!$info.Exists){exit 0}',
-  '      if($info.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Session directory changed"}',
-  '      if([IO.File]::ReadAllText($marker) -cne $env:PB_TOKEN){throw "Session owner changed"}',
-  '      [IO.Directory]::Delete($env:PB_DIR,$true);exit 0',
-  '    }catch{if($i -eq 29){throw}}',
-  '  }',
-  '}catch{try{[IO.File]::WriteAllText($failure,$_.Exception.Message)}catch{};exit 1}'
-].join('\n');
+// The native Windows cleaner is built from reviewed source and bundled separately.
+// Its SHA-256 is pinned in app.asar for installed builds.
 function startWindowsCleaner({dir,token}){
   return new Promise((resolve,reject)=>{
-    const command=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
-    const args=['-NoProfile','-NoLogo','-NonInteractive','-EncodedCommand',Buffer.from(windows,'utf16le').toString('base64')];
+    const packaged=/(?:^|[\\/])app\.asar(?:[\\/]|$)/i.test(__dirname);
+    const command=path.join(packaged?process.resourcesPath:__dirname,'session-cleaner.exe');
+    const expected=fs.readFileSync(path.join(__dirname,'session-cleaner.sha256'),'ascii').trim();
+    const st=fs.lstatSync(command);
+    if(!st.isFile()||st.isSymbolicLink()||!/^[0-9a-f]{64}$/.test(expected)||
+      require('node:crypto').createHash('sha256').update(fs.readFileSync(command)).digest('hex')!==expected)
+      throw Error('Native session cleanup helper integrity check failed');
     const env={...process.env,PB_DIR:dir,PB_PID:String(process.pid),PB_TOKEN:token};
-    const ready=path.join(dir,'cleaner-ready'),failure=path.join(dir,'cleaner-error');
-    const child=spawn(command,args,{env,stdio:'ignore',detached:true,windowsHide:true});
+    const ready=path.join(dir,'cleaner-ready');
+    const child=spawn(command,[],{env,stdio:'ignore',detached:true,windowsHide:true});
     let settled=false,poll,timer;
     const stop=()=>{clearInterval(poll);clearTimeout(timer);};
     const fail=err=>{if(settled)return;settled=true;stop();try{child.kill();}catch{}reject(err);};
-    const detail=()=>{try{return ': '+fs.readFileSync(failure,'utf8').slice(0,1000);}catch{return '';}};
     child.once('error',fail);
-    child.once('exit',(code,signal)=>fail(Error('Session cleanup helper exited ('+(signal||code)+')'+detail())));
+    child.once('exit',(code,signal)=>fail(Error('Native session cleanup helper exited ('+(signal||code)+')')));
     poll=setInterval(()=>{
       if(settled)return;
-      if(fs.existsSync(failure)){fail(Error('Session cleanup helper failed'+detail()));return;}
       try{
         if(fs.readFileSync(ready,'utf8')!==token)return;
-        if(child.exitCode!==null||child.signalCode!==null){fail(Error('Session cleanup helper stopped before startup'));return;}
+        if(child.exitCode!==null||child.signalCode!==null){fail(Error('Native session cleanup helper stopped before startup'));return;}
         settled=true;stop();child.unref();resolve();
       }catch{/* Helper has not written the complete readiness file yet. */}
     },50);
-    timer=setTimeout(()=>fail(Error('Session cleanup helper did not start'+detail())),20000);
+    timer=setTimeout(()=>fail(Error('Native session cleanup helper did not start')),20000);
   });
 }
 function startCleaner({dir,token}) {

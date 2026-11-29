@@ -175,7 +175,13 @@ def build(target,archive,out,zig=None):
     out.mkdir(parents=True,exist_ok=True)
     labels={'linux-x64':'Linux-amd64.deb','win32-x64':'Windows-x64-Setup.exe','darwin-arm64':'macOS-Apple-Silicon.pkg','darwin-x64':'macOS-Intel.pkg'}
     with tempfile.TemporaryDirectory(dir=out) as temp:
-        work=Path(temp);app=stage_chromium(work/'app');asar=work/'app.asar'
+        work=Path(temp);app=stage_chromium(work/'app',windows=target=='win32-x64');asar=work/'app.asar'
+        if target=='win32-x64':
+            from windows_cleaner import NAME,write_pin
+            windows_sign(app/NAME)
+            write_pin(app)
+            # Executables are launched from outside ASAR, with their hash sealed inside it.
+            (app/NAME).replace(work/NAME)
         header=run(['node',HERE/'archive.mjs',app,asar],capture_output=True,text=True).stdout.strip()
         if len(header)!=64:raise ValueError('ASAR packing failed')
         dest=work/('Privacy-Browser-'+V+'-'+labels[target])
@@ -198,6 +204,7 @@ def build(target,archive,out,zig=None):
             directory.parent.mkdir(parents=True,exist_ok=True);runtime.rename(directory)
             (directory/'resources/default_app.asar').unlink(missing_ok=True)
             shutil.copy2(asar,directory/'resources/app.asar')
+            if target=='win32-x64':shutil.copy2(work/NAME,directory/'resources'/NAME)
             shutil.copyfile(ROOT/'LICENSE',directory/'LICENSE-Privacy-Browser')
             suffix='.exe' if target=='win32-x64' else ''
             binary=directory/('PrivacyBrowser'+suffix);(directory/('electron'+suffix)).rename(binary)

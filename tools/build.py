@@ -42,7 +42,7 @@ def pack_extension(destination, generated):
         os.replace(archive, destination)
 
 
-def stage_chromium(destination):
+def stage_chromium(destination, windows=None):
     if destination.exists():
         raise ValueError('Chromium application target must be new.')
     shutil.copytree(ROOT/'engines/chromium',destination)
@@ -51,6 +51,11 @@ def stage_chromium(destination):
     for name in ('policy-data.js','reviewed.js','adapter.js'):
         shutil.copyfile(GECKO/'extension'/name,shared/name)
     shutil.copytree(GECKO/'extension/_locales',shared/'_locales')
+    if windows is None:
+        windows = os.name == 'nt'
+    if windows:
+        from windows_cleaner import prepare_windows_cleaner
+        prepare_windows_cleaner(destination)
     return destination
 
 
@@ -95,7 +100,15 @@ def main():
         subprocess.run([sys.executable, str(ROOT/'tools/audit.py')], check=True)
         node = shutil.which('node')
         if not node: raise SystemExit('Node.js 20+ required for adapter tests')
-        subprocess.run([node,'--test',*map(str,sorted((ROOT/'tests').glob('*.test.cjs')))], cwd=ROOT, check=True)
+        test_command=[node,'--test',*map(str,sorted((ROOT/'tests').glob('*.test.cjs')))]
+        if os.name == 'nt':
+            # Exercise the exact native helper in a staged app even for the Gecko check.
+            with tempfile.TemporaryDirectory(prefix='pb-cleaner-test-app-') as tmp:
+                staged=stage_chromium(Path(tmp)/'app')
+                subprocess.run(test_command,cwd=ROOT,check=True,
+                               env={**os.environ,'PB_TEST_CHROMIUM_APP':str(staged)})
+        else:
+            subprocess.run(test_command,cwd=ROOT,check=True)
         subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', str(ROOT/'tests'), '-p', 'test_*.py'], cwd=ROOT, check=True)
     print(f'{args.engine} build: {out}')
 

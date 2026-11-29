@@ -79,6 +79,19 @@ jobs:
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
       - if: runner.os == 'macOS'
         run: pkgutil --expand "dist/Privacy-Browser-0.6.2-macOS-Apple-Silicon.pkg" expanded
+      - name: Test installed Windows browser and native cleanup helper
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem dist/Privacy-Browser-*-Windows-x64-Setup.exe
+          if (@($setup).Count -ne 1) { throw 'Expected exactly one installer' }
+          $dest = Join-Path $env:RUNNER_TEMP 'pb-installed'
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList @('/S',"/D=$dest") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit $($p.ExitCode)" }
+          if (!(Test-Path (Join-Path $dest 'resources\session-cleaner.exe'))) { throw 'Native cleaner missing from installer' }
+          python tools/probe_installed.py (Join-Path $dest 'PrivacyBrowser.exe')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-${{ matrix.target }}
