@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "لوحة الخصوصية"
+  },
+  "description": {
+    "message": "مرشحات شبكة محلية لجلسة الاختبار الخاصة."
+  },
+  "scope": {
+    "message": "تعرض العدادات إجراءات المرشح في هذه الجلسة فقط."
+  },
+  "settings": {
+    "message": "إعدادات المرشح"
+  },
+  "mode": {
+    "message": "مستوى الحماية"
+  },
+  "strict": {
+    "message": "السماح بنصوص الموقع"
+  },
+  "isolatedMode": {
+    "message": "حظر البرامج النصية"
+  },
+  "blocked": {
+    "message": "المضيفون المحظورون، واحد في كل سطر"
+  },
+  "trackers": {
+    "message": "مضيفو التتبع، واحد في كل سطر"
+  },
+  "isolated": {
+    "message": "مضيفون بلا برامج نصية"
+  },
+  "pairs": {
+    "message": "الاستثناءات، أصل الصفحة وأصل البرنامج النصي في كل سطر"
+  },
+  "apply": {
+    "message": "تطبيق"
+  },
+  "saved": {
+    "message": "تم التطبيق. أعد تحميل الصفحات المفتوحة."
+  },
+  "invalid": {
+    "message": "تحقق من الإدخال أو الاتصال."
+  },
+  "count_tracker": {
+    "message": "طلبات التتبع"
+  },
+  "count_script": {
+    "message": "طلبات البرامج النصية"
+  },
+  "count_image": {
+    "message": "صور من أصول أخرى"
+  },
+  "count_cookie": {
+    "message": "ترويسات ملفات الارتباط"
+  },
+  "count_validator": {
+    "message": "مدققات ذاكرة التخزين المؤقت"
+  },
+  "count_ping": {
+    "message": "طلبات الإشعار والتقارير"
+  },
+  "identity": {
+    "message": "هوية المتصفح عند حظر البرامج النصية"
+  },
+  "uniform": {
+    "message": "موحّدة"
+  },
+  "uaSession": {
+    "message": "عشوائية لكل جلسة"
+  },
+  "uaSite": {
+    "message": "عشوائية لكل موقع"
+  },
+  "active": {
+    "message": "السماح بنصوص الموقع لمصادر HTTPS هذه"
+  },
+  "balanced": {
+    "message": "التصفح اليومي"
+  },
+  "newTab": {
+    "message": "علامة تبويب جديدة"
+  },
+  "closeTab": {
+    "message": "إغلاق علامة التبويب"
+  },
+  "rotate": {
+    "message": "هوية جديدة"
+  },
+  "resetText": {
+    "message": "ستُغلق جميع علامات التبويب وتُمسح تسجيلات الدخول وعربات التسوق لهذه الجلسة."
+  },
+  "proxies": {
+    "message": "مخارج SOCKS5، واحد في كل سطر. يؤدي التطبيق إلى بدء هوية جديدة."
+  },
+  "minutes": {
+    "message": "تغيير الهوية تلقائياً"
+  },
+  "manual": {
+    "message": "يدوي فقط"
+  },
+  "audio": {
+    "message": "السماح بتشغيل Web Audio لمصادر HTTPS هذه"
+  },
+  "find": {
+    "message": "بحث في الصفحة"
+  },
+  "exitLabel": {
+    "message": "مسار الشبكة النشط"
+  },
+  "systemRoute": {
+    "message": "اتصال النظام"
+  }
+}

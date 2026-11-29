@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Panel prywatności"
+  },
+  "description": {
+    "message": "Lokalne filtry sieciowe prywatnej sesji testowej."
+  },
+  "scope": {
+    "message": "Tylko bieżąca sesja. Liczniki pokazują działania filtra."
+  },
+  "settings": {
+    "message": "Ustawienia filtrów"
+  },
+  "mode": {
+    "message": "Poziom ochrony"
+  },
+  "strict": {
+    "message": "Zezwalaj na skrypty witryny"
+  },
+  "isolatedMode": {
+    "message": "Blokuj skrypty"
+  },
+  "blocked": {
+    "message": "Zablokowane hosty · jeden w wierszu"
+  },
+  "trackers": {
+    "message": "Hosty śledzące · jeden w wierszu"
+  },
+  "isolated": {
+    "message": "Hosty bez skryptów"
+  },
+  "pairs": {
+    "message": "Wyjątki · źródło strony i skryptu w każdym wierszu"
+  },
+  "apply": {
+    "message": "Zastosuj"
+  },
+  "saved": {
+    "message": "Zastosowano. Odśwież otwarte strony."
+  },
+  "invalid": {
+    "message": "Sprawdź dane lub połączenie."
+  },
+  "count_tracker": {
+    "message": "Żądania śledzące"
+  },
+  "count_script": {
+    "message": "Żądania skryptów"
+  },
+  "count_image": {
+    "message": "Obrazy zewnętrzne"
+  },
+  "count_cookie": {
+    "message": "Nagłówki plików cookie"
+  },
+  "count_validator": {
+    "message": "Walidatory pamięci podręcznej"
+  },
+  "count_ping": {
+    "message": "Pingi i raporty"
+  },
+  "identity": {
+    "message": "Identyfikator przy blokadzie skryptów"
+  },
+  "uniform": {
+    "message": "Jednolity"
+  },
+  "uaSession": {
+    "message": "Losowy dla sesji"
+  },
+  "uaSite": {
+    "message": "Losowy dla witryny"
+  },
+  "active": {
+    "message": "Zezwalaj na własne skrypty dla tych źródeł HTTPS"
+  },
+  "balanced": {
+    "message": "Codzienne przeglądanie"
+  },
+  "newTab": {
+    "message": "Nowa karta"
+  },
+  "closeTab": {
+    "message": "Zamknij kartę"
+  },
+  "rotate": {
+    "message": "Nowa tożsamość"
+  },
+  "resetText": {
+    "message": "Wszystkie karty zostaną zamknięte. Logowania i koszyki z tej sesji zostaną usunięte."
+  },
+  "proxies": {
+    "message": "Wyjścia SOCKS5 · jedno w wierszu. Zastosowanie uruchamia nową tożsamość."
+  },
+  "minutes": {
+    "message": "Automatyczna zmiana tożsamości"
+  },
+  "manual": {
+    "message": "Tylko ręcznie"
+  },
+  "audio": {
+    "message": "Zezwalaj na Web Audio dla tych źródeł HTTPS"
+  },
+  "find": {
+    "message": "Znajdź na stronie"
+  },
+  "exitLabel": {
+    "message": "Aktywna trasa sieciowa"
+  },
+  "systemRoute": {
+    "message": "Połączenie systemowe"
+  }
+}

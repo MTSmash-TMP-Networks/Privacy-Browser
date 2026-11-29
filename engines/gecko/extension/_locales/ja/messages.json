@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "プライバシーダッシュボード"
+  },
+  "description": {
+    "message": "プライベートテストセッションのローカルネットワークフィルター。"
+  },
+  "scope": {
+    "message": "このセッションのフィルター動作だけを集計します。"
+  },
+  "settings": {
+    "message": "フィルター設定"
+  },
+  "mode": {
+    "message": "保護レベル"
+  },
+  "strict": {
+    "message": "サイト自身のスクリプトを許可"
+  },
+  "isolatedMode": {
+    "message": "スクリプトを遮断"
+  },
+  "blocked": {
+    "message": "遮断するホスト（各行に1件）"
+  },
+  "trackers": {
+    "message": "追跡ホスト（各行に1件）"
+  },
+  "isolated": {
+    "message": "スクリプトを遮断するホスト"
+  },
+  "pairs": {
+    "message": "例外：各行にページとスクリプトのオリジンを指定"
+  },
+  "apply": {
+    "message": "適用"
+  },
+  "saved": {
+    "message": "適用しました。開いているページを再読み込みしてください。"
+  },
+  "invalid": {
+    "message": "入力または接続を確認してください。"
+  },
+  "count_tracker": {
+    "message": "追跡リクエスト"
+  },
+  "count_script": {
+    "message": "スクリプトリクエスト"
+  },
+  "count_image": {
+    "message": "外部画像"
+  },
+  "count_cookie": {
+    "message": "Cookie ヘッダー"
+  },
+  "count_validator": {
+    "message": "キャッシュ検証子"
+  },
+  "count_ping": {
+    "message": "Ping とレポート"
+  },
+  "identity": {
+    "message": "スクリプト無効時のブラウザー識別情報"
+  },
+  "uniform": {
+    "message": "共通"
+  },
+  "uaSession": {
+    "message": "セッションごとにランダム"
+  },
+  "uaSite": {
+    "message": "サイトごとにランダム"
+  },
+  "active": {
+    "message": "これらの HTTPS オリジンでサイト自身のスクリプトを許可"
+  },
+  "balanced": {
+    "message": "日常用ブラウジング"
+  },
+  "newTab": {
+    "message": "新しいタブ"
+  },
+  "closeTab": {
+    "message": "タブを閉じる"
+  },
+  "rotate": {
+    "message": "新しい識別情報"
+  },
+  "resetText": {
+    "message": "すべてのタブが閉じ、このセッションのログインとカートが消去されます。"
+  },
+  "proxies": {
+    "message": "SOCKS5 出口を1行に1つ入力。適用すると識別情報が切り替わります。"
+  },
+  "minutes": {
+    "message": "識別情報の自動切替"
+  },
+  "manual": {
+    "message": "手動のみ"
+  },
+  "audio": {
+    "message": "次の HTTPS オリジンで Web Audio の再生を許可"
+  },
+  "find": {
+    "message": "ページ内検索"
+  },
+  "exitLabel": {
+    "message": "現在の通信経路"
+  },
+  "systemRoute": {
+    "message": "システムの接続"
+  }
+}

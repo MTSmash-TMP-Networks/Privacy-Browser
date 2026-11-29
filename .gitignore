@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+node_modules/
+out*/
+dist/
+runtime/
+*.obj
+*.pem
+*.key
+*.p12
+*.pfx
+.env*

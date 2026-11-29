@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Panel de privacidad"
+  },
+  "description": {
+    "message": "Filtros de red locales para la sesión privada de prueba."
+  },
+  "scope": {
+    "message": "Solo esta sesión. Los contadores muestran acciones del filtro."
+  },
+  "settings": {
+    "message": "Configurar filtros"
+  },
+  "mode": {
+    "message": "Nivel de protección"
+  },
+  "strict": {
+    "message": "Permitir scripts propios"
+  },
+  "isolatedMode": {
+    "message": "Bloquear scripts"
+  },
+  "blocked": {
+    "message": "Hosts bloqueados · uno por línea"
+  },
+  "trackers": {
+    "message": "Hosts de rastreo · uno por línea"
+  },
+  "isolated": {
+    "message": "Hosts sin scripts"
+  },
+  "pairs": {
+    "message": "Excepciones · origen de página y de script por línea"
+  },
+  "apply": {
+    "message": "Aplicar"
+  },
+  "saved": {
+    "message": "Aplicado. Recarga las páginas abiertas."
+  },
+  "invalid": {
+    "message": "Revisa los datos o la conexión."
+  },
+  "count_tracker": {
+    "message": "Solicitudes de rastreo"
+  },
+  "count_script": {
+    "message": "Solicitudes de scripts"
+  },
+  "count_image": {
+    "message": "Imágenes externas"
+  },
+  "count_cookie": {
+    "message": "Cabeceras de cookies"
+  },
+  "count_validator": {
+    "message": "Validadores de caché"
+  },
+  "count_ping": {
+    "message": "Pings e informes"
+  },
+  "identity": {
+    "message": "Identidad sin scripts"
+  },
+  "uniform": {
+    "message": "Uniforme"
+  },
+  "uaSession": {
+    "message": "Aleatoria por sesión"
+  },
+  "uaSite": {
+    "message": "Aleatoria por sitio"
+  },
+  "active": {
+    "message": "Permitir scripts propios en estos orígenes HTTPS"
+  },
+  "balanced": {
+    "message": "Uso diario"
+  },
+  "newTab": {
+    "message": "Nueva pestaña"
+  },
+  "closeTab": {
+    "message": "Cerrar pestaña"
+  },
+  "rotate": {
+    "message": "Nueva identidad"
+  },
+  "resetText": {
+    "message": "Se cerrarán las pestañas y se perderán los accesos y carritos de esta sesión."
+  },
+  "proxies": {
+    "message": "Salidas SOCKS5 · una por línea. Aplicar inicia otra identidad."
+  },
+  "minutes": {
+    "message": "Cambio automático de identidad"
+  },
+  "manual": {
+    "message": "Solo manual"
+  },
+  "audio": {
+    "message": "Permitir Web Audio en estos orígenes HTTPS"
+  },
+  "find": {
+    "message": "Buscar en la página"
+  },
+  "exitLabel": {
+    "message": "Salida de red activa"
+  },
+  "systemRoute": {
+    "message": "Conexión del sistema"
+  }
+}

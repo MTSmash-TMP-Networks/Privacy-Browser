@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Privacy dashboard"
+  },
+  "description": {
+    "message": "Network filters and settings for the private session."
+  },
+  "scope": {
+    "message": "This session only. Counters show filter actions."
+  },
+  "settings": {
+    "message": "Filter settings"
+  },
+  "mode": {
+    "message": "Protection level"
+  },
+  "strict": {
+    "message": "Allow first-party scripts"
+  },
+  "isolatedMode": {
+    "message": "Block scripts"
+  },
+  "blocked": {
+    "message": "Blocked hosts · one per line"
+  },
+  "trackers": {
+    "message": "Tracker hosts · one per line"
+  },
+  "isolated": {
+    "message": "Hosts without scripts"
+  },
+  "pairs": {
+    "message": "Script exceptions · one page origin and script origin per line"
+  },
+  "apply": {
+    "message": "Apply"
+  },
+  "saved": {
+    "message": "Applied. Reload open pages."
+  },
+  "invalid": {
+    "message": "Check the input or connection."
+  },
+  "count_tracker": {
+    "message": "Tracker requests"
+  },
+  "count_script": {
+    "message": "Script requests"
+  },
+  "count_image": {
+    "message": "Cross-origin images"
+  },
+  "count_cookie": {
+    "message": "Cookie headers"
+  },
+  "count_validator": {
+    "message": "Cache validators"
+  },
+  "count_ping": {
+    "message": "Pings and reports"
+  },
+  "identity": {
+    "message": "Browser identity with scripts blocked"
+  },
+  "uniform": {
+    "message": "Uniform"
+  },
+  "uaSession": {
+    "message": "Random per session"
+  },
+  "uaSite": {
+    "message": "Random per site"
+  },
+  "active": {
+    "message": "Allow first-party scripts for these HTTPS origins"
+  },
+  "balanced": {
+    "message": "Everyday browsing"
+  },
+  "newTab": {
+    "message": "New tab"
+  },
+  "closeTab": {
+    "message": "Close tab"
+  },
+  "rotate": {
+    "message": "New identity"
+  },
+  "resetText": {
+    "message": "All tabs will close. This session’s logins and carts will be cleared."
+  },
+  "proxies": {
+    "message": "SOCKS5 exits · one per line. Applying starts a new identity."
+  },
+  "minutes": {
+    "message": "Automatic identity change"
+  },
+  "manual": {
+    "message": "Manual only"
+  },
+  "audio": {
+    "message": "Allow Web Audio playback on these HTTPS origins"
+  },
+  "find": {
+    "message": "Find on page"
+  },
+  "exitLabel": {
+    "message": "Active network route"
+  },
+  "systemRoute": {
+    "message": "System connection"
+  }
+}

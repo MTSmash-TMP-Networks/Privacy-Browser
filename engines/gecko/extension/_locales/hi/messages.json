@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "गोपनीयता डैशबोर्ड"
+  },
+  "description": {
+    "message": "निजी परीक्षण सत्र के लिए स्थानीय नेटवर्क फ़िल्टर।"
+  },
+  "scope": {
+    "message": "गिनती केवल इस सत्र में फ़िल्टर की कार्रवाइयाँ दिखाती है।"
+  },
+  "settings": {
+    "message": "फ़िल्टर सेटिंग"
+  },
+  "mode": {
+    "message": "सुरक्षा स्तर"
+  },
+  "strict": {
+    "message": "साइट की स्क्रिप्ट की अनुमति दें"
+  },
+  "isolatedMode": {
+    "message": "स्क्रिप्ट ब्लॉक करें"
+  },
+  "blocked": {
+    "message": "ब्लॉक किए गए होस्ट · हर पंक्ति में एक"
+  },
+  "trackers": {
+    "message": "ट्रैकर होस्ट · हर पंक्ति में एक"
+  },
+  "isolated": {
+    "message": "बिना स्क्रिप्ट वाले होस्ट"
+  },
+  "pairs": {
+    "message": "अपवाद · हर पंक्ति में पेज और स्क्रिप्ट का ऑरिजिन"
+  },
+  "apply": {
+    "message": "लागू करें"
+  },
+  "saved": {
+    "message": "लागू हो गया। खुले पेज फिर से लोड करें।"
+  },
+  "invalid": {
+    "message": "इनपुट या कनेक्शन जाँचें।"
+  },
+  "count_tracker": {
+    "message": "ट्रैकर अनुरोध"
+  },
+  "count_script": {
+    "message": "स्क्रिप्ट अनुरोध"
+  },
+  "count_image": {
+    "message": "बाहरी चित्र"
+  },
+  "count_cookie": {
+    "message": "कुकी हेडर"
+  },
+  "count_validator": {
+    "message": "कैश वैलिडेटर"
+  },
+  "count_ping": {
+    "message": "पिंग और रिपोर्ट"
+  },
+  "identity": {
+    "message": "स्क्रिप्ट बंद होने पर ब्राउज़र पहचान"
+  },
+  "uniform": {
+    "message": "एकसमान"
+  },
+  "uaSession": {
+    "message": "हर सत्र में यादृच्छिक"
+  },
+  "uaSite": {
+    "message": "हर साइट पर यादृच्छिक"
+  },
+  "active": {
+    "message": "इन HTTPS मूलों पर साइट की अपनी स्क्रिप्ट की अनुमति दें"
+  },
+  "balanced": {
+    "message": "दैनिक ब्राउज़िंग"
+  },
+  "newTab": {
+    "message": "नया टैब"
+  },
+  "closeTab": {
+    "message": "टैब बंद करें"
+  },
+  "rotate": {
+    "message": "नई पहचान"
+  },
+  "resetText": {
+    "message": "सभी टैब बंद होंगे। इस सत्र के लॉगिन और कार्ट मिट जाएँगे।"
+  },
+  "proxies": {
+    "message": "SOCKS5 निकास · हर पंक्ति में एक। लागू करने पर नई पहचान शुरू होगी।"
+  },
+  "minutes": {
+    "message": "स्वचालित पहचान परिवर्तन"
+  },
+  "manual": {
+    "message": "केवल मैन्युअल"
+  },
+  "audio": {
+    "message": "इन HTTPS स्रोतों पर Web Audio प्लेबैक की अनुमति दें"
+  },
+  "find": {
+    "message": "पृष्ठ में खोजें"
+  },
+  "exitLabel": {
+    "message": "सक्रिय नेटवर्क मार्ग"
+  },
+  "systemRoute": {
+    "message": "सिस्टम कनेक्शन"
+  }
+}

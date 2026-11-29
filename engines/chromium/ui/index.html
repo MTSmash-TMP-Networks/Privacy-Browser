@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Privacy Browser</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="chrome.css"><script src="chrome.js" defer></script><script src="words.js" defer></script><script src="library.js" defer></script><script src="ui.js" defer></script></head>
+<body><div id="browserChrome">
+<div id="caption"><nav id="menubar" role="menubar" aria-label="Menu"></nav><div class="dragSpace"></div></div>
+<div id="tabbar"><div id="tabs" role="tablist"></div><button id="new" class="icon" type="button" data-icon="plus"></button><div class="dragSpace"></div></div>
+<header id="navigation"><nav><button id="collection" class="icon" type="button" data-icon="sidebar"></button><button id="back" class="icon" type="button" data-icon="back"></button><button id="next" class="icon" type="button" data-icon="forward"></button><button id="reload" class="icon" type="button" data-icon="reload"></button></nav>
+<div class="urlspacer"></div><form id="addressForm"><button id="panel" class="icon inside" type="button" data-icon="shield" aria-expanded="false"></button><span id="certificateWarning" hidden></span><input type="text" dir="ltr" id="address" autocomplete="off" spellcheck="false" placeholder="https://…" aria-label="URL"><button id="pageSource" class="icon inside" type="button" data-icon="page"></button><button id="star" class="icon inside" type="button" data-icon="star"></button></form>
+<button id="clips" class="icon" type="button" data-icon="download"></button><button id="candidate" class="icon" type="button" data-icon="key" hidden></button><button id="scraper" type="button" class="icon" aria-haspopup="menu" title="TMP Scraper Sender"><img src="tmp-scraper.png" width="18" height="18" alt=""><span id="scrapeBadge" hidden></span></button><button id="more" class="icon" type="button" data-icon="menu" aria-haspopup="menu"></button>
+</header><nav id="bookmarkBar" aria-label="Bookmarks"><button id="importBookmarks" type="button"><span data-icon="import"></span><span id="importText"></span></button><div id="bookmarkLinks"></div><button id="bookmarkMore" class="icon" type="button" data-icon="chevrons" hidden></button></nav><div id="loginPrompt" hidden role="status"><span id="loginPromptText"></span><button id="loginPromptSave" type="button"></button><button id="loginPromptDismiss" type="button"></button></div><span id="srScraper" role="status" aria-live="polite"></span></div>
+<main><section id="home"><h1>Privacy Browser</h1><p id="intro"></p></section>
+<section id="toolbox" hidden>
+<div class="toolhead"><h1 id="toolTitle"></h1><button id="return" type="button" data-word="back"></button></div>
+<nav class="toolnav" aria-label="Browser tools">
+<button data-page="history"></button><button data-page="bookmarks"></button><button data-page="passwords"></button><button data-page="source"></button><button data-page="videos"></button><button data-page="profile"></button></nav>
+<div id="vaultGate" hidden><p id="gateText"></p><form id="unlockForm"><label><span data-word="master"></span><input id="phrase" type="password" autocomplete="off" maxlength="1024" required></label><label id="repeatBox" hidden><span data-word="repeat"></span><input id="repeatPhrase" type="password" maxlength="1024" autocomplete="off"></label><button class="save" id="unlockButton"></button></form></div>
+<div id="toolActions"></div><input id="filterTools" type="search" hidden autocomplete="off"><output id="toolFeedback" aria-live="polite"></output><div id="toolContent"></div>
+<div id="jobList"></div></section>
+<section id="dashboard" hidden><h1 data-msg="title"></h1><p data-msg="scope"></p><p><span data-msg="exitLabel"></span> · <strong dir="ltr" id="exit"></strong></p><div id="metrics"></div>
+<form id="findForm"><input id="find" type="search" data-placeholder="find" maxlength="512"><button type="submit" data-msg="find"></button></form>
+<details id="reset"><summary data-msg="rotate"></summary><p data-msg="resetText"></p><button id="applyReset" type="button" data-msg="rotate"></button></details>
+<details open><summary data-msg="settings"></summary><form id="settings">
+<label><span data-msg="mode"></span><select id="mode"><option value="balanced" data-msg="balanced"></option><option value="strict" data-msg="strict"></option><option value="isolated" data-msg="isolatedMode"></option></select></label>
+<label><span data-msg="blocked"></span><textarea id="blocked" rows="3" maxlength="16384"></textarea></label>
+<label><span data-msg="trackers"></span><textarea id="trackers" rows="3" maxlength="16384"></textarea></label>
+<label><span data-msg="identity"></span><select id="identity"><option value="uniform" data-msg="uniform"></option><option value="session" data-msg="uaSession"></option><option value="site" data-msg="uaSite"></option></select></label>
+<label><span data-msg="pairs"></span><textarea id="pairs" rows="2" maxlength="16384"></textarea></label>
+<label><span data-msg="audio"></span><textarea id="audio" rows="2" maxlength="8192" placeholder="https://example.org"></textarea></label>
+<label><span data-msg="proxies"></span><textarea id="proxies" rows="2" maxlength="4096" placeholder="socks5://127.0.0.1:1080"></textarea></label>
+<label><span data-msg="minutes"></span><select id="minutes"><option value="0" data-msg="manual"></option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+<button class="save"  data-msg="apply"></button><output id="feedback" aria-live="polite"></output></form></details></section></main><output id="status" role="status"></output></body></html>

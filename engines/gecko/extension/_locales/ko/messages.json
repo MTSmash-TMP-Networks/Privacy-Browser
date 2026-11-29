@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "개인정보 보호 대시보드"
+  },
+  "description": {
+    "message": "비공개 테스트 세션용 로컬 네트워크 필터입니다."
+  },
+  "scope": {
+    "message": "이 세션의 필터 동작만 집계합니다."
+  },
+  "settings": {
+    "message": "필터 설정"
+  },
+  "mode": {
+    "message": "보호 수준"
+  },
+  "strict": {
+    "message": "자체 스크립트 허용"
+  },
+  "isolatedMode": {
+    "message": "스크립트 차단"
+  },
+  "blocked": {
+    "message": "차단할 호스트 · 한 줄에 하나"
+  },
+  "trackers": {
+    "message": "추적 호스트 · 한 줄에 하나"
+  },
+  "isolated": {
+    "message": "스크립트를 차단할 호스트"
+  },
+  "pairs": {
+    "message": "예외 · 한 줄에 페이지 출처와 스크립트 출처 입력"
+  },
+  "apply": {
+    "message": "적용"
+  },
+  "saved": {
+    "message": "적용했습니다. 열린 페이지를 새로 고치세요."
+  },
+  "invalid": {
+    "message": "입력 또는 연결을 확인하세요."
+  },
+  "count_tracker": {
+    "message": "추적 요청"
+  },
+  "count_script": {
+    "message": "스크립트 요청"
+  },
+  "count_image": {
+    "message": "외부 이미지"
+  },
+  "count_cookie": {
+    "message": "쿠키 헤더"
+  },
+  "count_validator": {
+    "message": "캐시 검증자"
+  },
+  "count_ping": {
+    "message": "핑 및 보고서"
+  },
+  "identity": {
+    "message": "스크립트 차단 시 브라우저 식별자"
+  },
+  "uniform": {
+    "message": "공통"
+  },
+  "uaSession": {
+    "message": "세션마다 무작위"
+  },
+  "uaSite": {
+    "message": "사이트마다 무작위"
+  },
+  "active": {
+    "message": "다음 HTTPS 출처에서 자체 스크립트 허용"
+  },
+  "balanced": {
+    "message": "일상 탐색"
+  },
+  "newTab": {
+    "message": "새 탭"
+  },
+  "closeTab": {
+    "message": "탭 닫기"
+  },
+  "rotate": {
+    "message": "새 신원"
+  },
+  "resetText": {
+    "message": "모든 탭이 닫히고 이 세션의 로그인과 장바구니가 지워집니다."
+  },
+  "proxies": {
+    "message": "줄마다 SOCKS5 출구 하나를 입력하세요. 적용하면 새 신원이 시작됩니다."
+  },
+  "minutes": {
+    "message": "자동 신원 전환"
+  },
+  "manual": {
+    "message": "수동으로만"
+  },
+  "audio": {
+    "message": "다음 HTTPS 출처에서 Web Audio 재생 허용"
+  },
+  "find": {
+    "message": "페이지에서 찾기"
+  },
+  "exitLabel": {
+    "message": "사용 중인 네트워크 경로"
+  },
+  "systemRoute": {
+    "message": "시스템 연결"
+  }
+}

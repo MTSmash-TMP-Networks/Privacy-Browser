@@ -1,0 +1,4 @@
+0aa99877b94dfc9ee8b34a532bd7a1a736145045fb08e2ceffe977b660477e01  Privacy-Browser-0.5.1-Linux-amd64.deb
+924ca1299fb658ce29dc770282d27b695912a476d1269f2cfb33326fb39db5b3  Privacy-Browser-0.5.1-Windows-x64-Setup.exe
+884d9096ad76133d3b984435ebc0bcd119f2a41d10ffca0e7e4ca4bb1d35c3b0  Privacy-Browser-0.5.1-macOS-Apple-Silicon.pkg
+8c3e20c5cbe3f6b8c56c616aae4a1d69462e48490e647463d2c2d3ec4fa6f32b  Privacy-Browser-0.5.1-macOS-Intel.pkg

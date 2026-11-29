@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "隱私儀表板"
+  },
+  "description": {
+    "message": "用於隱私測試工作階段的本機網路過濾器。"
+  },
+  "scope": {
+    "message": "僅顯示本次工作階段的過濾動作。"
+  },
+  "settings": {
+    "message": "過濾設定"
+  },
+  "mode": {
+    "message": "保護層級"
+  },
+  "strict": {
+    "message": "允許本站指令碼"
+  },
+  "isolatedMode": {
+    "message": "封鎖指令碼"
+  },
+  "blocked": {
+    "message": "封鎖的主機，每行一個"
+  },
+  "trackers": {
+    "message": "追蹤主機，每行一個"
+  },
+  "isolated": {
+    "message": "停用指令碼的主機"
+  },
+  "pairs": {
+    "message": "例外規則，每行填入頁面來源與指令碼來源"
+  },
+  "apply": {
+    "message": "套用"
+  },
+  "saved": {
+    "message": "已套用，請重新載入已開啟的網頁。"
+  },
+  "invalid": {
+    "message": "請檢查輸入或連線。"
+  },
+  "count_tracker": {
+    "message": "追蹤請求"
+  },
+  "count_script": {
+    "message": "指令碼請求"
+  },
+  "count_image": {
+    "message": "跨來源圖片"
+  },
+  "count_cookie": {
+    "message": "Cookie 標頭"
+  },
+  "count_validator": {
+    "message": "快取驗證器"
+  },
+  "count_ping": {
+    "message": "Ping 與報告"
+  },
+  "identity": {
+    "message": "封鎖指令碼時的瀏覽器識別碼"
+  },
+  "uniform": {
+    "message": "統一"
+  },
+  "uaSession": {
+    "message": "每次工作階段隨機"
+  },
+  "uaSite": {
+    "message": "每個網站隨機"
+  },
+  "active": {
+    "message": "允許這些 HTTPS 來源執行本站指令碼"
+  },
+  "balanced": {
+    "message": "日常瀏覽"
+  },
+  "newTab": {
+    "message": "新增分頁"
+  },
+  "closeTab": {
+    "message": "關閉分頁"
+  },
+  "rotate": {
+    "message": "新身分"
+  },
+  "resetText": {
+    "message": "所有分頁將關閉。本次工作階段的登入狀態和購物車將清除。"
+  },
+  "proxies": {
+    "message": "SOCKS5 出口，每行一個。套用後將切換身分。"
+  },
+  "minutes": {
+    "message": "自動更換身分"
+  },
+  "manual": {
+    "message": "僅手動"
+  },
+  "audio": {
+    "message": "允許這些 HTTPS 來源使用 Web Audio 播放"
+  },
+  "find": {
+    "message": "在頁面中尋找"
+  },
+  "exitLabel": {
+    "message": "目前網路出口"
+  },
+  "systemRoute": {
+    "message": "系統連線"
+  }
+}

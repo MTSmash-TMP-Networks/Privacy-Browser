@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Privacy-Dashboard"
+  },
+  "description": {
+    "message": "Netzwerkfilter und Einstellungen für die private Sitzung."
+  },
+  "scope": {
+    "message": "Nur diese Sitzung. Die Zähler erfassen Eingriffe des Filters."
+  },
+  "settings": {
+    "message": "Filter einstellen"
+  },
+  "mode": {
+    "message": "Schutzstufe"
+  },
+  "strict": {
+    "message": "Eigene Skripte erlauben"
+  },
+  "isolatedMode": {
+    "message": "Skripte sperren"
+  },
+  "blocked": {
+    "message": "Gesperrte Hosts · ein Host je Zeile"
+  },
+  "trackers": {
+    "message": "Tracker-Hosts · ein Host je Zeile"
+  },
+  "isolated": {
+    "message": "Hosts ohne Skripte"
+  },
+  "pairs": {
+    "message": "Skriptausnahmen · Seiten-Origin und Skript-Origin je Zeile"
+  },
+  "apply": {
+    "message": "Übernehmen"
+  },
+  "saved": {
+    "message": "Übernommen. Geöffnete Seiten neu laden."
+  },
+  "invalid": {
+    "message": "Eingabe oder Verbindung prüfen."
+  },
+  "count_tracker": {
+    "message": "Tracker-Anfragen"
+  },
+  "count_script": {
+    "message": "Skriptanfragen"
+  },
+  "count_image": {
+    "message": "Fremde Bilder"
+  },
+  "count_cookie": {
+    "message": "Cookie-Header"
+  },
+  "count_validator": {
+    "message": "Cache-Validatoren"
+  },
+  "count_ping": {
+    "message": "Pings und Berichte"
+  },
+  "identity": {
+    "message": "Browserkennung bei gesperrten Skripten"
+  },
+  "uniform": {
+    "message": "Einheitlich"
+  },
+  "uaSession": {
+    "message": "Zufällig je Sitzung"
+  },
+  "uaSite": {
+    "message": "Zufällig je Website"
+  },
+  "active": {
+    "message": "Eigene Skripte für diese HTTPS-Ursprünge erlauben"
+  },
+  "balanced": {
+    "message": "Alltagsmodus"
+  },
+  "newTab": {
+    "message": "Neuer Tab"
+  },
+  "closeTab": {
+    "message": "Tab schließen"
+  },
+  "rotate": {
+    "message": "Neue Identität"
+  },
+  "resetText": {
+    "message": "Alle Tabs werden geschlossen. Anmeldungen und Warenkörbe dieser Sitzung gehen verloren."
+  },
+  "proxies": {
+    "message": "SOCKS5-Ausgänge · einer je Zeile. Anwenden startet eine neue Identität."
+  },
+  "minutes": {
+    "message": "Automatischer Identitätswechsel"
+  },
+  "manual": {
+    "message": "Nur manuell"
+  },
+  "audio": {
+    "message": "WebAudio-Wiedergabe für diese HTTPS-Ursprünge erlauben"
+  },
+  "find": {
+    "message": "Seite durchsuchen"
+  },
+  "exitLabel": {
+    "message": "Aktiver Netzwerkausgang"
+  },
+  "systemRoute": {
+    "message": "Systemverbindung"
+  }
+}

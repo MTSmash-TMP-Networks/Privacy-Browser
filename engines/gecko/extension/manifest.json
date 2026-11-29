@@ -1,0 +1,45 @@
+{
+  "manifest_version": 2,
+  "name": "__MSG_title__",
+  "version": "0.4.0",
+  "description": "__MSG_description__",
+  "default_locale": "de",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "policy-lab@privacy.invalid",
+      "strict_min_version": "141.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "<all_urls>",
+    "webRequest",
+    "webRequestBlocking"
+  ],
+  "background": {
+    "scripts": [
+      "policy-data.js",
+      "reviewed.js",
+      "adapter.js",
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "browser_action": {
+    "default_title": "__MSG_title__",
+    "default_popup": "popup.html",
+    "default_area": "navbar"
+  },
+  "content_security_policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; connect-src http://127.0.0.1:49494",
+  "commands": {
+    "_execute_browser_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      }
+    }
+  }
+}

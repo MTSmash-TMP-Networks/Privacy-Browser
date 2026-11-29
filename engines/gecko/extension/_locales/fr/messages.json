@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Tableau de confidentialité"
+  },
+  "description": {
+    "message": "Filtres réseau locaux pour la session privée de test."
+  },
+  "scope": {
+    "message": "Session en cours. Les compteurs indiquent les actions du filtre."
+  },
+  "settings": {
+    "message": "Configurer les filtres"
+  },
+  "mode": {
+    "message": "Protection"
+  },
+  "strict": {
+    "message": "Autoriser les scripts du site"
+  },
+  "isolatedMode": {
+    "message": "Bloquer les scripts"
+  },
+  "blocked": {
+    "message": "Hôtes bloqués · un par ligne"
+  },
+  "trackers": {
+    "message": "Hôtes de pistage · un par ligne"
+  },
+  "isolated": {
+    "message": "Hôtes sans scripts"
+  },
+  "pairs": {
+    "message": "Exceptions · origine de la page et du script par ligne"
+  },
+  "apply": {
+    "message": "Appliquer"
+  },
+  "saved": {
+    "message": "Réglages appliqués. Rechargez les pages."
+  },
+  "invalid": {
+    "message": "Vérifiez la saisie ou la connexion."
+  },
+  "count_tracker": {
+    "message": "Requêtes de pistage"
+  },
+  "count_script": {
+    "message": "Requêtes de scripts"
+  },
+  "count_image": {
+    "message": "Images tierces"
+  },
+  "count_cookie": {
+    "message": "En-têtes de cookies"
+  },
+  "count_validator": {
+    "message": "Validateurs de cache"
+  },
+  "count_ping": {
+    "message": "Pings et rapports"
+  },
+  "identity": {
+    "message": "Identifiant sans scripts"
+  },
+  "uniform": {
+    "message": "Uniforme"
+  },
+  "uaSession": {
+    "message": "Aléatoire par session"
+  },
+  "uaSite": {
+    "message": "Aléatoire par site"
+  },
+  "active": {
+    "message": "Autoriser les scripts du site pour ces origines HTTPS"
+  },
+  "balanced": {
+    "message": "Navigation quotidienne"
+  },
+  "newTab": {
+    "message": "Nouvel onglet"
+  },
+  "closeTab": {
+    "message": "Fermer l’onglet"
+  },
+  "rotate": {
+    "message": "Nouvelle identité"
+  },
+  "resetText": {
+    "message": "Les onglets seront fermés. Les connexions et paniers de cette session seront effacés."
+  },
+  "proxies": {
+    "message": "Sorties SOCKS5 · une par ligne. Appliquer démarre une nouvelle identité."
+  },
+  "minutes": {
+    "message": "Changement automatique d’identité"
+  },
+  "manual": {
+    "message": "Manuel uniquement"
+  },
+  "audio": {
+    "message": "Autoriser Web Audio pour ces origines HTTPS"
+  },
+  "find": {
+    "message": "Rechercher dans la page"
+  },
+  "exitLabel": {
+    "message": "Sortie réseau active"
+  },
+  "systemRoute": {
+    "message": "Connexion système"
+  }
+}

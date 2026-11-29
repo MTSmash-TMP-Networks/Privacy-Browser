@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Privacydashboard"
+  },
+  "description": {
+    "message": "Lokale netwerkfilters voor de privétestsessie."
+  },
+  "scope": {
+    "message": "Alleen deze sessie. De tellers tonen acties van het filter."
+  },
+  "settings": {
+    "message": "Filters instellen"
+  },
+  "mode": {
+    "message": "Beschermingsniveau"
+  },
+  "strict": {
+    "message": "Eigen scripts toestaan"
+  },
+  "isolatedMode": {
+    "message": "Scripts blokkeren"
+  },
+  "blocked": {
+    "message": "Geblokkeerde hosts · één per regel"
+  },
+  "trackers": {
+    "message": "Trackerhosts · één per regel"
+  },
+  "isolated": {
+    "message": "Hosts zonder scripts"
+  },
+  "pairs": {
+    "message": "Uitzonderingen · oorsprong van de pagina en het script per regel"
+  },
+  "apply": {
+    "message": "Toepassen"
+  },
+  "saved": {
+    "message": "Toegepast. Herlaad de geopende pagina’s."
+  },
+  "invalid": {
+    "message": "Controleer de invoer of verbinding."
+  },
+  "count_tracker": {
+    "message": "Trackerverzoeken"
+  },
+  "count_script": {
+    "message": "Scriptverzoeken"
+  },
+  "count_image": {
+    "message": "Externe afbeeldingen"
+  },
+  "count_cookie": {
+    "message": "Cookieheaders"
+  },
+  "count_validator": {
+    "message": "Cachevalidators"
+  },
+  "count_ping": {
+    "message": "Pings en rapporten"
+  },
+  "identity": {
+    "message": "Browseridentiteit zonder scripts"
+  },
+  "uniform": {
+    "message": "Uniform"
+  },
+  "uaSession": {
+    "message": "Willekeurig per sessie"
+  },
+  "uaSite": {
+    "message": "Willekeurig per site"
+  },
+  "active": {
+    "message": "Eigen scripts toestaan voor deze HTTPS-origins"
+  },
+  "balanced": {
+    "message": "Dagelijks browsen"
+  },
+  "newTab": {
+    "message": "Nieuw tabblad"
+  },
+  "closeTab": {
+    "message": "Tabblad sluiten"
+  },
+  "rotate": {
+    "message": "Nieuwe identiteit"
+  },
+  "resetText": {
+    "message": "Alle tabbladen sluiten. Aanmeldingen en winkelwagens van deze sessie verdwijnen."
+  },
+  "proxies": {
+    "message": "SOCKS5-uitgangen · één per regel. Toepassen start een nieuwe identiteit."
+  },
+  "minutes": {
+    "message": "Identiteit automatisch wisselen"
+  },
+  "manual": {
+    "message": "Alleen handmatig"
+  },
+  "audio": {
+    "message": "Web Audio toestaan voor deze HTTPS-origins"
+  },
+  "find": {
+    "message": "Zoeken op pagina"
+  },
+  "exitLabel": {
+    "message": "Actieve netwerkroute"
+  },
+  "systemRoute": {
+    "message": "Systeemverbinding"
+  }
+}

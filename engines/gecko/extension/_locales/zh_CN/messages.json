@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "隐私面板"
+  },
+  "description": {
+    "message": "用于隐私测试会话的本地网络过滤器。"
+  },
+  "scope": {
+    "message": "仅显示本次会话中的过滤操作。"
+  },
+  "settings": {
+    "message": "过滤设置"
+  },
+  "mode": {
+    "message": "保护级别"
+  },
+  "strict": {
+    "message": "允许本站脚本"
+  },
+  "isolatedMode": {
+    "message": "阻止脚本"
+  },
+  "blocked": {
+    "message": "阻止的主机，每行一个"
+  },
+  "trackers": {
+    "message": "跟踪主机，每行一个"
+  },
+  "isolated": {
+    "message": "禁用脚本的主机"
+  },
+  "pairs": {
+    "message": "例外规则，每行填写页面来源和脚本来源"
+  },
+  "apply": {
+    "message": "应用"
+  },
+  "saved": {
+    "message": "已应用，请刷新已打开的页面。"
+  },
+  "invalid": {
+    "message": "请检查输入或连接。"
+  },
+  "count_tracker": {
+    "message": "跟踪请求"
+  },
+  "count_script": {
+    "message": "脚本请求"
+  },
+  "count_image": {
+    "message": "跨来源图片"
+  },
+  "count_cookie": {
+    "message": "Cookie 标头"
+  },
+  "count_validator": {
+    "message": "缓存验证器"
+  },
+  "count_ping": {
+    "message": "Ping 和报告"
+  },
+  "identity": {
+    "message": "禁用脚本时的浏览器标识"
+  },
+  "uniform": {
+    "message": "统一"
+  },
+  "uaSession": {
+    "message": "每次会话随机"
+  },
+  "uaSite": {
+    "message": "每个网站随机"
+  },
+  "active": {
+    "message": "允许这些 HTTPS 源运行本站脚本"
+  },
+  "balanced": {
+    "message": "日常浏览"
+  },
+  "newTab": {
+    "message": "新标签页"
+  },
+  "closeTab": {
+    "message": "关闭标签页"
+  },
+  "rotate": {
+    "message": "新身份"
+  },
+  "resetText": {
+    "message": "所有标签页将关闭。本次会话的登录状态和购物车将被清除。"
+  },
+  "proxies": {
+    "message": "SOCKS5 出口，每行一个。应用后将切换身份。"
+  },
+  "minutes": {
+    "message": "自动更换身份"
+  },
+  "manual": {
+    "message": "仅手动"
+  },
+  "audio": {
+    "message": "允许这些 HTTPS 来源使用 Web Audio 播放"
+  },
+  "find": {
+    "message": "在页面中查找"
+  },
+  "exitLabel": {
+    "message": "当前网络出口"
+  },
+  "systemRoute": {
+    "message": "系统连接"
+  }
+}

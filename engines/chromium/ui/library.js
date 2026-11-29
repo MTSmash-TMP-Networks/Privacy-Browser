@@ -1,0 +1,174 @@
+'use strict';
+window.pbTools=(()=>{
+  const $=id=>document.getElementById(id), api=window.browserUI;
+  const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
+  let w={}, lang='en',state=null,section='',signature='',version=0,rows=[],pendingBookmark=false,pendingImport=false,waitingVideo=false,videoPolling=false;
+  const notes={
+    de:{create:'Mindestens 12 Zeichen. Nur dieses Passwort öffnet dein lokales Profil.',locked:'Entsperre dein lokales Profil für gespeicherte Lesezeichen und Logins.',session:'Die Chronik dieser Sitzung wird beim Identitätswechsel oder Beenden geleert.',video:'Noch keine speicherbare Videoquelle erkannt. Starte das Video auf der Webseite; solange diese Liste leer ist, wird automatisch erneut gesucht. Bei Livestreams beendet „Aufnahme abschließen“ die MP4-Datei.',source:'Der ursprüngliche Antworttext steht für diese Seite nicht zur Verfügung.',truncated:'Anzeige auf 8 MiB begrenzt.',https:'Öffne die passende HTTPS-Anmeldeseite.',form:'Kein passendes, sichtbares Anmeldeformular gefunden.',phrase:'Verwende mindestens 12 Zeichen und wiederhole das Passwort identisch.',profile:'Das Profil konnte mit diesem Passwort nicht geöffnet werden.',lockedError:'Entsperre zuerst dein Profil.',unavailable:'Die Quelle ist nicht mehr erreichbar oder der Anbieter erlaubt den Abruf nicht.',format:'Dieses Streamformat lässt sich nicht vollständig speichern.',range:'Der Server liefert den benötigten Bytebereich nicht.',gap:'Der Stream enthält eine Lücke oder einen Formatwechsel.',codec:'Diese Ton- oder Videospur lässt sich nicht in MP4 verpacken.',incomplete:'Der Download ist unvollständig.',size:'Die Wiedergabeliste ist zu groß.',timeout:'Der Anbieter hat nicht rechtzeitig geantwortet.',space:'Der Speicherplatz reicht nicht aus.',missing:'Dieser Eintrag ist abgelaufen.',page:'Öffne zuerst eine Webseite.',full:'Das Profil ist voll.',invalid:'Eingabe prüfen.'},
+    en:{create:'Use at least 12 characters. This password unlocks your local profile.',locked:'Unlock your local profile to use saved bookmarks and logins.',session:'This session’s history is cleared when you change identity or quit.',video:'No saveable video source detected yet. Play the video on the page; the empty list refreshes automatically. For live streams, Finish recording finalizes the MP4.',source:'Original response text is unavailable for this page.',truncated:'Display limited to 8 MiB.',https:'Open the matching HTTPS login page.',form:'No matching visible login form was found.',phrase:'Use at least 12 characters and enter the same password twice.',profile:'Could not open the profile with this password.',lockedError:'Unlock your profile first.',unavailable:'The source expired or the provider did not allow the request.',format:'This stream format could not be saved completely.',range:'The server did not provide the required byte range.',gap:'There is a gap or format change in this stream.',codec:'This track could not be muxed into MP4.',incomplete:'The download is incomplete.',size:'Playlist is too large.',timeout:'The provider timed out.',space:'Insufficient disk space.',missing:'This entry has expired.',page:'Open a webpage first.',full:'The profile is full.',invalid:'Check the entry.'}
+  };
+  const note=k=>(notes[lang]||notes.en)[k]||w[k]||w.error;
+  function button(label,click){const b=el('button',label);b.type='button';b.onclick=click;return b;}
+  const feedback=s=>{$('toolFeedback').textContent=s||'';};
+  async function act(action,arg,refresh=true){
+    const r=await api.run('tool.'+action,arg);
+    if(!r.ok){feedback(note(r.error==='locked'?'lockedError':r.error));return false;}
+    if(refresh && section)await render();return true;
+  }
+  function secretClear(){for(const id of ['phrase','repeatPhrase','manualPass'])if($(id))$(id).value='';}
+  function draw(s){
+    state=s;const t=s.tools;if(!t)return;
+    $('collection').setAttribute('aria-expanded',String(!!t.section));
+    $('candidate').hidden=!t.prompt&&!t.canManageLogins;
+    $('candidate').title=lang==='de'?'Passwörter und Anmeldung speichern':'Passwords and save sign-in';
+    const prompt=t.prompt;
+    $('loginPrompt').hidden=!prompt;
+    if(prompt){
+      const label=prompt.update?(lang==='de'?'Passwort aktualisieren?':'Update password?'):(lang==='de'?'Anmeldung speichern?':'Save sign-in?');
+      $('loginPromptText').textContent=label+' '+prompt.origin+(prompt.username?' · '+prompt.username:'');
+      $('loginPromptText').title=$('loginPromptText').textContent;
+      $('loginPromptSave').textContent=prompt.update?(lang==='de'?'Aktualisieren':'Update'):w.save;
+      $('loginPromptDismiss').textContent=lang==='de'?'Nicht jetzt':'Not now';
+    }
+    const page=s.panel?t.section:'';
+    $('toolbox').hidden=!page;if(page)$('dashboard').hidden=true;
+    const sig=JSON.stringify([page,s.selected,s.url,t.profile,t.prompt]);
+    if(sig===signature)return;
+    signature=sig;waitingVideo=false;if(page!=='bookmarks'){pendingImport=false;pendingBookmark=false;}secretClear();section=page;feedback('');$('filterTools').value='';$('jobList').replaceChildren();$('toolContent').replaceChildren();
+    if(page)void render();else{version++;rows=[];}
+  }
+  function addRow(title,small,controls=[],open){
+    const item=el('div',undefined,'toolrow'),left=el('div');
+    const main=open?button(title,open):el('strong',title);
+    if(open)main.className='rowlink';left.append(main);if(small)left.append(el('small',small));
+    const actions=el('div',undefined,'toolactions');actions.append(...controls);item.append(left,actions);return item;
+  }
+  function entries(){
+    const container=$('toolContent');container.replaceChildren();
+    const filter=$('filterTools').value.toLocaleLowerCase();
+    for(const r of rows.filter(r=>(r.url+' '+r.title).toLocaleLowerCase().includes(filter))){
+      const buttons=[];
+      if(section==='bookmarks')buttons.push(button(w.rename,()=>{
+        const field=el('input');field.value=r.title;field.maxLength=240;field.className='editTitle';field.setAttribute('aria-label',w.name);
+        const form=el('form'),save=el('button',w.save);form.append(field,save);form.onsubmit=e=>{e.preventDefault();void act('renameBookmark',{id:r.id,title:field.value});};row.replaceChildren(form);field.select();
+      }));
+      buttons.push(button(w.remove,()=>act(section==='bookmarks'?'removeBookmark':'historyDelete',r.id)));
+      const meta=section==='history'?new Intl.DateTimeFormat(undefined,{dateStyle:'short',timeStyle:'short'}).format(r.at)+' · '+r.url:r.url;
+      const row=addRow(r.title||r.url,meta,buttons,()=>api.run('go',r.url));container.append(row);
+    }
+    if(!container.children.length)container.append(el('p',w.empty));
+  }
+  function jobs(items){
+    const box=$('jobList');box.replaceChildren();
+    for(const j of items){
+      const controls=[];
+      if(j.live&&j.status==='loading')controls.push(button(w.finish,()=>act('finish',j.id)));
+      if(j.status==='loading'||j.status==='mux')controls.push(button(w.cancel,()=>act('cancel',j.id)));
+      const count=new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(j.bytes/1048576)+' MiB';
+      box.append(addRow(j.name,[w[j.status],count,j.total?j.done+'/'+j.total:'',j.error?note(j.error):''].filter(Boolean).join(' · '),controls));
+    }
+  }
+  async function render(){
+    const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
+    const actions=$('toolActions'),box=$('toolContent'),locked=s.tools.profile!=='open',creating=s.tools.profile==='none';
+    $('toolTitle').textContent=w[name];
+    for(const n of document.querySelectorAll('[data-page]'))n.setAttribute('aria-current',n.dataset.page===name?'page':'false');
+    const gate=locked&&['bookmarks','passwords','profile'].includes(name);
+    $('vaultGate').hidden=!gate;$('repeatBox').hidden=!creating;$('repeatPhrase').required=creating;
+    $('gateText').textContent=note(creating?'create':'locked');$('unlockButton').textContent=w[creating?'create':'unlock'];
+    $('phrase').minLength=creating?12:1;
+    actions.replaceChildren();box.replaceChildren();$('filterTools').hidden=!['history','bookmarks'].includes(name)||gate;
+    if(gate)return;
+    const result=await api.run('tool.list',name);
+    if(rev!==version||name!==section)return;
+    if(!result.ok){feedback(note(result.error));return;}
+    const v=result.value;
+    if(name==='history'||name==='bookmarks'){
+      rows=v;
+      if(name==='bookmarks')actions.append(button(w.bookmark,()=>act('bookmark')));
+      else {actions.append(button(w.clear,()=>{if(confirm(w.clear+'?'))void act('historyClear');}));
+        actions.append(button(w.profile,()=>act('open','profile',false)));
+        if(locked)actions.append(el('small',note('session')));
+      }
+      entries();
+    }else if(name==='profile'){
+      const label=el('label'),check=el('input');check.type='checkbox';check.checked=!!v.saveHistory;
+      check.onchange=()=>act('rememberHistory',check.checked);label.append(check,document.createTextNode(' '+w.remember));
+      const keep=el('label'),toggle=el('input');toggle.type='checkbox';toggle.checked=v.rememberSessions;toggle.onchange=()=>act('rememberSessions',toggle.checked);keep.append(toggle,document.createTextNode(lang==='de'?' Website-Anmeldungen verschlüsselt behalten':' Keep website sessions encrypted'));actions.append(label,keep,button(w.lock,()=>act('lock')));box.append(el('p',lang==='de'?'Nach dem Entsperren stehen gespeicherte Website-Cookies wieder zur Verfügung. Bereits offene Seiten bitte neu laden. Neue Identität verwirft diese Anmeldungen.':'After unlocking, saved website cookies are restored. Reload any open pages. A new identity discards those sessions.'));
+    }else if(name==='source'){
+      if(!v)box.append(el('p',note('source')));
+      else {box.append(el('small',v.url));if(v.truncated)box.append(el('p',note('truncated')));box.append(el('pre',v.text));}
+    }else if(name==='passwords'){
+      let origin='';try{const u=new URL(s.url);if(u.protocol==='https:')origin=u.origin;}catch{}
+      for(const [key,label] of [['autoFill',lang==='de'?'Passwörter automatisch ausfüllen':'Autofill passwords'],['savePrompts',lang==='de'?'Speichern von Anmeldungen anbieten':'Offer to save logins']]){
+        const control=el('label'),check=el('input');check.type='checkbox';check.checked=v[key];
+        check.onchange=()=>act('passwordOption',{key,value:check.checked});control.append(check,document.createTextNode(' '+label));actions.append(control);
+      }
+      if(v.pending)box.append(addRow(v.pending.update?(lang==='de'?'Passwort aktualisieren?':'Update password?'):w.saveLogin+'?',v.pending.origin+' · '+v.pending.username,
+        [button(w.save,()=>act('confirmLogin',v.pending.token)),button(w.cancel,()=>act('dismissLogin',v.pending.token))]));
+      if(origin){
+        actions.append(button(lang==='de'?'Anmeldung aus Seite übernehmen':'Capture sign-in from page',()=>act('capture')),button(lang==='de'?'Login-Diagnose':'Login diagnostics',async()=>{
+          const r=await api.run('tool.loginDiagnostics');if(!r.ok){feedback(note(r.error));return;}
+          if(section!=='passwords')return;
+          const old=$('loginDiagnosticReport');if(old)old.remove();
+          const report=el('textarea');report.id='loginDiagnosticReport';report.readOnly=true;report.rows=12;report.style.width='100%';report.value=JSON.stringify(r.value,null,2);
+          box.append(report);report.focus();report.select();feedback(lang==='de'?'Nur Formularmerkmale, keine Anmeldedaten. Markierten Bericht bei Bedarf kopieren.':'Form metadata only, no credentials. Copy the selected report if needed.');
+        }));
+        box.append(el('p',lang==='de'?'Falls keine automatische Abfrage erscheint: Übernimm die ausgefüllte Anmeldung vor dem Absenden oder trage sie unten manuell ein.':'If no automatic prompt appears, capture the filled form before submitting or enter the login manually below.'));
+        const form=el('form',undefined,'loginForm'),user=el('input'),pass=el('input');
+        user.placeholder=w.username;user.setAttribute('aria-label',w.username);pass.placeholder=w.password;pass.setAttribute('aria-label',w.password);
+        user.maxLength=512;pass.maxLength=4096;pass.id='manualPass';pass.type='password';pass.required=true;form.autocomplete='off';
+        form.append(user,pass,el('button',w.saveLogin));form.onsubmit=async e=>{e.preventDefault();const result=await act('saveLogin',{origin,username:user.value,password:pass.value});if(result)pass.value='';};
+        box.append(el('p',origin),form);
+      }else box.append(el('p',note('https')));
+      for(const l of v.logins){
+        const controls=[button(w.remove,()=>{if(confirm(w.remove+'?'))void act('removeLogin',l.id);})];
+        if(l.origin===origin)controls.unshift(button(w.fill,()=>act('fill',l.id,false)));
+        box.append(addRow(l.username||w.username,l.origin,controls));
+      }
+    }else if(name==='videos'){
+      actions.append(button(w.rescan,()=>render()));
+      videoEntries(v.items);
+      jobs(v.jobs);
+    }
+  }
+  function videoEntries(items){
+    const box=$('toolContent');box.replaceChildren();waitingVideo=!items.length;
+      if(!items.length)box.append(el('p',note('video')));
+      for(const m of items)box.append(addRow(m.name,m.host+' · '+(m.kind==='record'?'WebM · '+(m.whole?(lang==='de'?'gesamter Clip in Echtzeit':'full clip in real time'):(lang==='de'?'ab aktueller Position':'from playback position')):m.kind==='meta'?'MP4':m.kind==='file'?w.videos:m.kind.toUpperCase()),
+        m.protected?[el('small',w.protected)]:[button(m.kind==='record'?(lang==='de'?'Wiedergabe speichern':'Save playback'):w.download,()=>act('download',m.id))]));
+  }
+  function init(code){
+    lang=code.split('_')[0];w=window.pbWords(code);
+    for(const n of document.querySelectorAll('[data-word]'))n.textContent=w[n.dataset.word];
+    for(const n of document.querySelectorAll('[data-page]')){n.textContent=w[n.dataset.page];n.onclick=()=>act('open',n.dataset.page,false);}
+    $('filterTools').placeholder=w.search;$('filterTools').setAttribute('aria-label',w.search);$('filterTools').oninput=entries;
+    $('star').title=w.bookmark+' (Ctrl/Cmd+D)';$('star').setAttribute('aria-label',w.bookmark);
+    $('importBookmarks').onclick=async()=>{
+      if(state.tools.profile!=='open'){pendingImport=true;await act('open','bookmarks',false);return;}
+      await act('open','bookmarks',false);await act('importBookmarks');
+    };
+    api.bookmarkImport(()=>$('importBookmarks').click());api.bookmarkAction(()=>$('star').click());
+    $('star').onclick=async()=>{pendingBookmark=state.tools.profile!=='open';await act('bookmark');};
+    $('collection').onclick=()=>act('open','history',false);$('clips').onclick=()=>act('open','videos',false);
+    $('loginPromptSave').onclick=()=>act('confirmLogin',state.tools.prompt?.token);$('loginPromptDismiss').onclick=()=>act('dismissLogin',state.tools.prompt?.token);
+    $('candidate').onclick=()=>act('open','passwords',false);$('return').onclick=()=>act('close',null,false);
+    $('unlockForm').onsubmit=async e=>{
+      e.preventDefault();const creating=state.tools.profile==='none';
+      const phrase=$('phrase').value;
+      if(creating&&phrase!==$('repeatPhrase').value){feedback(note('phrase'));return;}
+      $('unlockButton').disabled=true;
+      try{if(await act(creating?'create':'unlock',phrase)){secretClear();if(pendingBookmark&&section==='bookmarks')await act('bookmark');if(pendingImport&&section==='bookmarks')await act('importBookmarks');pendingBookmark=false;pendingImport=false;}}
+      finally{$('unlockButton').disabled=false;}
+    };
+    setInterval(async()=>{if(section==='videos'){const r=await api.run('tool.jobs');if(section==='videos'&&r.ok)jobs(r.value);}},650);
+    // Late GraphQL responses and lazy-loaded players can arrive after the download panel opens.
+    setInterval(async()=>{
+      if(section!=='videos'||!waitingVideo||videoPolling)return;
+      videoPolling=true;const rev=version;
+      try{const r=await api.run('tool.list','videos');if(section==='videos'&&rev===version&&waitingVideo&&r.ok&&r.value.items.length)videoEntries(r.value.items);}
+      finally{videoPolling=false;}
+    },2500);
+  }
+  return {init,draw};
+})();

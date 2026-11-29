@@ -1,0 +1,113 @@
+{
+  "title": {
+    "message": "Gizlilik panosu"
+  },
+  "description": {
+    "message": "Gizli test oturumu için yerel ağ filtreleri."
+  },
+  "scope": {
+    "message": "Sayaçlar yalnızca bu oturumdaki filtre işlemlerini gösterir."
+  },
+  "settings": {
+    "message": "Filtre ayarları"
+  },
+  "mode": {
+    "message": "Koruma düzeyi"
+  },
+  "strict": {
+    "message": "Sitenin betiklerine izin ver"
+  },
+  "isolatedMode": {
+    "message": "Betikleri engelle"
+  },
+  "blocked": {
+    "message": "Engellenen sunucular · her satıra bir tane"
+  },
+  "trackers": {
+    "message": "İzleyici sunucuları · her satıra bir tane"
+  },
+  "isolated": {
+    "message": "Betiksiz sunucular"
+  },
+  "pairs": {
+    "message": "İstisnalar · her satıra sayfa ve betik kaynağı"
+  },
+  "apply": {
+    "message": "Uygula"
+  },
+  "saved": {
+    "message": "Uygulandı. Açık sayfaları yenileyin."
+  },
+  "invalid": {
+    "message": "Girdiyi veya bağlantıyı kontrol edin."
+  },
+  "count_tracker": {
+    "message": "İzleyici istekleri"
+  },
+  "count_script": {
+    "message": "Betik istekleri"
+  },
+  "count_image": {
+    "message": "Harici görseller"
+  },
+  "count_cookie": {
+    "message": "Çerez başlıkları"
+  },
+  "count_validator": {
+    "message": "Önbellek doğrulayıcıları"
+  },
+  "count_ping": {
+    "message": "Ping ve raporlar"
+  },
+  "identity": {
+    "message": "Betikler engelliyken tarayıcı kimliği"
+  },
+  "uniform": {
+    "message": "Tek biçimli"
+  },
+  "uaSession": {
+    "message": "Oturuma göre rastgele"
+  },
+  "uaSite": {
+    "message": "Siteye göre rastgele"
+  },
+  "active": {
+    "message": "Bu HTTPS kaynakları için sitenin betiklerine izin ver"
+  },
+  "balanced": {
+    "message": "Günlük gezinme"
+  },
+  "newTab": {
+    "message": "Yeni sekme"
+  },
+  "closeTab": {
+    "message": "Sekmeyi kapat"
+  },
+  "rotate": {
+    "message": "Yeni kimlik"
+  },
+  "resetText": {
+    "message": "Tüm sekmeler kapanır. Oturum bilgileri ve sepetler silinir."
+  },
+  "proxies": {
+    "message": "SOCKS5 çıkışları · her satıra bir tane. Uygulamak yeni kimlik başlatır."
+  },
+  "minutes": {
+    "message": "Otomatik kimlik değişimi"
+  },
+  "manual": {
+    "message": "Yalnızca elle"
+  },
+  "audio": {
+    "message": "Bu HTTPS kaynaklarında Web Audio oynatmaya izin ver"
+  },
+  "find": {
+    "message": "Sayfada bul"
+  },
+  "exitLabel": {
+    "message": "Etkin ağ çıkışı"
+  },
+  "systemRoute": {
+    "message": "Sistem bağlantısı"
+  }
+}
