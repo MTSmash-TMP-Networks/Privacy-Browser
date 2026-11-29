@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=window.browserUI, keys=['tracker','script','image','cookie','validator','ping'], metrics=new Map();
-let labels={}, open=false, last='', lastTab=null, words=[];
+let labels={}, open=false, last='', lastTab=null, words=[],homeSignature='';
 const controls={
 de:['Webadresse in die Adressleiste eingeben.','Zurück','Vor','Neu laden','Öffnen','Seite konnte nicht geladen werden.'],
 en:['Enter a website address in the address bar.','Back','Forward','Reload','Open','Page could not be loaded.'],
@@ -22,13 +22,29 @@ ar:['أدخل عنوان الموقع في شريط العناوين.','رجوع
 hi:['पता बार में वेबसाइट का पता दर्ज करें।','पीछे','आगे','फिर लोड करें','खोलें','पृष्ठ लोड नहीं हो सका।']};
 const fields=['mode','blocked','trackers','identity','pairs','proxies','minutes','audio'];
 
+function drawHome(s){
+  const active=s.tools?.profile==='open',settings=s.tools?.homepage||{},books=active?(s.bookmarks||[]).slice(0,12):[];
+  $('personalHome').hidden=!active;$('homeUnlock').hidden=active;$('openCustomHome').hidden=!active||!settings.url;
+  const sig=JSON.stringify([active,books,settings]);if(sig===homeSignature)return;homeSignature=sig;
+  const grid=$('homeFavorites');grid.replaceChildren();$('homeEmpty').hidden=books.length>0;
+  for(const b of books){
+    const card=document.createElement('button');card.type='button';card.className='home-favorite';
+    const mark=document.createElement('span');mark.className='home-initial';
+    mark.textContent=(b.title||b.url||'?').slice(0,1).toUpperCase();
+    if(typeof b.icon==='string'&&b.icon.length<=8192&&/^data:image\/(?:png|gif|x-icon);base64,[A-Za-z0-9+/]+=*$/.test(b.icon)){
+      const im=document.createElement('img');im.src=b.icon;im.alt='';im.onerror=()=>im.replaceWith(mark);card.append(im);
+    }else card.append(mark);
+    const title=document.createElement('strong');title.textContent=b.title||b.url;card.append(title);card.onclick=()=>api.run('go',b.url);grid.append(card);
+  }
+  if(!active)$('homeSearch').value='';
+}
 function draw(s){
   window.pbChrome.draw(s,labels,words);
   if(s.url!==last || s.selected!==lastTab){$('address').value=s.url;last=s.url;lastTab=s.selected;$('address').setCustomValidity('');}
   $('exit').textContent=s.route||labels.systemRoute||'';
   $('back').disabled=!s.back;$('next').disabled=!s.next;$('reload').disabled=!s.url;
   $('panel').setAttribute('aria-expanded',String(s.panel&&!s.tools?.section));
-  $('home').hidden=s.panel||Boolean(s.url);$('dashboard').hidden=!s.panel;
+  $('home').hidden=s.panel||Boolean(s.url);$('dashboard').hidden=!s.panel;drawHome(s);
   const dashboardVisible=s.panel&&!s.tools?.section;
   if(dashboardVisible&&!open) for(const key of fields)$(key).value=s.source[key];
   open=dashboardVisible;
@@ -50,6 +66,15 @@ function draw(s){
   $('findForm').onsubmit=e=>{e.preventDefault();api.run('find',$('find').value);};
   api.find(()=>$('find').focus());
   $('intro').textContent=words[0];
+  const de=code.startsWith('de'),homeText=(d,e)=>de?d:e;
+  $('homeSearch').placeholder=homeText('Suchen oder Webadresse eingeben','Search or enter a web address');$('homeSearch').setAttribute('aria-label',$('homeSearch').placeholder);
+  $('homeSearchButton').textContent=homeText('Öffnen','Go');$('favoriteTitle').textContent=homeText('Meine Lesezeichen','My bookmarks');
+  $('homeSettings').textContent=homeText('Startseite einrichten','Home settings');$('homeUnlock').textContent=homeText('Persönliches Profil öffnen','Open personal profile');
+  $('homeEmpty').textContent=homeText('Gespeicherte Lesezeichen erscheinen hier nach dem Entsperren.','Saved bookmarks appear here after unlocking.');
+  $('openCustomHome').textContent=homeText('Eigene Startseite öffnen','Open custom home page');
+  $('homeSearchForm').onsubmit=async e=>{e.preventDefault();const value=$('homeSearch').value.trim();if(value&&await api.run('go',value))$('homeSearch').value='';};
+  $('homeButton').onclick=()=>api.run('home');$('openCustomHome').onclick=()=>api.run('home');
+  $('homeSettings').onclick=$('homeUnlock').onclick=()=>api.run('tool.open','profile');
   [$('back'),$('next'),$('reload')].forEach((n,i)=>{n.title=words[i+1];n.setAttribute('aria-label',words[i+1]);});
   for(const k of keys){const box=document.createElement('div'),value=document.createElement('strong'),name=document.createElement('span');box.className='metric';name.textContent=labels['count_'+k];box.append(value,name);$('metrics').append(box);metrics.set(k,value);}
   draw(s);api.state(draw);api.address(()=>{$('address').focus();$('address').select();});$('address').focus();

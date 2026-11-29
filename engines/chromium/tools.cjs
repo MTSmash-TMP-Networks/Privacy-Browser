@@ -1,6 +1,8 @@
 'use strict';
 const {dialog,shell}=require('electron');
 const {FileDownloads}=require('./file-downloads.cjs');
+const {normalizeHome,readHome}=require('./homepage.cjs');
+const {analyzeDOM,checkSelector}=require('./html-analysis.cjs');
 const {importBookmarks}=require('./bookmarks.cjs');
 const {Profile,addVisit,saveLogin,bookmarkId}=require('./profile.cjs');
 const {loginForm,captureLogin}=require('./forms.cjs');
@@ -8,7 +10,7 @@ const {loginDiagnostics}=require('./login-diagnostics.cjs');
 const {webURL}=require('./network.cjs');
 const {SiteSessions}=require('./site-sessions.cjs');
 const {Downloads,proposedName}=require('./downloads.cjs');
-const sections=new Set(['history','bookmarks','passwords','source','videos','downloads','profile']);
+const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile']);
 function historyURL(raw){
   const url=webURL(raw);if(!url)return '';
   for(const key of [...url.searchParams.keys()])if(/^(?:access_token|refresh_token|id_token|password|sessionid|code|state)$/i.test(key))url.searchParams.delete(key);
@@ -18,17 +20,17 @@ function historyURL(raw){
 class BrowserTools{
   constructor(directory, host){
     this.profile=new Profile(directory);this.siteSessions=new SiteSessions(this.profile,()=>{this.sessionError=true;this.host.send();});this.sessionError=false;this.host=host;this.downloads=new Downloads();this.files=new FileDownloads({notify:()=>this.host.send(),reveal:file=>shell.showItemInFolder(file)});
-    this.bar=[];this.history=[];this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
+    this.bar=[];this.homepage=readHome(null);this.history=[];this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
   }
   summary(){
     const tab=this.host.current(),pending=tab?this.candidates.get(tab.contents.id):null;
     return {section:this.section,profile:this.profile.unlocked?'open':this.profile.exists()?'locked':'none',
-      canManageLogins:!!tab&&this.profile.unlocked&&this.secureTab(tab),
+      homepage:{...this.homepage},canManageLogins:!!tab&&this.profile.unlocked&&this.secureTab(tab),
       prompt:pending&&pending.until>Date.now()?{token:pending.token,origin:pending.origin,username:pending.username,update:pending.update}:null,activeDownloads:this.files.active()+this.downloads.list().filter(j=>j.status==='loading'||j.status==='mux').length};
   }
   show(section){if(!sections.has(section))return false;this.section=section;this.host.show();return true;}
   hide(){this.section='';}
-  refreshBar(){this.bar=this.profile.unlocked?this.profile.read().bookmarks.map(({id,title,url,icon})=>({id,title,url,icon})):[];}
+  refreshBar(){const d=this.profile.unlocked?this.profile.read():null;this.bar=(d?.bookmarks||[]).map(({id,title,url,icon})=>({id,title,url,icon}));this.homepage=readHome(d);}
   secureTab(tab){const u=webURL(tab?.contents.getURL());return !!u&&u.protocol==='https:'&&!this.host.group()?.unsafeHosts?.has(u.hostname)&&!tab.certWarning;}
   configureTab(tab){
     if(!tab||tab.contents.isDestroyed())return;
@@ -187,6 +189,15 @@ class BrowserTools{
     if(!res)throw Error('form');
     return res;
   }
+  async analyze(tab,raw=''){
+    const selector=checkSelector(raw);
+    if(!tab||tab.contents.isDestroyed()||tab.busy||!this.host.group()?.live||!webURL(tab.contents.getURL()))return null;
+    const wc=tab.contents,frame=wc.mainFrame,epoch=tab.scrapeEpoch,url=wc.getURL(),group=this.host.group();
+    const valid=()=>this.host.group()===group&&group.live&&this.host.current()===tab&&!wc.isDestroyed()&&!tab.busy&&wc.mainFrame===frame&&tab.scrapeEpoch===epoch&&wc.getURL()===url;
+    if(!valid())return null;
+    const report=await wc.executeJavaScriptInIsolatedWorld(1005,[{code:'('+analyzeDOM.toString()+')('+JSON.stringify(url)+','+JSON.stringify(selector)+')'}]);
+    return valid()?report:null;
+  }
   async list(name,tab){
     const d=this.profile.unlocked?this.profile.read():null;
     if(name==='history'){
@@ -198,7 +209,8 @@ class BrowserTools{
       const p=tab?this.candidates.get(tab.contents.id):null;
       return {logins:(d?.logins||[]).map(({id,origin,username})=>({id,origin,username})),pending:p&&p.until>Date.now()?{origin:p.origin,username:p.username,token:p.token,update:p.update}:null,autoFill:d?.autoFill!==false,savePrompts:d?.savePrompts!==false};
     }
-    if(name==='profile')return {saveHistory:d?.saveHistory||false,rememberSessions:d?.rememberSessions!==false};
+    if(name==='profile')return {saveHistory:d?.saveHistory||false,rememberSessions:d?.rememberSessions!==false,homepage:readHome(d)};
+    if(name==='analysis')return this.analyze(tab);
     if(name==='source')return tab?.url?tab.docs.source():null;
     if(name==='downloads')return {files:this.files.list(),jobs:this.downloads.list()};
     if(name==='videos')return {items:tab?.url?await tab.docs.scan():[],jobs:this.downloads.list()};
@@ -211,13 +223,17 @@ class BrowserTools{
       if(action==='tool.open'){this.show(arg);return {ok:sections.has(arg)};}
       if(action==='tool.close'){this.hide();this.host.close();return {ok:true};}
       if(action==='tool.list')return {ok:true,value:await this.list(arg,tab)};
+      if(action==='tool.analyze')return {ok:true,value:await this.analyze(tab,arg)};
       if(action==='tool.jobs')return {ok:true,value:this.downloads.list()};
       if(action==='tool.fileJobs')return {ok:true,value:{files:this.files.list(),jobs:this.downloads.list()}};
       if(action==='tool.fileControl'){const ok=this.files.control(arg?.id,arg?.action);return ok?{ok:true}:{ok:false,error:'unavailable'};}
       if(action==='tool.clearFiles'){this.files.clear();return {ok:true};}
-      if(action==='tool.unlock'||action==='tool.create'){await profile.access(arg,action==='tool.create');this.saveHistory=profile.read().saveHistory;this.siteSessions.profile=profile;try{await this.siteSessions.restore(this.host.group());this.sessionError=false;}catch{this.sessionError=true;}this.setCapture();}
+      if(action==='tool.unlock'||action==='tool.create'){await profile.access(arg,action==='tool.create');this.saveHistory=profile.read().saveHistory;this.siteSessions.profile=profile;try{await this.siteSessions.restore(this.host.group());this.sessionError=false;}catch{this.sessionError=true;}this.setCapture();this.host.activateHome?.(this.homepage);}
       else if(action==='tool.lock'){if(this.host.lockSession)await this.host.lockSession();else this.lock();}
       else if(action==='tool.rememberSessions'){if(typeof arg!=='boolean')throw Error('invalid');await this.siteSessions.option(this.host.group(),arg);}
+      else if(action==='tool.homepage'){
+        const next=normalizeHome(arg);profile.change(d=>{d.homepage=next;});this.refreshBar();
+      }
       else if(action==='tool.rememberHistory'){profile.change(d=>{d.saveHistory=arg===true;});this.saveHistory=arg===true;}
       else if(action==='tool.historyDelete'||action==='tool.historyClear'){
         const keep=x=>action==='tool.historyDelete'&&x.id!==arg;

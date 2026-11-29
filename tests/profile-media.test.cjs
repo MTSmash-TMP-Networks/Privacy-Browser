@@ -30,3 +30,19 @@ test('media manifests accept relative video ranges, reject non-web schemes and r
   assert.throws(()=>parse('<MPD><ContentProtection/></MPD>',base,'dash'),/protected/);
   assert.throws(()=>parse('<!DOCTYPE doc><MPD/>',base,'dash'),/format/);
 });
+
+test('homepage settings are backward compatible, encrypted and validated',async t=>{
+  const {normalizeHome,readHome}=require('../engines/chromium/homepage.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-home-')),p=new Profile(dir);
+  t.after(()=>{p.lock();fs.rmSync(dir,{recursive:true,force:true});});
+  const phrase='Local fixture home phrase';
+  await p.access(phrase,true);assert.deepEqual(readHome(p.read()),{url:'',auto:false});
+  const home=normalizeHome({url:'https://private-fixture.example/start',auto:true});
+  p.change(d=>{d.homepage=home;});p.lock();
+  assert.ok(!fs.readFileSync(p.file).includes(Buffer.from('private-fixture.example')));
+  assert.throws(()=>p.read(),/locked/);await p.access(phrase,false);assert.deepEqual(readHome(p.read()),home);
+  for(const url of ['javascript:alert(1)','file:///etc/passwd','https://user:secret@example.test/','privacy-ui://shell/index.html','https://example.test/ bad'])assert.throws(()=>normalizeHome({url,auto:true}),/invalid/);
+  assert.deepEqual(normalizeHome({url:'',auto:true}),{url:'',auto:false});
+  assert.deepEqual(readHome({homepage:{url:'file:///tmp/a',auto:true}}),{url:'',auto:false});
+  assert.throws(()=>normalizeHome({url:'https://example.test/',auto:'yes'}),/invalid/);
+});

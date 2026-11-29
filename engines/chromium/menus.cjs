@@ -29,13 +29,13 @@ function showMenu(id,pos,h){
   if(sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
   const bookmarkItems=bm.slice(0,60).map(b=>run((b.title||b.url).slice(0,95).replaceAll('&','&&'),'go',b.url));
   const groups={
-    file:[run(l.newTab,'new'),item(de?'Adresse öffnen…':'Open address…',focusAddress),run(l.closeTab,'close'),sep,run(de?'Drucken…':'Print…','print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],
+    file:[run(l.newTab,'new'),run(de?'Startseite':'Home page','home'),item(de?'Adresse öffnen…':'Open address…',focusAddress),run(l.closeTab,'close'),sep,run(de?'Drucken…':'Print…','print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],
     edit:['undo','redo','cut','copy','paste','selectAll'].map(k=>item(w[k],()=>{const target=(pos?.editing||h.panel||!tab?.url)?win.webContents:tab.contents;if(!target.isDestroyed())target[k]();})),
     view:[{label:w.bookmarksBar,type:'checkbox',checked:h.bar,click:h.toggleBar},sep,run('Zoom +','zoomIn'),run('Zoom −','zoomOut'),run('100 %','zoomReset'),sep,item(w.fullScreen,()=>win.setFullScreen(!win.isFullScreen()))],
     history:[section(w.history,'history'),...tools.history.slice(0,8).map(b=>run((b.title||b.url).slice(0,85).replaceAll('&','&&'),'go',b.url))],
     bookmarks:[item(w.importBookmarks,imp),item(h.bookmarkLabel,star,!!tab?.url),section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])],
     profile:[section(w.profile,'profile'),section(h.passwordLabel,'passwords'),run(l.rotate,'confirmRotate')],
-    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),sep,item('TMP Scraper Sender',popup)],
+    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),sep,item('TMP Scraper Sender',popup)],
     help:[item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
     scraper:scr, bookmarkMore:[section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])]
   };

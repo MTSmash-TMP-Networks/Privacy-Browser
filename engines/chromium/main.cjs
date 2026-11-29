@@ -54,11 +54,15 @@ let win,aboutWindow=null,group=null,selected=null,panel=false,timer=null,rotatin
 function enqueue(fn) {const result=serial.then(fn); serial=result.catch(()=>{});return result;}
 function current(){return group?.tabs.get(selected);}
 const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()=>win,send,visible:()=>!panel,
-  lockSession:()=>reset(true),show(){panel=true;layout();win.webContents.focus();send();},close(){panel=false;layout();current()?.contents.focus();tools.configureTab(current());send();}});
+  lockSession:()=>reset(true),activateHome(settings){
+    const t=current();if(!t||t.url||webURL(t.contents.getURL()))return;
+    if(settings.auto&&settings.url)go(t,settings.url);
+    else {tools.hide();panel=false;layout();win.webContents.focus();send();}
+  },show(){panel=true;layout();win.webContents.focus();send();},close(){panel=false;layout();current()?.contents.focus();tools.configureTab(current());send();}});
 function state(){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   const bookmarkURL=historyURL(t?.url);
-  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,status:t?.status||'',downloadIssue:t?.downloadIssue||null,certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
+  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
     route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,scraper:scraper.summary()};
 }
@@ -232,7 +236,8 @@ async function command(action,arg){
   }
   if(action==='stop'){if(t?.busy)wc.stop();return true;}
 
-  if(action==='new')return makeTab();
+  if(action==='new')return makeTab(tools.homepage.auto?tools.homepage.url:'');
+  if(action==='home')return makeTab(tools.homepage.url);
   if(action==='select')return select(arg);
   if(action==='close'){
     const close=arg?group?.tabs.get(arg):t;if(!close)return false;

@@ -2,7 +2,7 @@ const origin=FIXTURE_ORIGIN,out=OUTPUT_DIR,stage=TEST_STAGE;
 const fs=require('node:fs'),path=require('node:path'),electron=require('electron');
 async function page(url){
   assert.equal(await cmd('go',url),true);
-  return until(async()=>{const w=webContents.getAllWebContents().find(x=>x.getURL()===url&&!x.isLoading());
+  return until(async()=>{const selected=(await cmd('snapshot')).selected,w=webContents.getAllWebContents().find(x=>x.id===selected&&x.getURL()===url&&!x.isLoading());
     return w&&(await w.executeJavaScript('document.title'))==='Fixture title'?w:null;},'load '+url);
 }
 async function tool(k,arg){const r=await cmd('tool.'+k,arg);assert.equal(r.ok,true,'tool '+k+' '+JSON.stringify(r));return r.value;}
@@ -14,6 +14,8 @@ if(stage===1){
   await tool('create',master);await tool('rememberHistory',true);
   await tool('bookmark');let b=(await tool('list','bookmarks'))[0];assert.equal(b.url,origin+'/');
   await tool('renameBookmark',{id:b.id,title:'Saved test bookmark'});
+  await tool('homepage',{url:origin+'/fresh',auto:true});
+  assert.deepEqual((await tool('list','profile')).homepage,{url:origin+'/fresh',auto:true});
   await tool('saveLogin',{origin,username,password});let {logins}=await tool('list','passwords');
   assert.equal('password' in logins[0],false);
   await tool('fill',logins[0].id);
@@ -121,7 +123,16 @@ if(stage===1){
   await cmd('rotate');assert.deepEqual(await tool('list','history'),[]);
 }else{
   assert.equal((await cmd('snapshot')).tools.profile,'locked');
+  assert.deepEqual((await cmd('snapshot')).tools.homepage,{url:'',auto:false});
   assert.deepEqual(await tool('list','history'),[]);await tool('unlock',master);
+  assert.deepEqual((await tool('list','profile')).homepage,{url:origin+'/fresh',auto:true});
+  await until(async()=>{const s=await cmd('snapshot');return s.url===origin+'/fresh'&&!s.busy&&webContents.getAllWebContents().some(w=>w.id===s.selected&&w.getURL()===s.url&&!w.isLoading());},'automatic home after unlock');
+  assert.equal(await cmd('new'),true);
+  await until(async()=>{const s=await cmd('snapshot');return s.url===origin+'/fresh'&&!s.busy&&webContents.getAllWebContents().some(w=>w.id===s.selected&&w.getURL()===s.url&&!w.isLoading());},'automatic new-tab homepage');
+  await tool('homepage',{url:'',auto:false});
+  assert.equal(await cmd('home'),true);
+  await until(()=>win.webContents.executeJavaScript("!document.getElementById('home').hidden && !document.getElementById('personalHome').hidden && document.getElementById('homeFavorites').textContent.includes('Saved test bookmark')"),'local personal home and favorites');
+  console.log('PASS encrypted homepage across restart, new tabs and local favorites');
   assert.ok((await tool('list','history')).some(x=>x.url.endsWith('/account')));
   const bookmarks=await tool('list','bookmarks');assert.equal(bookmarks[0].title,'Saved test bookmark');
   const {logins}=await tool('list','passwords');assert.equal(logins[0].username,username);

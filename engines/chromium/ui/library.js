@@ -35,7 +35,7 @@ window.pbTools=(()=>{
     }
     const page=s.panel?t.section:'';
     $('toolbox').hidden=!page;if(page)$('dashboard').hidden=true;
-    const sig=JSON.stringify([page,s.selected,s.url,t.profile,t.prompt]);
+    const sig=JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'?[s.analysisEpoch,s.busy]:null]);
     if(sig===signature)return;
     signature=sig;waitingVideo=false;if(page!=='bookmarks'){pendingImport=false;pendingBookmark=false;}secretClear();section=page;feedback('');$('filterTools').value='';$('jobList').replaceChildren();$('toolContent').replaceChildren();
     if(page)void render();else{version++;rows=[];}
@@ -99,6 +99,53 @@ window.pbTools=(()=>{
     jobs(data.jobs);
     if(data.jobs.length)$('jobList').prepend(el('h2',tr('Video-Aufträge','Video jobs')));
   }
+  function homepageForm(v,box,s){
+    const settings=v.homepage||{},sectionBox=el('section',undefined,'home-config');
+    sectionBox.append(el('h2',tr('Startseite','Home page')),el('p',tr('Ohne Webadresse bleibt die lokale Startseite mit Suche und Lesezeichen aktiv. Deine Einstellungen sind verschlüsselt.','With no URL the local search and bookmarks page stays active. Your settings are encrypted.')));
+    const form=el('form'),label=el('label'),input=el('input'),toggle=el('input'),auto=el('label');
+    label.append(el('span',tr('Eigene Startseiten-Adresse (optional)','Custom home page URL (optional)')),input);
+    input.type='url';input.maxLength=4096;input.placeholder='https://example.org/';input.value=settings.url||'';
+    toggle.type='checkbox';toggle.checked=!!settings.auto;auto.append(toggle,document.createTextNode(' '+tr('Nach Entsperren (leerer Tab) und bei neuen Tabs automatisch öffnen','Open automatically after unlocking a blank tab and for new tabs')));
+    const use=button(tr('Aktuelle Seite verwenden','Use current page'),()=>{input.value=state.url;input.focus();});use.disabled=!s.url;
+    const clear=button(tr('Lokale Startseite','Local start page'),()=>{input.value='';toggle.checked=false;input.focus();});
+    const controls=el('div',undefined,'home-config-actions');controls.append(use,clear,el('button',w.save));
+    form.append(label,auto,controls);form.onsubmit=async e=>{e.preventDefault();if(await act('homepage',{url:input.value.trim(),auto:toggle.checked}))feedback(tr('Startseite gespeichert.','Home page saved.'));};
+    sectionBox.append(form);box.append(sectionBox);
+  }
+  function analysisView(initial,box,actions){
+    const form=el('form',undefined,'analysis-form'),field=el('input'),submit=el('button',tr('Analysieren','Analyze'));
+    field.type='text';field.maxLength=128;field.placeholder='main > article, h1';field.setAttribute('aria-label',tr('CSS-Selektor (optional)','CSS selector (optional)'));
+    form.append(field,submit);actions.append(form,button(tr('Original-Quelltext','Original source'),()=>act('open','source',false)));
+    const output=el('div',undefined,'analysis-report');box.append(output);
+    function reportSection(title,rows){
+      const part=el('section',undefined,'analysis-section');part.append(el('h2',title));
+      if(!rows.length)part.append(el('p',w.empty));
+      for(const [label,detail] of rows)part.append(addRow(String(label),String(detail??'')));
+      output.append(part);
+    }
+    function report(v){
+      output.replaceChildren();if(!v){output.append(el('p',tr('Öffne eine vollständig geladene Webseite und starte die Analyse.','Open a fully loaded webpage and run the analysis.')));return;}
+      output.append(el('p',tr('Lokale Momentaufnahme des Hauptdokuments. Keine Übertragung, keine Formularwerte.','Local snapshot of the main document. No transmission, no form values.')));
+      if(v.truncated)output.append(el('p',tr('Große Seite: Analyse auf die ersten 20.000 Elemente begrenzt.','Large page: analysis limited to the first 20,000 elements.')));
+      if(v.selectorError)output.append(el('p',tr('Ungültiger oder nicht unterstützter CSS-Selektor.','Invalid or unsupported CSS selector.')));
+      const stats=el('div',undefined,'analysis-stats');
+      for(const [label,value] of [[tr('Elemente','Elements'),v.elements],[tr('Links','Links'),v.counts.links],[tr('Bilder','Images'),v.counts.images],[tr('Formulare','Forms'),v.counts.forms],[tr('Skripte','Scripts'),v.counts.scripts],[tr('Stylesheets','Stylesheets'),v.counts.styles]]){const tile=el('div');tile.append(el('strong',String(value)),el('small',label));stats.append(tile);}
+      output.append(stats);
+      reportSection(tr('HTML & Metadaten','HTML & metadata'),[[tr('Titel','Title'),v.title],[tr('Sprache','Language'),v.lang],[tr('Dokumenttyp','Doctype'),v.doctype],[tr('Beschreibung','Description'),v.description],[tr('Bilder ohne Alt-Attribut','Images missing alt attribute'),v.counts.missingAlt],[tr('Passwortfelder (Anzahl)','Password fields (count)'),v.counts.passwords]]);
+      if(v.selector)reportSection(tr('Selektor-Treffer','Selector matches')+' ('+v.matchCount+')',v.matches.map(m=>[m.tag,m.style.join(' · ')]));
+      reportSection(tr('Überschriften (bis zu 60)','Headings (up to 60)'),v.headings.map(h=>[h.tag,h.text]));
+      reportSection(tr('Elementtypen','Element types'),v.tags.map(t=>[t[0],t[1]]));
+      reportSection(tr('Linkziele ohne Query/Fragment (bis zu 80)','Link destinations without query/fragment (up to 80)'),v.links.map(x=>[x,'']));
+      reportSection(tr('Ressourcen-Ursprünge (bis zu 80)','Resource origins (up to 80)'),v.origins.map(x=>[x,'']));
+      reportSection(tr('Formulare (bis zu 40)','Forms (up to 40)'),v.forms.map(f=>[f.method,f.origin]));
+    }
+    report(initial);
+    form.onsubmit=async e=>{
+      e.preventDefault();submit.disabled=true;const rev=version;
+      try{const r=await api.run('tool.analyze',field.value.trim());if(section==='analysis'&&version===rev){if(r.ok){feedback('');report(r.value);}else feedback(tr('Selektor prüfen: einfache Tags, IDs, Klassen und Kombinatoren.','Check selector: simple tags, IDs, classes and combinators.'));}}
+      finally{submit.disabled=false;}
+    };
+  }
   async function render(){
     const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
     const actions=$('toolActions'),box=$('toolContent'),locked=s.tools.profile!=='open',creating=s.tools.profile==='none';
@@ -126,6 +173,9 @@ window.pbTools=(()=>{
       const label=el('label'),check=el('input');check.type='checkbox';check.checked=!!v.saveHistory;
       check.onchange=()=>act('rememberHistory',check.checked);label.append(check,document.createTextNode(' '+w.remember));
       const keep=el('label'),toggle=el('input');toggle.type='checkbox';toggle.checked=v.rememberSessions;toggle.onchange=()=>act('rememberSessions',toggle.checked);keep.append(toggle,document.createTextNode(lang==='de'?' Website-Anmeldungen verschlüsselt behalten':' Keep website sessions encrypted'));actions.append(label,keep,button(w.lock,()=>act('lock')));box.append(el('p',lang==='de'?'Nach dem Entsperren stehen gespeicherte Website-Cookies wieder zur Verfügung. Bereits offene Seiten bitte neu laden. Neue Identität verwirft diese Anmeldungen.':'After unlocking, saved website cookies are restored. Reload any open pages. A new identity discards those sessions.'));
+      homepageForm(v,box,s);
+    }else if(name==='analysis'){
+      analysisView(v,box,actions);
     }else if(name==='source'){
       if(!v)box.append(el('p',note('source')));
       else {box.append(el('small',v.url));if(v.truncated)box.append(el('p',note('truncated')));box.append(el('pre',v.text));}
