@@ -3,7 +3,7 @@
 import argparse,contextlib,json,os,subprocess,sys,tempfile,time,threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from functional_site import shop,verified
+from functional_site import shop,verified,verify_redirect_requests
 from build import ROOT,stage_chromium
 sys.path.insert(0,str(ROOT/'desktop'))
 from start import run
@@ -68,13 +68,8 @@ def check(engine,binary):
                 print('Chromium shop:',verified(hits,result,cv,chromium=True),flush=True)
                 with cv:
                     requests=list(hits)
-                # One click, one initial request. Verify both navigation routes
-                # reached the real test server, without a reload or double load.
-                for route in ('/verify-hop','/verify-doc','/verify.css','/verify-download-hop','/verify-download-file'):
-                    matches=[(host,h) for host,p,h,_ in requests if p==route]
-                    assert len(matches)==1,(route,len(matches))
-                    if route.startswith('/verify-download-'):
-                        assert not any(any(k.lower()=='referer' and v for k,v in headers.items()) for _,headers in matches),'noreferrer was not respected'
+                counts=verify_redirect_requests(requests)
+                print('PASS single Verify navigation, single attachment, stylesheet requested and noreferrer respected:',counts,flush=True)
                 parent=Path((stage/'qa-session.txt').read_text()).parent
                 assert not parent.exists(),'Ephemeral session directory still exists'
 if __name__=='__main__':

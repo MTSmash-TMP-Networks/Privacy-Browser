@@ -6,6 +6,7 @@ from electron_runtime import unpack,install
 from review_addon import review
 from stage_gecko import stage
 from start import normalize_url,supported
+from functional_site import verify_redirect_requests
 
 class Desktop(unittest.TestCase):
     def test_url_contract(self):
@@ -58,3 +59,25 @@ class Desktop(unittest.TestCase):
             self.assertIn('pref("network.proxy.type", 1)',(runtime/'defaults/pref/zz-privacy.js').read_text())
             self.assertTrue((runtime/'privacy-filter/manifest.json').is_file())
             self.assertFalse((source/'privacy-filter').exists())
+
+    def test_redirect_counts_distinguish_navigation_from_subresources(self):
+        routes=('/verify-start','/verify-hop','/verify-doc','/verify-download-hop','/verify-download-file')
+        rows=[('localhost:12345',route,{},b'') for route in routes]
+        css=('localhost:12345','/verify.css',{},b'')
+        # All three real desktop runs successfully rendered the fixture with
+        # two stylesheet requests. Neither missing CSS nor duplicated main
+        # navigation/attachment requests may pass.
+        self.assertEqual(verify_redirect_requests(rows+[css])['/verify.css'],1)
+        self.assertEqual(verify_redirect_requests(rows+[css,css])['/verify.css'],2)
+        with self.assertRaisesRegex(AssertionError,'Missing Verify stylesheet'):
+            verify_redirect_requests(rows)
+        for i,route in enumerate(routes):
+            with self.subTest(route=route):
+                with self.assertRaises(AssertionError):
+                    verify_redirect_requests(rows+[css,rows[i]])
+                with self.assertRaises(AssertionError):
+                    verify_redirect_requests([row for row in rows if row[1]!=route]+[css])
+        for route in ('/verify-download-hop','/verify-download-file'):
+            leaking=[(host,p,{'rEfErEr':'http://fixture.test/source'} if p==route else h,body) for host,p,h,body in rows]
+            with self.assertRaisesRegex(AssertionError,'noreferrer was not respected'):
+                verify_redirect_requests(leaking+[css])

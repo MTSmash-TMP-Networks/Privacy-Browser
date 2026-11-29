@@ -126,3 +126,24 @@ def verified(hits,result,cv,chromium=False):
     assert all('login=shop' not in str(h) for _,p,h,_ in events if p=='/'),events
     return r
 
+
+def verify_redirect_requests(requests):
+    """Exactly one navigation per clicked link; resource loading may repeat.
+
+    The real browser probe separately checks the applied CSS, executed JS,
+    correct tab, native download content and sandbox. Do not treat two
+    stylesheet requests as two navigations or disable those checks.
+    """
+    counts={}
+    for route in ('/verify-start','/verify-hop','/verify-doc','/verify-download-hop','/verify-download-file'):
+        matches=[(host,h) for host,p,h,_ in requests if p==route]
+        counts[route]=len(matches)
+        assert len(matches)==1,(route,len(matches))
+        if route.startswith('/verify-download-'):
+            assert not any(any(k.lower()=='referer' and v for k,v in headers.items()) for _,headers in matches),'noreferrer was not respected'
+    # Chromium may fetch or revalidate a subresource more than once during
+    # process swaps or document setup. Require actual loading, but apply the
+    # exact-once assertion only to main documents and attachment navigation.
+    counts['/verify.css']=sum(p=='/verify.css' for _,p,_,_ in requests)
+    assert counts['/verify.css']>=1,('Missing Verify stylesheet',counts['/verify.css'])
+    return counts
