@@ -48,6 +48,36 @@ function chipDownloadTarget(raw) {
      !/^\d{1,8}$/.test(target.searchParams.get('v'))||target.searchParams.get('deliver')!=='web')return null;
   return signed;
 }
+// Shared check for browser-initiated navigation, popups and the network hook.
+// Never widen an explicit block, strict/isolated mode, or an untrusted scheme.
+function chipNavigation(raw,adapter,cfg,id){
+  const target=chipDownloadTarget(raw);
+  if(!target||!Number.isInteger(id)||id<=0||cfg.mode!=='balanced'||
+     cfg.isolated?.has('x.chip.de')||cfg.isolated?.has('www.chip.de'))return null;
+  const allowed=url=>adapter.decide({url,type:'main_frame',frameId:0,tabId:id,method:'GET'},cfg)==='allow';
+  return allowed(raw)&&allowed(target)?target:null;
+}
+function beginChip(tab,raw,stage){
+  if(!tab||!chipDownloadTarget(raw))return false;
+  if(tab.chipWrapper!==raw){tab.chipWrapper=raw;tab.chipTrace=[];}
+  noteChip(tab,stage,raw);
+  return true;
+}
+function clearChip(tab){if(tab){tab.chipWrapper=null;tab.chipTrace=[];}}
+function noteChip(tab,stage,raw,extra={}){
+  if(!tab?.chipWrapper||!Array.isArray(tab.chipTrace))return;
+  const u=webURL(raw);
+  if(!u||!['wrapper','direct','request','redirect','http','complete','network-error','download','blocked','retry'].includes(stage))return;
+  const row={stage,host:u.hostname};
+  if(Number.isInteger(extra.http)&&extra.http>=100&&extra.http<=599)row.http=extra.http;
+  if(typeof extra.error==='string'&&/^(?:net::)?ERR_[A-Z0-9_]{1,70}$/.test(extra.error))row.error=extra.error;
+  if(['tracker','rule','context','conditional','script','ping','media','image'].includes(extra.reason))row.reason=extra.reason;
+  const old=tab.chipTrace.at(-1);
+  if(old&&JSON.stringify(old)===JSON.stringify(row))return;
+  // Never retain full URLs, headers, payloads or signed download parameters in the report.
+  if(tab.chipTrace.length>=16)tab.chipTrace.shift();
+  tab.chipTrace.push(row);
+}
 function seal(s, owns=()=>false, onDownload=null) {
   s.setSpellCheckerEnabled(false);
   if(process.platform!=='darwin') s.setSpellCheckerLanguages([]);
@@ -64,15 +94,21 @@ function seal(s, owns=()=>false, onDownload=null) {
 const types={mainFrame:'main_frame',subFrame:'sub_frame',script:'script',image:'image',stylesheet:'stylesheet',
   font:'font',xhr:'xmlhttprequest',ping:'ping',cspReport:'csp_report',media:'media',webSocket:'websocket',
   object:'object',other:'other'};
-function bindNetwork(s,owner,adapter,config,increment,onDownload=null) {
+function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=>{}) {
   seal(s,id=>owner.live&&owner.tabs.has(id),onDownload);
   const all={urls:['<all_urls>']};
+  const idFor=d=>d.webContentsId??d.webContents?.id;
+  const tabFor=d=>owner.tabs.get(idFor(d));
+  const trace=(d,stage,raw=d.url,extra={})=>{
+    const tab=tabFor(d);
+    if(owner.live&&tab?.chipWrapper&&d.resourceType==='mainFrame'){noteChip(tab,stage,raw,extra);notify();}
+  };
   function context(d) {
     const network=d.url.replace(/^ws(s?):/,'http$1:'), target=webURL(network);
     if(!target || !owner.live)return null;
-    const tab=owner.tabs.get(d.webContentsId);
+    const tab=tabFor(d);
     const resource=types[d.resourceType];if(!resource)return null;
-    const hinted=[d.initiator,d.frame?.url,d.referrer].map(webURL).find(Boolean);
+    const hinted=[d.initiatorOrigin,d.initiator,d.frame?.url,d.referrer].map(webURL).find(Boolean);
     // Network requests from dedicated/service workers can lack a WebContents id.
     // Only dispatch when a document in this identity already visited their own origin.
     if(!tab && (!hinted || !owner.origins.has(hinted.origin)))return null;
@@ -82,29 +118,31 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null) {
       documentUrl:top?.href,method:d.method,top,doc};
   }
   function local(d) {
-    return owner.live && owner.tabs.has(d.webContentsId) && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
+    return owner.live && owner.tabs.has(idFor(d)) && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
   }
   function issue(d,reason){
-    const tab=owner.tabs.get(d.webContentsId);
-    if(tab&&d.resourceType==='mainFrame')tab.downloadIssue={reason};
+    const tab=tabFor(d);
+    if(tab&&d.resourceType==='mainFrame'){tab.downloadIssue={reason};trace(d,'blocked',d.url,{reason});}
   }
   function before(d,done){
     try{
       if(local(d))return done({});
       const c=context(d);
       const cfg=config(), reason=c?adapter.decide(c,cfg):'context';
+      const tab=tabFor(d);
+      if(tab&&d.resourceType==='mainFrame'&&d.method==='GET'&&beginChip(tab,d.url,'wrapper'))notify();
       if(reason!=='allow'){increment(reason);issue(d,reason);return done({cancel:true});}
       if(c.type==='main_frame'){
-        const direct=cfg.mode==='balanced'&&d.method==='GET'&&owner.tabs.has(d.webContentsId)&&
-          !cfg.isolated?.has('x.chip.de')&&!cfg.isolated?.has('www.chip.de')&&chipDownloadTarget(c.url);
-        if(direct&&adapter.decide({...c,url:direct},cfg)==='allow')return done({redirectURL:direct});
+        const direct=d.method==='GET'&&tab&&chipNavigation(c.url,adapter,cfg,tab.contents.id);
+        if(direct){trace(d,'direct',direct);return done({redirectURL:direct});}
+        trace(d,'request');
         owner.origins.add(new URL(c.url).origin);if(owner.origins.size>512)owner.origins.delete(owner.origins.values().next().value);
       }
       done({cancel:false});
     }catch{increment('context');issue(d,'context');done({cancel:true});}
   }
   s.webRequest.onBeforeRequest(all,(d,done)=>{
-    const t=owner.tabs.get(d.webContentsId);
+    const t=tabFor(d);
     if (t?.networkReady) t.networkReady.then(()=>before(d,done),()=>done({cancel:true}));
     else before(d,done);
   });
@@ -122,6 +160,11 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null) {
     return {[key]:out};
   }
   s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{cb({cancel:true});}});
-  s.webRequest.onHeadersReceived(all,(d,cb)=>{try{cb(revise(d,'response'));}catch{cb({cancel:true});}});
+  s.webRequest.onHeadersReceived(all,(d,cb)=>{
+    try{trace(d,'http',d.url,{http:d.statusCode});cb(revise(d,'response'));}catch{cb({cancel:true});}
+  });
+  s.webRequest.onBeforeRedirect?.(all,d=>trace(d,'redirect',d.redirectURL,{http:d.statusCode}));
+  s.webRequest.onCompleted?.(all,d=>trace(d,'complete',d.url,{http:d.statusCode}));
+  s.webRequest.onErrorOccurred?.(all,d=>trace(d,'network-error',d.url,{error:d.error}));
 }
-module.exports={webURL,address,routes,seal,bindNetwork,publicUserAgent,chipDownloadTarget,partition:()=>'pb-'+randomUUID()};
+module.exports={webURL,address,routes,seal,bindNetwork,publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip,partition:()=>'pb-'+randomUUID()};

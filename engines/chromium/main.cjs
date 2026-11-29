@@ -3,7 +3,7 @@
 const {app,BrowserWindow,WebContentsView,session,ipcMain,Menu,protocol,dialog,shell,nativeImage} = require('electron');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 protocol.registerSchemesAsPrivileged([{scheme:'privacy-ui',privileges:{standard:true,secure:true}}]);
-const {webURL,address,seal,bindNetwork,partition,publicUserAgent} = require('./network.cjs');
+const {webURL,address,seal,bindNetwork,partition,publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip} = require('./network.cjs');
 const {randomInt}=require('node:crypto');
 const {routes}=require('./network.cjs');
 const {protect}=require('./guest.cjs');
@@ -62,7 +62,7 @@ const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()
 function state(){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   const bookmarkURL=historyURL(t?.url);
-  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
+  return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
     route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,scraper:scraper.summary()};
 }
@@ -126,7 +126,16 @@ async function startGroup(){
   await ses.setProxy(route?{mode:'fixed_servers',proxyRules:route,proxyBypassRules:'<-loopback>'}:{mode:'system'});
   const ua=publicUserAgent(ses.getUserAgent());
   app.userAgentFallback=ua;
-  ses.setUserAgent(ua,'en-US,en');bindNetwork(ses,grp,adapter,()=>rules,increment,(item,wc)=>tools.files.track(item,grp,wc));group=grp;ses.cookies.on('changed',()=>tools.siteSessions.schedule(grp));return grp;
+  ses.setUserAgent(ua,'en-US,en');bindNetwork(ses,grp,adapter,()=>rules,increment,(item,wc)=>{
+    const accepted=tools.files.track(item,grp,wc),t=grp.tabs.get(wc.id);
+    if(accepted&&t?.chipWrapper){
+      noteChip(t,'download',item.getURL());t.downloadIssue=null;t.status='';t.busy=false;send();
+      // The native save prompt is still mandatory. Show the manager after it
+      // starts, rather than leaving a blank download-only popup behind.
+      setImmediate(()=>{if(group===grp&&grp.live&&current()===t)tools.show('downloads');});
+    }
+    return accepted;
+  },send);group=grp;ses.cookies.on('changed',()=>tools.siteSessions.schedule(grp));return grp;
 }
 function detach(t){
   if(!t)return;
@@ -163,9 +172,9 @@ function register(view,grp,pending='',prime=false){
   function changed(url){if(grp!==group||wc.isDestroyed())return;tools.navigation(t,url);if(webURL(url)){t.url=url;t.pending=url;tools.visit(t,url);grp.origins.add(new URL(url).origin);const host=trustedHost(url);if(host&&!grp.unsafeHosts.has(host)){grp.trustedHosts.add(host);if(grp.trustedHosts.size>2000)grp.trustedHosts.delete(grp.trustedHosts.values().next().value);}t.certWarning=grp.unsafeHosts.has(host)?new URL(url).origin:'';tools.siteSessions.schedule(grp);}layout();send();}
   wc.on('did-start-navigation',(_e,details,_same,mainFrame)=>{
     const main=typeof details==='object'?details?.isMainFrame:typeof mainFrame==='boolean'?mainFrame:_e.isMainFrame;
-    if(main){t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.cancel();}
+    if(main){t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.cancel();}
   });
-  wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame)tools.navigation(t,typeof details==='object'?details.url:details);});
+  wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame){const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;}});
   wc.on('did-navigate',(_e,url)=>changed(url));wc.on('did-navigate-in-page',(_e,url,main)=>{if(main){changed(url);scraper.schedule(t);}});
   wc.on('page-title-updated',(_e,title)=>{t.title=title.slice(0,180);send();});
   wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);});
@@ -177,6 +186,12 @@ function register(view,grp,pending='',prime=false){
   });
   wc.setWindowOpenHandler(details=>{
     if(grp!==group||!grp.live||grp.tabs.size>=64||!(webURL(details.url)||details.url==='about:blank'))return {action:'deny'};
+    // A recognized signed download popup needs no opener or wrapper document.
+    // Preserve ordinary popup behavior (including POST bodies) for all other URLs.
+    if(!details.postBody&&chipNavigation(details.url,adapter,rules,nativeId)){
+      void enqueue(()=>group===grp&&grp.live?makeTab(details.url):false);
+      return {action:'deny'};
+    }
     return {action:'allow',overrideBrowserWindowOptions:{webPreferences:tabPrefs(grp)},createWindow:options=>{
       const child=new WebContentsView({...options,webPreferences:{...options.webPreferences,...tabPrefs(grp),webContents:options.webContents}});
       const entry=register(child,grp,webURL(details.url)?.href||'');
@@ -213,7 +228,14 @@ async function makeTab(url=''){
   await t.ready;select(t.contents.id);if(url)go(t,url);return true;
 }
 function go(t,url){
-  if(!t||!webURL(url)||t.contents.isDestroyed())return false;
+  if(!t||!webURL(url)||t.contents.isDestroyed()||!group?.live||group.tabs.get(t.contents.id)!==t)return false;
+  // Resolve at the navigation boundary as well as in webRequest. This path
+  // avoids an internal network redirect when opening/pasting a CHIP link.
+  clearChip(t);
+  if(beginChip(t,url,'wrapper')){
+    const direct=chipNavigation(url,adapter,rules,t.contents.id);
+    if(direct){noteChip(t,'direct',direct);url=direct;}
+  }
   tools.cancelLoginObservation(t);t.url=url;t.pending=url;t.status='';t.downloadIssue=null;panel=false;tools.hide();layout();send();
   t.ready.then(()=>t.contents.loadURL(url)).catch(error=>{if(!t.contents.isDestroyed() && error.code!=='ERR_ABORTED'){t.status='failed';send();}});
   return true;
@@ -238,6 +260,11 @@ async function command(action,arg){
 
   if(action==='new')return makeTab(tools.homepage.auto?tools.homepage.url:'');
   if(action==='home')return makeTab(tools.homepage.url);
+  if(action==='chipRetry'){
+    const raw=t?.chipWrapper;
+    if(!raw||t.chipTrace?.some(x=>x.stage==='download')||!chipNavigation(raw,adapter,rules,t.contents.id))return false;
+    return go(t,raw);
+  }
   if(action==='select')return select(arg);
   if(action==='close'){
     const close=arg?group?.tabs.get(arg):t;if(!close)return false;

@@ -77,6 +77,18 @@ window.pbTools=(()=>{
     const box=$('toolContent');box.replaceChildren();
     const labels={loading:tr('Wird geladen','Downloading'),paused:tr('Pausiert','Paused'),interrupted:tr('Unterbrochen','Interrupted'),saved:tr('Gespeichert','Saved'),cancelled:tr('Abgebrochen','Cancelled'),error:tr('Fehlgeschlagen','Failed')};
     const issue=state?.downloadIssue;
+    const trace=state?.chipTrace||[];
+    if(trace.length){
+      const diagnostic=el('section',undefined,'home-config');
+      diagnostic.append(el('h2',tr('CHIP-Download-Diagnose','CHIP download diagnostics')));
+      const stages={wrapper:tr('Downloadlink erkannt','Download link recognized'),direct:tr('Direktes Ziel gewählt','Direct destination selected'),request:tr('Anfrage','Request'),redirect:tr('Weiterleitung','Redirect'),http:tr('Serverantwort','Server response'),complete:tr('Netzwerkanfrage beendet','Request complete'),'network-error':tr('Netzwerkfehler','Network error'),download:tr('Datei-Download gestartet','File download started'),blocked:tr('Schutzregel','Protection rule'),retry:tr('Erneuter Versuch','Retry')};
+      for(const event of trace)diagnostic.append(addRow(stages[event.stage]||event.stage,[event.host,event.http?'HTTP '+event.http:'',event.error,event.reason].filter(Boolean).join(' · '),[]));
+      if(state.chipCanRetry)diagnostic.append(button(tr('CHIP-Downloadziel erneut öffnen','Open CHIP download destination again'),async()=>{
+        const ok=await api.run('chipRetry');if(!ok)feedback(tr('Downloadlink oder Schutzmodus prüfen.','Check download link or protection mode.'));
+      }));
+      diagnostic.append(el('p',tr('Bei HTTP 401, 403 oder 410 bitte einen frischen Downloadlink auf der CHIP-Produktseite erzeugen. Eine beendete Netzwerkanfrage allein bedeutet noch keinen Datei-Download.','For HTTP 401, 403 or 410, generate a fresh download link from the CHIP product page. A completed network request alone is not a file download.')));
+      box.append(diagnostic);
+    }
     if(issue)box.append(el('p',tr('Letzte Navigation: ','Last navigation: ')+[issue.reason?tr('Schutzregel ','Protection rule ')+issue.reason:'',issue.code?'Chromium '+issue.code:''].filter(Boolean).join(' · '),'download-note'));
     box.append(el('p',tr('Die Downloadliste wird beim Identitätswechsel oder Beenden geleert; gespeicherte Dateien bleiben erhalten.','The download list clears on identity change or exit; saved files remain.')));
     if(!data.files.length)box.append(el('p',tr('Noch keine Datei-Downloads in dieser Sitzung.','No file downloads in this session.')));

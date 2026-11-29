@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {FileDownloads,safeName}=require('../engines/chromium/file-downloads.cjs');
-const {publicUserAgent,chipDownloadTarget,bindNetwork,seal}=require('../engines/chromium/network.cjs');
+const {publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip,bindNetwork,seal}=require('../engines/chromium/network.cjs');
 require('../engines/gecko/extension/policy-data.js');require('../engines/gecko/extension/reviewed.js');require('../engines/gecko/extension/adapter.js');
 const adapter=makePrivacyAdapter(policyData);
 const signed='https://www.chip.de/downloads/getfile/fluentcleaner_351051?t=1795985890&v=3600&deliver=web&dl=test%3D&s=3c2f693676783f4c7c189d7f172077b6&src=d3d3LmNoaXAuZGU%253D';
@@ -88,4 +88,32 @@ test('session hook rejects unknown tabs and still prompts for a safe save name',
   assert.equal(safeName('..'),'download');
   assert.equal(safeName('bad\u202ename.exe'),'bad_name.exe');
   m.closeGroup(g);
+});
+
+test('realistic CHIP long signed link remains byte-for-byte intact at navigation boundary',()=>{
+  // Synthetic metadata mirrors the outer percent encoding of the reported
+  // Franz link. No real expiring download signature or browsing data retained.
+  const inner='https://www.chip.de/downloads/getfile/franz-fuer-windows_126177?t=1795988373&v=3600&deliver=web&lastchanged=x20261129124133&dl='+Buffer.from(JSON.stringify({pageTitle:'Franz für Windows',payload:'x'.repeat(1300)})).toString('base64url')+'&s='+'a'.repeat(32)+'&src=d3d3LmNoaXAuZGU%3D';
+  const raw=wrap(inner)+'&a016=126177&a018='+encodeURIComponent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/156.0.8078.109');
+  const cfg={mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''};
+  assert.equal(chipNavigation(raw,adapter,adapter.parseConfig(cfg),1),inner);
+  for(const changes of [{mode:'strict'},{mode:'isolated'},{blocked:'x.chip.de'},{blocked:'www.chip.de'},{isolated:'x.chip.de'},{trackers:'www.chip.de'}]){
+    assert.equal(chipNavigation(raw,adapter,adapter.parseConfig({...cfg,...changes}),1),null);
+  }
+  assert.equal(chipNavigation(raw,adapter,adapter.parseConfig(cfg),0),null);
+  const tab={};beginChip(tab,raw,'wrapper');noteChip(tab,'direct',inner);noteChip(tab,'http',inner,{http:403});
+  noteChip(tab,'network-error',inner,{error:'net::ERR_ABORTED'});
+  assert.deepEqual(tab.chipTrace.map(x=>[x.stage,x.host,x.http||0]),[['wrapper','x.chip.de',0],['direct','www.chip.de',0],['http','www.chip.de',403],['network-error','www.chip.de',0]]);
+  assert.ok(!JSON.stringify(tab.chipTrace).includes('126177'));
+  assert.ok(!JSON.stringify(tab.chipTrace).includes('src='));
+  for(let i=0;i<25;i++)noteChip(tab,'http',inner,{http:200+i});
+  assert.equal(tab.chipTrace.length,16);clearChip(tab);assert.deepEqual(tab.chipTrace,[]);
+});
+test('request ownership supports Electron optional webContents ID without trusting anonymous downloads',async()=>{
+  const g=group(),s=fakeSession();
+  const cfg=adapter.parseConfig({mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''});
+  bindNetwork(s,g,adapter,()=>cfg,()=>{});
+  const req=changes=>new Promise(resolve=>s.before({url:wrap(),resourceType:'mainFrame',method:'GET',...changes},resolve));
+  assert.deepEqual(await req({webContents:{id:1}}),{redirectURL:signed});
+  assert.deepEqual(await req({}),{cancel:true});
 });

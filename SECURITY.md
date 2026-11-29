@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.5 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.6 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -41,3 +41,5 @@ Version 0.6.3: Das Info-Fenster verwendet ausschliesslich lokale, explizit freig
 Version 0.6.4: Native Datei-Downloads bleiben an einen registrierten Tab und dessen aktive Sitzung gebunden. Speicherziel durch den nativen Dialog; keine automatische Dateiausfuehrung. Download-Metadaten sind sitzungsgebunden, ohne URL-Parameter oder lokale Pfade im UI. Die eng begrenzte CHIP-Weiterleitung wird nur bei GET-Hauptnavigation im ausgewogenen Modus angewandt, wenn beide Ziele den Filterregeln entsprechen. Der eingebettete signierte HTTPS-Link bleibt unveraendert. Kein generisches URL-Unwrapping, keine neue Ausnahme fuer Cookies, Zertifikate oder Tracker. Die Browserkennung entfernt Produkt- und Electron-Zusaetze, ohne eine falsche Engine-Version vorzugeben.
 
 Version 0.6.5: Die Startseiten-Einstellung liegt im vorhandenen AES-GCM-Profil; kein automatischer Abruf vor Entsperrung. Nur ausdruecklich gespeicherte HTTP(S)-Adressen ohne eingebettete Zugangsdaten sind zulaessig. Der lokale DOM-Inspektor arbeitet im isolierten Renderer-Kontext, begrenzt seine Ausgabe und liest keine Formularwerte, Skripttexte, Cookies, Storage oder HTTP-Header. Links werden ohne Query und Fragment dargestellt. Analyseberichte werden nicht dauerhaft gespeichert oder gesendet. Die Sandbox, Update-Signatur und bestehenden Netzwerkregeln bleiben unveraendert.
+
+Version 0.6.6: CHIP-Zielauflösung zusätzlich an der Browser-Navigationsgrenze und bei erkannten GET-Download-Popups. Beide Hosts müssen im ausgewogenen Modus den Regeln entsprechen. Signierte Ziel-URL bleibt unverändert; keine generische Freigabe von Redirects oder anonyme Download-Zuordnung. Diagnose ausschließlich lokal im aktiven Tab, maximal 16 Ereignisse, nur Host, Statuscode und fest begrenzte Fehler-/Regelbezeichnungen; keine URL-Parameter, Cookie-/Headerwerte oder Dateiinhalte. Wiederholen nur auf Benutzeraktion, kein automatischer Retry und keine Lockerung der Sandbox oder Zertifikatsprüfung.

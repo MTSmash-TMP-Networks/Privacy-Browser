@@ -1,0 +1,7 @@
+# Privacy Browser 0.6.6
+
+Die eng begrenzte CHIP-Weiterleitung wird zusätzlich beim Öffnen einer Adresse und bei erkannten Download-Popups ohne POST-Daten vor der eigentlichen Netzwerkanfrage aufgelöst. Die Auflösung erfolgt ausschließlich im ausgewogenen Modus und nur bei erlaubten, exakt geprüften HTTPS-Hosts und Downloadpfaden. Der signierte Ziel-Link bleibt unverändert. Normale Popups, POST-Navigationen und allgemeine Redirects verwenden weiter die bisherige Logik.
+
+Der Download-Manager zeigt für erkannte CHIP-Links den lokalen Ablauf mit Hosts, HTTP-Status, Weiterleitungen, Schutzregel, Chromium-Netzwerkfehler und tatsächlichem Start des nativen Downloads. Keine URL-Parameter oder Anmeldedaten im Bericht. Der Manager öffnet sich beim akzeptierten nativen CHIP-Download; der normale Speicherdialog bleibt verpflichtend. Ein manueller erneuter Aufruf ist möglich, solange kein nativer Download gestartet wurde und der aktuelle Schutzmodus die direkte Weiterleitung erlaubt. Bei abgelaufenen oder serverseitig zurückgewiesenen Links muss auf CHIP ein frischer Link erstellt werden.
+
+Die zusätzlichen Tests verwenden synthetische lange signierte Links und prüfen die beiden Hostregeln, die exakte Kodierung, die begrenzte Diagnose und Electron-Request-Zuordnung. Kein Live-Test mit CHIP-Servern; serverseitige Änderungen können weiterhin einen neuen Kompatibilitätstest erfordern. Alle bisherigen Download- und Profilfunktionen bleiben erhalten.
