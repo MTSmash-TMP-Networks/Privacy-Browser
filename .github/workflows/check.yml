@@ -80,14 +80,14 @@ jobs:
       - run: python packaging/release.py ${{ matrix.target }} vendor.zip --output dist
       - if: runner.os == 'Linux'
         run: |
-          dpkg-deb -x dist/Privacy-Browser-0.6.2-Linux-amd64.deb unpacked
+          dpkg-deb -x dist/Privacy-Browser-*-Linux-amd64.deb unpacked
           # dpkg-deb -x as a non-root user cannot restore root ownership.
           sudo chown root:root unpacked/opt/privacy-browser/chrome-sandbox
           sudo chmod 4755 unpacked/opt/privacy-browser/chrome-sandbox
           test "$(stat -c '%u:%g:%a' unpacked/opt/privacy-browser/chrome-sandbox)" = "0:0:4755"
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
       - if: runner.os == 'macOS'
-        run: pkgutil --expand "dist/Privacy-Browser-0.6.2-macOS-Apple-Silicon.pkg" expanded
+        run: pkgutil --expand dist/Privacy-Browser-*-macOS-Apple-Silicon.pkg expanded
       - name: Test installed Windows browser and native cleanup helper
         if: runner.os == 'Windows'
         shell: pwsh

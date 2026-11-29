@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.2 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.3 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -35,3 +35,5 @@ Version 0.6.0: Der TMP Scraper erfasst weitere Bild-URLs aus responsiven und Laz
 Version 0.6.1: Updates nur nach lokalem Import eines verifizierten RSA-Herausgeberschluessels. Signiertes Manifest, SHA-256 und Plattformbindung; keine Abwaertsversionen. Direkte HTTPS-Verbindung zu GitHub nur nach Freigabe; automatische Pruefung optional, Installation bestaetigungspflichtig. Systeminstaller bleiben unveraendert, keine Abschaltung der OS-Sicherheit.
 
 Version 0.6.2: Die manuelle visuelle Kopie verwendet berechnete Layout-Eigenschaften und bettet nur begrenzte, bereits geladene Rasterbilder ein. Keine neuen Netzabrufe, keine Cookie-Weitergabe, keine aktiven Seitenskripte. Die bestehende HTTP-Schnittstelle bleibt unverschluesselt; deshalb ist die visuelle Kopie manuell zu bestaetigen und nur fuer oeffentliche Seiten gedacht. Empfaenger muss HTML zusaetzlich isoliert anzeigen. Keine Garantie fuer vollstaendige Darstellung. Der automatische kompakte Versand bleibt getrennt. Releases werden lokal vom Betreiber signiert; der private Schluessel wird nicht in Git oder GitHub Actions gespeichert.
+
+Version 0.6.3: Das Info-Fenster verwendet ausschliesslich lokale, explizit freigegebene UI-Ressourcen. Es hat keine Preload-Bridge, keine Netzwerkverbindung, kein Node.js im Renderer und keinen Zugriff auf Webseiten oder Anmeldedaten. Signaturpruefung, Sandbox, Profilpfade und Update-Kanal bleiben unveraendert. Herstellerangaben in Installern sind keine Betriebssystemsignatur oder Notarisierung.

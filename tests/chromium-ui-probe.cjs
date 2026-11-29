@@ -20,6 +20,17 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const cmd=(a,x=null)=>win.webContents.executeJavaScript('window.browserUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
   await until(async()=>(await cmd('snapshot')).tabs.length,'first tab');
   fs.writeFileSync(path.join(__dirname,'qa-session.txt'),app.getPath('sessionData'));
+  assert.equal(await cmd('about'),true);
+  const about=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&/privacy-ui:\/\/shell\/about-(de|en)\.html$/.test(w.webContents.getURL())&&!w.webContents.isLoading()),'branded about dialog');
+  const prefs=about.webContents.getLastWebPreferences();
+  assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.ok(!prefs.preload);
+  assert.equal(await about.webContents.executeJavaScript("document.body.innerText.includes('TMP-SYSTEM-SERVICE GmbH') && document.body.innerText.includes('Marek Templin') && document.body.innerText.includes("+JSON.stringify(app.getVersion())+")"),true);
+  await until(()=>about.webContents.executeJavaScript("document.querySelector('#brand-icon').naturalWidth===512"),'local branding icon');
+  assert.equal(await cmd('about'),true);
+  assert.equal(BrowserWindow.getAllWindows().filter(w=>/\/about-(de|en)\.html$/.test(w.webContents.getURL())).length,1);
+  await about.webContents.executeJavaScript("document.querySelector('#close-about').click()",true).catch(e=>{if(!about.isDestroyed())throw e;});
+  await until(()=>about.isDestroyed(),'about closed');
+  console.log('PASS local branded about dialog, version, manufacturer, programmer and sandbox');
   assert.equal(await cmd('go',url),true);
   await until(async()=>(await cmd('snapshot')).url.endsWith('/end'),'form redirect');
   const wc=webContents.getAllWebContents().find(w=>w.getURL().endsWith('/end'));

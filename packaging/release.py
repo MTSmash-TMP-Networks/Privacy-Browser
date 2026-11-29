@@ -25,7 +25,12 @@ from electron_runtime import digest_file, unpack, VERSION
 from build import stage_chromium
 from signing import windows_sign,mac_sign_app,mac_finish
 
-V='0.6.2'
+META=json.loads((ROOT/'engines/chromium/package.json').read_text(encoding='utf-8'))
+V=META['version']
+COMPANY=META['companyName']
+DEVELOPER=META['author']
+BRAND=HERE/'branding'
+ICON_PNG=ROOT/'engines/chromium/ui/privacy-browser.png'
 EPOCH=int(os.environ.get('SOURCE_DATE_EPOCH','1767225600'))
 
 
@@ -55,9 +60,19 @@ def windows(root,output):
     folders=sorted((p.relative_to(root) for p in root.rglob('*') if p.is_dir()),key=lambda p:(-len(p.parts),str(p)))
     def ns(p):return str(p).replace('/','\\').replace('$','$$')
     prefix=r'$LOCALAPPDATA\Programs\Privacy Browser'
+    icon=ns(BRAND/'privacy-browser.ico')
     text=f'''Unicode true
 Name "Privacy Browser {V}"
 OutFile "{output}"
+Icon "{icon}"
+UninstallIcon "{icon}"
+VIProductVersion "{V}.0"
+VIAddVersionKey /LANG=1033 "ProductName" "Privacy Browser"
+VIAddVersionKey /LANG=1033 "CompanyName" "{COMPANY}"
+VIAddVersionKey /LANG=1033 "FileDescription" "Privacy Browser Setup"
+VIAddVersionKey /LANG=1033 "FileVersion" "{V}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "{V}"
+VIAddVersionKey /LANG=1033 "Comments" "Programmer: {DEVELOPER}"
 InstallDir "{prefix}"
 RequestExecutionLevel user
 SetCompressor /FINAL zlib
@@ -76,6 +91,8 @@ Section
   CreateShortCut "$SMPROGRAMS\\Privacy Browser.lnk" "$INSTDIR\\PrivacyBrowser.exe"
   WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivacyBrowser" "DisplayName" "Privacy Browser"
   WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivacyBrowser" "DisplayVersion" "{V}"
+  WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivacyBrowser" "Publisher" "{COMPANY}"
+  WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivacyBrowser" "DisplayIcon" "$INSTDIR\\PrivacyBrowser.exe,0"
   WriteRegStr HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PrivacyBrowser" "UninstallString" '"$INSTDIR\\Uninstall.exe"'
 SectionEnd
 Section "Uninstall"
@@ -94,17 +111,21 @@ def deb(tree,output):
     (control/'control').write_text(f'''Package: privacy-browser
 Version: {V}
 Architecture: amd64
-Maintainer: Privacy Browser project <maintainer@privacy.invalid>
+Maintainer: {COMPANY} <maintainer@privacy.invalid>
 Section: web
 Priority: optional
 Depends: libc6 (>= 2.34), libgtk-3-0 | libgtk-3-0t64, libnss3, libxss1, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libasound2 | libasound2t64, libgbm1, libx11-xcb1, libxkbcommon0, libdrm2, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libcups2 | libcups2t64, libglib2.0-0 | libglib2.0-0t64
 Description: Privacy Browser with an isolated Chromium renderer
  Private sessions, a local privacy dashboard and a compatible browsing mode and site-isolated cookies.
+ Manufacturer: {COMPANY}. Programmer: {DEVELOPER}.
 ''')
     binary=tree/'usr/bin';binary.mkdir(parents=True)
     (binary/'privacy-browser').symlink_to('/opt/privacy-browser/PrivacyBrowser')
     apps=tree/'usr/share/applications';apps.mkdir(parents=True)
-    (apps/'privacy-browser.desktop').write_text('[Desktop Entry]\nType=Application\nName=Privacy Browser\nExec=/opt/privacy-browser/PrivacyBrowser %u\nIcon=web-browser\nCategories=Network;WebBrowser;\nTerminal=false\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n')
+    (apps/'privacy-browser.desktop').write_text('[Desktop Entry]\nType=Application\nName=Privacy Browser\nExec=/opt/privacy-browser/PrivacyBrowser %u\nIcon=privacy-browser\nCategories=Network;WebBrowser;\nTerminal=false\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n')
+    icon_dir=tree/'usr/share/icons/hicolor/512x512/apps'
+    icon_dir.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(ICON_PNG,icon_dir/'privacy-browser.png')
     # This is the vendor-supplied Chromium sandbox helper. dpkg assigns root:root.
     (tree/'opt/privacy-browser/chrome-sandbox').chmod(0o4755)
     dates(tree)
@@ -121,7 +142,9 @@ def mac_launch(dest,arch,archive_hash,zig):
     with inner.open('rb') as f: upstream=plistlib.load(f)
     meta={'CFBundleName':'Privacy Browser','CFBundleDisplayName':'Privacy Browser','CFBundleIdentifier':'org.privacybrowser.desktop',
           'CFBundleExecutable':'PrivacyBrowser','CFBundlePackageType':'APPL','CFBundleShortVersionString':V,'CFBundleVersion':V,
-          'LSMinimumSystemVersion':upstream.get('LSMinimumSystemVersion','13.0'),'NSHighResolutionCapable':True}
+          'LSMinimumSystemVersion':upstream.get('LSMinimumSystemVersion','13.0'),'NSHighResolutionCapable':True,
+          'CFBundleIconFile':'PrivacyBrowser.icns','CFBundleGetInfoString':f'Privacy Browser {V} - {COMPANY}',
+          'NSHumanReadableCopyright':f'{COMPANY} | Programmer: {DEVELOPER}'}
     with (dest/'Contents/Info.plist').open('wb') as f:plistlib.dump(meta,f)
 
 
@@ -203,6 +226,7 @@ def build(target,archive,out,zig=None):
             framework=bundle/'Contents/Frameworks';framework.mkdir()
             (runtime/'Electron.app').rename(framework/'Electron.app')
             shutil.copy2(asar,resources/'app.asar')
+            shutil.copyfile(BRAND/'privacy-browser.icns',resources/'PrivacyBrowser.icns')
             for f in ('LICENSE','LICENSES.chromium.html'):
                 if (runtime/f).is_file():shutil.copy2(runtime/f,resources/f)
             shutil.copyfile(ROOT/'LICENSE',resources/'LICENSE-Privacy-Browser')

@@ -43,7 +43,7 @@ def linux(source,out,asar,work):
 def build(inputs,output,jobs=1):
     import json
     if json.loads((HERE.parent/"engines/chromium/package.json").read_text())["version"]!="0.5.1":
-        raise ValueError("Historical 0.5.1 refresh requires the original 0.5.1 source tree. Use packaging/release.py for 0.6.2.")
+        raise ValueError("Historical 0.5.1 refresh requires the original 0.5.1 source tree. Use packaging/release.py for current releases.")
     output.mkdir(exist_ok=True,parents=True)
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         work=Path(temporary);directory=stage_chromium(work/"app");asar=archive(directory)
