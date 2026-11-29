@@ -4,6 +4,7 @@ Requires Python 3.10+, git, openssl and an authenticated GitHub CLI with repo/wo
 The private key never leaves the publisher's computer. No force push or release overwrite.
 """
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -141,34 +142,138 @@ def publisher_keys(directory):
     return private,public
 
 
-def verify_remote_assets(tag, paths):
-    r=json.loads(output('gh','api','repos/'+REPO+'/releases/tags/'+tag))
-    if not r.get('draft') or r.get('tag_name')!=tag:raise ValueError('Release is not the expected draft.')
-    assets={a['name']:a for a in r.get('assets',[])}
-    if set(assets)!={p.name for p in paths}:raise ValueError('Unexpected draft assets.')
+def api_json(path, *args):
+    return json.loads(output('gh','api','repos/'+REPO+'/'+path,*args))
+
+
+def successful_build(ident):
+    if not re.fullmatch(r'[1-9][0-9]*',str(ident)):
+        raise ValueError('Invalid workflow run ID')
+    r=api_json('actions/runs/'+str(ident))
+    sha=r.get('head_sha','')
+    if (r.get('repository',{}).get('full_name','').lower()!=REPO.lower()
+        or r.get('path')!='.github/workflows/'+WORKFLOW
+        or r.get('event')!='workflow_dispatch' or r.get('head_branch')!='main'
+        or r.get('status')!='completed' or r.get('conclusion')!='success'
+        or not re.fullmatch(r'[0-9a-f]{40}',sha)):
+        raise ValueError('Expected a successful release build of this repository')
+    return sha
+
+
+def draft_for(tag, sha, ident=None):
+    if ident is None:
+        # Draft releases may not have a Git tag yet. Enumerate releases
+        # and use the numeric release ID, never /releases/tags/<tag>.
+        pages=api_json('releases?per_page=100','--paginate','--slurp')
+        matches=[r for page in pages for r in page if r.get('tag_name')==tag]
+        if len(matches)!=1:raise ValueError('Expected exactly one release for '+tag)
+        ident=matches[0]['id']
+    if not re.fullmatch(r'[1-9][0-9]*',str(ident)):
+        raise ValueError('Invalid release ID')
+    r=api_json('releases/'+str(ident))
+    if (r.get('id')!=int(ident) or r.get('draft') is not True
+        or r.get('prerelease') or r.get('tag_name')!=tag
+        or r.get('target_commitish')!=sha):
+        raise ValueError('Release draft does not match the exact tested commit and version')
+    return r
+
+
+def verify_remote_assets(release, paths):
+    entries=release.get('assets',[])
+    assets={a['name']:a for a in entries}
+    if len(assets)!=len(entries) or set(assets)!={p.name for p in paths}:
+        raise ValueError('Unexpected draft assets.')
     for p in paths:
         a=assets[p.name]
-        if a['size']!=p.stat().st_size or a['state']!='uploaded':raise ValueError('Upload incomplete: '+p.name)
+        if a['size']!=p.stat().st_size or a['state']!='uploaded':
+            raise ValueError('Upload incomplete: '+p.name)
         expected=digest(p)
         if a.get('digest'):
             if a['digest']!='sha256:'+expected:raise ValueError('Remote hash differs: '+p.name)
         else:
             with tempfile.TemporaryDirectory() as temp:
-                gh('release','download',tag,'--pattern',p.name,'--dir',temp)
-                if digest(Path(temp)/p.name)!=expected:raise ValueError('Downloaded draft hash differs: '+p.name)
+                target=Path(temp)/p.name
+                with target.open('xb') as out:
+                    subprocess.run(['gh','api','repos/'+REPO+'/releases/assets/'+str(a['id']),
+                                    '-H','Accept: application/octet-stream'],stdout=out,check=True)
+                if digest(target)!=expected:raise ValueError('Downloaded draft hash differs: '+p.name)
+    print('Alle Release-Dateien stimmen bytegenau mit den lokalen Dateien ueberein.',flush=True)
 
+
+def verify_signed_assets(folder, v, paths, trusted_public):
+    signed=folder/publisher.MANIFEST
+    pubcopy=folder/'publisher-public.pem'
+    if any(not p.is_file() or p.is_symlink() for p in (signed,pubcopy,trusted_public)):
+        raise ValueError('Signed manifest or existing trusted public key missing')
+    if pubcopy.read_bytes()!=trusted_public.read_bytes():
+        raise ValueError('Public key differs from local trusted key')
+    if signed.stat().st_size>65536:raise ValueError('Manifest too large')
+    envelope=json.loads(signed.read_bytes())
+    payload=base64.b64decode(envelope['payload'],validate=True)
+    signature=base64.b64decode(envelope['signature'],validate=True)
+    with tempfile.TemporaryDirectory() as temp:
+        sig=Path(temp)/'signature.bin'
+        sig.write_bytes(signature)
+        subprocess.run(['openssl','dgst','-sha256','-verify',str(trusted_public),
+                        '-signature',str(sig)],input=payload,check=True)
+    expected={'schema':1,'repository':REPO,'version':v,'assets':{}}
+    for target,label in publisher.LABELS.items():
+        p,=[p for p in paths if p.name==f'Privacy-Browser-{v}-{label}']
+        expected['assets'][target]={'name':p.name,'size':p.stat().st_size,'sha256':digest(p)}
+    if json.loads(payload)!=expected:
+        raise ValueError('Signed manifest does not match all four local installers')
+    return [*paths,signed,pubcopy]
+
+
+def finalize_draft(tag,sha,assets,ident=None):
+    r=draft_for(tag,sha,ident)
+    verify_remote_assets(r,assets)
+    # GitHub ignores target_commitish when a tag already exists. Reject a
+    # tag pointing anywhere other than the verified build commit.
+    refs=output('git','ls-remote','https://github.com/'+REPO+'.git',
+                'refs/tags/'+tag,'refs/tags/'+tag+'^{}')
+    if refs:
+        tagged=dict((name,commit) for commit,name in (line.split() for line in refs.splitlines()))
+        if tagged.get('refs/tags/'+tag+'^{}',tagged.get('refs/tags/'+tag))!=sha:
+            raise ValueError('Existing release tag does not match the tested commit')
+    confirm('Geprueften Release-Entwurf '+tag+' (ID '+str(r['id'])+') jetzt veroeffentlichen?')
+    # Re-fetch before publishing to detect any intervening changes.
+    current=draft_for(tag,sha,r['id'])
+    if current.get('assets')!=r.get('assets'):
+        raise ValueError('Draft assets changed during confirmation')
+    published=api_json('releases/'+str(r['id']),'--method','PATCH','-F','draft=false','-f','make_latest=true')
+    if published.get('draft') is not False or published.get('tag_name')!=tag or published.get('id')!=r['id']:
+        raise ValueError('Unexpected publication response; inspect GitHub releases')
+    print('Freigabe erfolgreich:',f'https://github.com/{REPO}/releases/tag/{tag}',flush=True)
+
+
+def resume_release(ident, draft_id, folder, v, public):
+    sha=successful_build(ident)
+    paths=installers(folder,v)
+    assets=verify_signed_assets(folder,v,paths,public)
+    finalize_draft('v'+v,sha,assets,draft_id)
+    print('Unter Hilfe > Update-Schluessel einrichten diese lokal verifizierte Datei importieren:',public,flush=True)
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-only',action='store_true',help='Only push complete source; no build or signing')
     parser.add_argument('--key-dir',type=Path,default=publisher.KEYDIR)
-    parser.add_argument('--output',type=Path,help='New directory for built installers and manifest')
+    parser.add_argument('--output',type=Path,help='Directory for installers and manifest (existing directory with --resume-run)')
+    parser.add_argument('--resume-run',type=int,help='Finish the existing signed draft from this successful build without rebuilding or uploading')
+    parser.add_argument('--draft-id',type=int,help='Numeric release ID for --resume-run')
     args=parser.parse_args()
     try:
         for name in ('git','gh','openssl'):
             if not shutil.which(name):raise ValueError('Install required tool: '+name)
         run('gh','auth','status','--hostname','github.com');run('gh','auth','setup-git')
         v=version();tag='v'+v
+        if args.resume_run is not None:
+            if args.source_only:raise ValueError('--resume-run and --source-only cannot be combined')
+            folder=(args.output or Path.home()/'Downloads'/('Privacy-Browser-'+v+'-GitHub-Release-'+str(args.resume_run))).expanduser().resolve(strict=True)
+            public=args.key_dir.expanduser().resolve()/'publisher-public.pem'
+            resume_release(args.resume_run,args.draft_id,folder,v,public)
+            return
+        if args.draft_id is not None:raise ValueError('--draft-id requires --resume-run')
         if not args.source_only:
             tags=json.loads(gh('release','list','--limit','100','--json','tagName',capture=True))
             if any(t['tagName']==tag for t in tags):raise ValueError('Release already exists. Never overwrite a release; use a new version or review the existing draft.')
@@ -190,11 +295,10 @@ def main():
         pubcopy=folder/'publisher-public.pem';shutil.copyfile(public,pubcopy)
         assets=[*paths,manifest,pubcopy]
         gh('release','create',tag,'--draft','--target',sha,'--title','Privacy Browser '+v,'--notes','Signed Privacy Browser update manifest; verify the publisher public key independently. OS code signing/notarization is separate.',*map(str,assets))
-        verify_remote_assets(tag,assets)
-        gh('release','edit',tag,'--draft=false','--latest')
-        print('Freigabe erfolgreich:',f'https://github.com/{REPO}/releases/tag/{tag}',flush=True)
+        verify_signed_assets(folder,v,paths,public)
+        finalize_draft(tag,sha,assets)
         print('Unter Hilfe > Update-Schluessel einrichten diese lokal verifizierte Datei importieren:',public,flush=True)
-    except (ValueError,OSError,subprocess.CalledProcessError,KeyError,IndexError) as exc:
+    except (ValueError,OSError,subprocess.CalledProcessError,KeyError,IndexError,TypeError) as exc:
         parser.exit(1,'Abbruch: '+str(exc)+'\nKein unvollstaendiges Paket automatisch freigegeben. GitHub Actions und ggf. Release-Entwurf pruefen.\n')
 
 if __name__=='__main__':main()
