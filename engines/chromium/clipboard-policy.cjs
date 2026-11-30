@@ -26,7 +26,7 @@ function mouseActivation(input){return !!input&&['mouseDown','mouseUp'].includes
 function keyActivation(input){
   return !!input&&input.type==='keyDown'&&!input.isAutoRepeat&&!input.isComposing&&!input.alt&&
     ((!input.control&&!input.meta&&['Enter',' ','Space','Spacebar'].includes(input.key))||
-      ((input.control||input.meta)&&String(input.key).toLowerCase()==='c'));
+      (!!(input.control||input.meta)&&String(input.key).toLowerCase()==='c'));
 }
 function mayWriteClipboard(owner,wc,permission,details,requestingOrigin){
   if(permission!=='clipboard-sanitized-write'||!owner?.live||!wc||details?.isMainFrame!==true)return false;

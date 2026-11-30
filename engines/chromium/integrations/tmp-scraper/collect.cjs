@@ -365,14 +365,17 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0,pr
   const gridCopy=grid?clonedNodes[liveNodes.indexOf(grid.node)]:null;
   let profileSnapshot=null;
   if(visual){
-    if(liveNodes.length>(grid?12000:3500))return {error:'size'};
+    // A large mounted profile grid is replaced by the archived tiles below;
+    // bound the style-freezing work by the number of nodes actually retained.
+    if(!grid&&liveNodes.length>3500)return {error:'size'};
+    let retained=0;
     const removed=new Set();
     for(let i=0;i<liveNodes.length;i++){
       const node=liveNodes[i],copy=clonedNodes[i];
       if(removed.has(node.parentElement)||node.matches(excluded)||grid&&node!==grid.node&&grid.node.contains(node)) {removed.add(node);copy.remove();continue;}
       const style=getComputedStyle(node);
       if(style.display==='none'||style.visibility==='hidden'){removed.add(node);copy.remove();continue;}
-      if(!frozenClass(node,copy))return {error:'size'};
+      if(++retained>3500||!frozenClass(node,copy))return {error:'size'};
       frozen.set(copy,copy.getAttribute('class'));
       if(node.localName==='img'){
         const displayed=node.currentSrc||node.getAttribute('src')||'';

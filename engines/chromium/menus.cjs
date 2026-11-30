@@ -16,12 +16,33 @@ function showMenu(id,pos,h){
   const imp=()=>win.webContents.send('bookmark-import');
   const star=()=>win.webContents.send('bookmark-action');
   const current=()=>h.current()===tab && !tab?.contents.isDestroyed();
+  const diagnostics={
+    scan:['Die letzte Bilderfassung ist fehlgeschlagen.','The last image scan failed.'],
+    'scan-size':['Die aktuelle Seite ist zu groß für die Erfassung.','The current page is too large to scan.'],
+    'snapshot-size':['Das Seitenlayout überschreitet die Archivgrenze.','The page layout exceeds the archive limit.'],
+    snapshot:['Die Offline-Kopie konnte nicht erstellt werden.','Could not create the offline copy.'],
+    layout:['Das ursprüngliche Profilraster wurde nicht erkannt. Scrolle zum Profilanfang zurück und versuche es erneut.','The original profile grid was not detected. Return to the top of the profile and retry.'],
+    changed:['Die Seite hat sich während der Vorbereitung geändert. Bitte erneut senden.','The page changed during preparation. Retry sending.'],
+    'payload-size':['Das Archiv überschreitet 128 MiB.','The archive exceeds 128 MiB.'],
+    'server-size':['Der Server lehnt die Größe ab (HTTP 413).','The server rejected the size (HTTP 413).'],
+    server:['Der Server hat die Übertragung abgelehnt.','The server rejected the transfer.'],
+    network:['Die Verbindung zum TMP-Indexer ist fehlgeschlagen.','The connection to the TMP indexer failed.'],
+    timeout:['Die Übertragung hat das Zeitlimit überschritten.','The transfer exceeded its time limit.']
+  };
+  const reason=s=>diagnostics[s.detail]?.[de?0:1]||l[s.message]||l.failed;
+  const manualSend=async collected=>{
+    const ok=await scraper.send(tab,false,true,collected);
+    if(ok||!current()||tab.scrapeEpoch!==h.epoch)return;
+    const s=scraper.summary();
+    const info=[reason(s),s.http?'HTTP '+s.http:'',s.payloadBytes?((s.payloadBytes/1048576).toFixed(2)+' MiB'):'',s.collecting?(de?'Die Sammlung bleibt erhalten.':'The collection is retained.'):'',scraper.exportHTML(tab)?(de?'Die erstellte HTML-Kopie kann im Sammler-Menü lokal gespeichert werden.':'Save the generated HTML copy from the scraper menu.'):''].filter(Boolean).join('\n');
+    await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',message:de?'Übertragung nicht abgeschlossen':'Transfer not completed',detail:info});
+  };
   const scr=[{label:'TMP Scraper Sender',enabled:false},{label:ENDPOINT,enabled:false},
     {label:de?'Unverschlüsseltes HTTP · HTML, Text und Medien-URLs':'Unencrypted HTTP · HTML, text and media URLs',enabled:false},sep,
     item(de?'Seite jetzt senden …':'Send page now …',async()=>{
       if(!current()||tab.scrapeEpoch!==h.epoch)return;
       const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',message:de?'Visuelle Kopie dieser Seite übertragen?':'Send a visual copy of this page?',detail:de?'Nur öffentliche Seiten ohne persönliche oder vertrauliche Inhalte senden. Layout, sichtbare Texte und geladene Bilder (soweit verfügbar; bei Größenlimit kompakte Kopie) werden an '+ENDPOINT+' über unverschlüsseltes HTTP übertragen. Die Kopie enthält keine aktiven Skripte.':'Only send public pages without personal or confidential content. Layout, visible text and loaded images (where available; compact copy on size limit) are sent to '+ENDPOINT+' over unencrypted HTTP. The copy contains no active scripts.',buttons:de?['Abbrechen','Kopie senden']:['Cancel','Send copy'],defaultId:0,cancelId:0});
-      if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)void scraper.send(tab,false,true);
+      if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)void manualSend(false);
     },sc.available&&!sc.busy&&!tab?.busy&&!sc.collecting),
     {label:(de?'Kompakt-Automodus für ':'Compact auto-send for ')+(sc.origin||'…'),type:'checkbox',checked:sc.auto,enabled:sc.available&&!sc.collecting,click:entry=>{if(current())scraper.auto(tab,sc.origin,entry.checked);}}];
   scr.push(sep);
@@ -38,6 +59,7 @@ function showMenu(id,pos,h){
     scr.push({label:(de?'Gesammelte Bild-URLs: ':'Collected image URLs: ')+sc.collected+(sc.collectionLimited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
     scr.push({label:(de?'Bildressourcen gespeichert: ':'Image resources cached: ')+sc.cached+(sc.previewLimited?(de?' (Speicherlimit)':' (cache limit)'):''),enabled:false});
     if(sc.profilePosts)scr.push({label:(de?'Profilbeiträge erkannt: ':'Profile posts observed: ')+sc.profilePosts,enabled:false});
+    if(sc.profileTemplate)scr.push({label:de?'Profilgerüst lokal gesichert':'Profile layout cached locally',enabled:false});
     if(sc.collectionReturn)scr.push({label:de?'Zum Ausgangsprofil zurückkehren, um zu senden':'Return to the starting page to send',enabled:false});
     scr.push(item(de?'Sammlung an TMP Scraper senden …':'Send collection to TMP Scraper …',async()=>{
       const collection=scraper.collection;
@@ -47,10 +69,12 @@ function showMenu(id,pos,h){
         detail:(de?'Bisher gesammelte Bild-URLs: ':'Image URLs collected so far: ')+collection.images.size+(de?' · Lokal gespeicherte Bildressourcen: ':' · Cached image resources: ')+collection.previews.size+
           (de?'. Die Bild-URLs und die visuelle Kopie der Ausgangsseite mit den Beiträgen im ursprünglichen Profilraster (soweit erkannt und geladen) werden über unverschlüsseltes HTTP an ':'. Image URLs and the visual copy of the starting page with the observed posts in the original profile grid (where detected and loaded) will be sent over unencrypted HTTP to ')+ENDPOINT+(de?'. Nur öffentliche Inhalte ohne vertrauliche Daten senden.':'. Send only public content without confidential data.'),
         buttons:de?['Abbrechen','Sammlung senden']:['Cancel','Send collection'],defaultId:0,cancelId:0});
-      if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch&&scraper.collection===collection)void scraper.send(tab,false,true,true);
+      if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch&&scraper.collection===collection)void manualSend(true);
     },sc.collectionReady),item(de?'Sammlung verwerfen':'Discard collection',()=>{if(current())scraper.discardCollection(tab);},!sc.busy));
   }
-  if(sc.message&&l[sc.message])scr.push(sep,{label:l[sc.message]+(sc.http?' ('+sc.http+')':''),enabled:false});
+  if(sc.message&&l[sc.message])scr.push(sep,{label:(sc.detail?reason(sc):l[sc.message])+(sc.http?' ('+sc.http+')':''),enabled:false});
+  if(sc.payloadBytes)scr.push({label:(de?'Archivgröße: ':'Archive size: ')+(sc.payloadBytes/1048576).toFixed(2)+' MiB',enabled:false});
+  if(sc.busy&&sc.stage)scr.push({label:(de?'Phase: ':'Phase: ')+({scan:de?'Bilder erfassen':'Scan images',snapshot:de?'Offline-Kopie erstellen':'Create offline copy',layout:de?'Profilraster aufbauen':'Build profile grid',serialize:de?'Archiv vorbereiten':'Prepare archive',upload:de?'Übertragen':'Upload'}[sc.stage]||sc.stage),enabled:false});
   if(sc.message==='sent')scr.push({label:(de?'Bild-URLs gesendet: ':'Image URLs sent: ')+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
   if(sc.http===413)scr.push({label:de?'Server lehnt die Archivgröße ab (HTTP 413) – Kopie lokal speichern':'Server rejects archive size (HTTP 413) – save copy locally',enabled:false});
   if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});

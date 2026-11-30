@@ -39,9 +39,9 @@ window.pbChrome=(()=>{
     $('reload').replaceChildren(icon(s.busy?'stop':'reload'));tip($('reload'),s.busy?w.stop:controls[3]);
     $('pageSource').disabled=!s.url;
     const secure=active?.url?.startsWith('https:')&&!s.certWarning;const warning=s.certWarning?(document.documentElement.lang.startsWith('de')?'Zertifikatsfehler – unsicher':'Certificate error – unsafe'):'';tip($('panel'),(active?.url?(warning||(secure?w.https:w.plain))+' · ':'')+l.title);$('panel').classList.toggle('certWarning',!!s.certWarning);$('certificateWarning').hidden=!s.certWarning;$('certificateWarning').textContent=warning; 
-    const sc=s.scraper||{},badge=$('scrapeBadge'),de=document.documentElement.lang.startsWith('de');badge.hidden=!sc.auto&&!sc.busy&&!sc.collecting;badge.textContent=sc.busy?'…':sc.collecting?(sc.collected>99?'99+':String(sc.collected)):'A';$('scraper').dataset.collecting=String(!!sc.collecting);
+    const sc=s.scraper||{},badge=$('scrapeBadge'),de=document.documentElement.lang.startsWith('de');const failed=['failed','size','page','sensitive'].includes(sc.message);badge.hidden=!sc.auto&&!sc.busy&&!sc.collecting&&!failed&&sc.message!=='sent';badge.textContent=sc.busy?'…':failed?'!':sc.message==='sent'?'✓':sc.collecting?(sc.collected>99?'99+':String(sc.collected)):'A';$('scraper').dataset.collecting=String(!!sc.collecting);
     const message=l[sc.message]||'',collecting=sc.collecting?' · '+(de?'Gesammelte Bild-URLs: ':'Collected image URLs: ')+sc.collected+(de?' · Offline gespeichert: ':' · Cached offline: ')+(sc.cached||0)+(sc.collectionLimited?(de?' (Limit erreicht)':' (limit reached)'):'')+(sc.collectionReturn?(de?' · Zum Ausgangsprofil zurück':' · Return to starting page'):''):'';tip($('scraper'),'TMP Scraper Sender'+collecting+(message?' · '+message+(sc.http?' ('+sc.http+')':''):''));
-    if($('srScraper').textContent!==message)$('srScraper').textContent=message;$('scraper').dataset.result=sc.message||'';
+    if($('srScraper').textContent!==message)$('srScraper').textContent=message;$('scraper').dataset.result=sc.busy?'sending':failed?'failed':sc.message||'';
   }
   return {init,draw};
 })();
