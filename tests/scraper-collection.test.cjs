@@ -122,3 +122,33 @@ test('redirect or committed unexpected URL discards collection',async t=>{
   scraper.navigationCommitted(tab,url);
   assert.equal(scraper.summary().collecting,false);
 });
+
+test('direct Instagram post retains collection across full navigation to another slide of the same post',()=>{
+  const c=new ImageCollection({}, {},post);
+  assert.equal(c.permitsNavigation('https://www.instagram.com/p/abc/?img_index=3',false),true);
+  assert.equal(c.permitsNavigation('https://www.instagram.com/p/other/?img_index=3',false),false);
+  assert.equal(c.permitsNavigation('https://www.instagram.com/p/abc/?token=private',false),false);
+  assert.equal(c.sameCarousel(post,'https://www.instagram.com/p/abc/?img_index=3'),true);
+  assert.equal(c.sameCarousel(post,'https://www.instagram.com/p/abc/?other=3'),false);
+  const profile=new ImageCollection({}, {},home);
+  profile.ingest(row(home,[],['/fixture/p/abc']),home);
+  assert.equal(profile.permitsNavigation('https://www.instagram.com/fixture/p/abc/?img_index=2',false),true);
+  assert.equal(profile.permitsNavigation('https://www.instagram.com/other/p/abc/',false),false);
+});
+test('in-flight collection survives an Instagram same-document slide change without losing earlier images',async t=>{
+  let url=post,finish,calls=0;
+  const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>url,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:async()=>{
+    if(++calls===1)return new Promise(r=>finish=r);
+    return row(url,[image(3)]);
+  }}};
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  t.after(()=>scraper.reset());
+  assert.equal(scraper.startCollection(tab),true);
+  const scan=scraper.captureCollection(tab);
+  const next='https://www.instagram.com/p/abc/?img_index=3';
+  tab.scrapeEpoch++;scraper.navigation(tab,next,true);url=next;scraper.navigationCommitted(tab,url);
+  finish(row(post,[image(1),image(2)]));
+  assert.equal(await scan,true);
+  assert.equal(await scraper.captureCollection(tab),true);
+  assert.deepEqual([...scraper.collection.images],[image(1),image(2),image(3)]);
+});

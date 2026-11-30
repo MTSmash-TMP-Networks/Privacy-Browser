@@ -179,10 +179,20 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     await gallery.captureCollection(galleryTab);
     await until(()=>gallery.summary().collected>=5,'rapid gallery images and CSS background');
     assert.equal(payloads.length,0);
-    assert.equal(await gallery.send(galleryTab,false,false,true),true);
+    assert.equal(await gallery.send(galleryTab,false,true,true),true);
+    assert.equal(gallery.summary().visual,true);
+    assert.deepEqual(Object.keys(payloads[0]).sort(),['html_content','image_urls','text_content','url','video_urls']);
     assert.deepEqual(payloads[0].image_urls.slice().sort(),['photo-a.gif','photo-b.gif','photo-bg.gif','photo-c-large.gif','photo-d.gif'].map(p=>url+p).sort());
     assert.ok(!JSON.stringify(payloads[0]).includes('omit-secret'));
     assert.ok(!payloads[0].html_content.includes('photo-a.gif'));
+    // A synthetic Instagram origin tests the actual isolated-world collector
+    // without visiting Instagram or forwarding any network requests.
+    const source=require('./integrations/tmp-scraper/collect.cjs').toString();
+    await first.executeJavaScript(`document.querySelector('#photo').outerHTML='<img id=photo src=/photo-a.gif srcset="/photo-a.gif 1x, /photo-c-large.gif 2x"><div style="display:none"><img src=/photo-b.gif></div><div hidden><img src=/omit-secret.gif></div>'`);
+    const result=await first.executeJavaScriptInIsolatedWorld(1624,[{code:'(function(location){return ('+source+')(true)})(new URL("https://www.instagram.com/p/fixture/?img_index=2"))'}]);
+    assert.ok(result.payload.image_urls.includes(url+'photo-c-large.gif'));
+    assert.ok(result.payload.image_urls.includes(url+'photo-b.gif'));
+    assert.ok(!JSON.stringify(result).includes('omit-secret.gif'));
     assert.equal(gallery.summary().collecting,false);
   }finally{gallery.reset();}
   await cmd('go',url+'fresh');

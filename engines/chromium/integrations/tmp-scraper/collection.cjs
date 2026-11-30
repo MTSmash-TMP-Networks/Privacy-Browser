@@ -2,7 +2,7 @@
 const {webURL}=require('../../network.cjs');
 const MAX_AGE=20*60*1000,MAX_IMAGES=2048,MAX_BYTES=2*1024*1024,MAX_POSTS=2048;
 const PRIVATE=/(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key|^sig$|^auth$|^jwt$|^credentials?$|^policy$|^key-pair-id$|^x-amz-|^x-goog-)/i;
-const postPath=/^\/p\/[A-Za-z0-9_-]{1,64}$/;
+const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?p\/[A-Za-z0-9_-]{1,64}$/;
 const instagram=u=>u.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(u.hostname)&&!u.port;
 const pathKey=u=>u.pathname.replace(/\/$/,'')||'/';
 const profilePath=u=>instagram(u)&&/^\/[A-Za-z0-9_.]{1,30}$/.test(pathKey(u))&&!/^\/(?:accounts|explore|direct|reels|reel|p|stories|about|legal|challenge|privacy|settings|developer|developers|api|oauth|graphql|web|directory|create|notifications|help|terms|login|signup)$/i.test(pathKey(u));
@@ -23,7 +23,7 @@ function add(state,raw){
 class ImageCollection {
   constructor(tab,group,raw){
     const u=webURL(String(raw));if(!u)throw Error('invalid collection origin');
-    this.tab=tab;this.group=group;this.origin=u.origin;this.home=urlKey(u);this.profile=profilePath(u);
+    this.tab=tab;this.group=group;this.origin=u.origin;this.home=urlKey(u);this.profile=profilePath(u);this.post=instagram(u)&&postPath.test(pathKey(u));
     this.images=new Set();this.posts=new Set();this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
   }
   atHome(raw){const u=webURL(String(raw));return !!u&&urlKey(u)===this.home;}
@@ -31,7 +31,13 @@ class ImageCollection {
     const u=webURL(String(raw));
     return !!u&&u.origin===this.origin&&![...u.searchParams.keys()].some(k=>PRIVATE.test(k))&&(this.atHome(u)||this.profile&&instagram(u)&&this.posts.has(pathKey(u)));
   }
-  permitsNavigation(raw,sameDocument){return this.permits(raw)&&(sameDocument||this.profile);}
+  permitsNavigation(raw,sameDocument){return this.permits(raw)&&(sameDocument||this.profile||this.post&&this.atHome(raw));}
+  sameCarousel(from,to){
+    const a=webURL(String(from)),b=webURL(String(to));
+    if(!a||!b||!this.permits(a)||!this.permits(b)||!instagram(a)||!postPath.test(pathKey(a))||pathKey(a)!==pathKey(b))return false;
+    a.searchParams.delete('img_index');b.searchParams.delete('img_index');
+    return a.search===b.search;
+  }
   ingest(result,raw){
     const u=webURL(String(raw));
     if(!u||!this.permits(u)||result?.documentURL!==u.href||!Array.isArray(result.image_urls)||result.image_urls.length>MAX_IMAGES||!Array.isArray(result.post_paths)||result.post_paths.length>MAX_POSTS)return false;

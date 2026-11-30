@@ -49,7 +49,8 @@ test('native TMP menu discloses receiver and cleartext before sending and ignore
   assert.ok(template.some(x=>x.label===ENDPOINT));assert.ok(template.some(x=>x.label?.includes('Unverschlüsseltes HTTP')));
   assert.equal(coords.x,0);assert.equal(coords.y,82);
   const auto=template.find(x=>x.type==='checkbox');assert.equal(auto.checked,false);assert.match(auto.label,/news\.example/);
-  f.tab.scrapeEpoch++;template.find(x=>x.label==='Kompakt senden').click();assert.equal(f.scraper.job,null);
+  assert.equal(template.some(x=>x.label==='Kompakt senden'),false);
+  f.tab.scrapeEpoch++;template.find(x=>x.label==='Seite jetzt senden …').click();assert.equal(f.scraper.job,null);
 });
 
 test('one selected tab sends the expected five fields only on demand and reports server errors',async()=>{
@@ -155,4 +156,14 @@ test('visual sends require manual choice and retain exact existing API fields',a
   assert.equal(f.scraper.summary().embedded,1);assert.equal(f.scraper.summary().visual,true);
   assert.deepEqual(Object.keys(f.posted[0]).sort(),['html_content','image_urls','text_content','url','video_urls']);
   assert.match(f.posted[0].html_content,/data:image\/png;base64,/);
+});
+
+test('large visual copy falls back to the existing five-field compact payload and reports the limit',async()=>{
+  const f=fixture();let calls=0;
+  f.setHandler(()=>++calls===1?{error:'size'}:{documentURL:'https://news.example/article',payload:{url:'https://news.example/article',html_content:'<p>compact</p>',text_content:'compact',image_urls:['https://cdn.example/photo.jpg'],video_urls:[]}});
+  assert.equal(await f.scraper.send(f.tab,false,true),true);
+  assert.equal(calls,2);assert.equal(f.posted.length,1);
+  assert.deepEqual(Object.keys(f.posted[0]).sort(),['html_content','image_urls','text_content','url','video_urls']);
+  assert.equal(f.scraper.summary().snapshotFallback,true);assert.equal(f.scraper.summary().visual,false);
+  assert.equal(f.scraper.summary().images,1);
 });

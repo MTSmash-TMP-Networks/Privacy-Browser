@@ -18,6 +18,19 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       return u.href;
     } catch { return ''; }
   }
+  const own=new URL(here);
+  const ig=own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port;
+  const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?p\/[A-Za-z0-9_-]{1,64}\/?$/;
+  function sameCarousel(value){
+    if(!ig||!postPath.test(own.pathname))return false;
+    try{
+      const next=new URL(value),a=new URL(here);
+      if(next.origin!==a.origin||next.username||next.password||next.pathname.replace(/\/$/,'')!==a.pathname.replace(/\/$/,''))return false;
+      if([...next.searchParams.keys(),...a.searchParams.keys()].some(k=>privateField.test(k)||signedMediaField.test(k)))return false;
+      a.searchParams.delete('img_index');next.searchParams.delete('img_index');
+      return a.search===next.search;
+    }catch{return false;}
+  }
   const root = document.documentElement;
   if (!root || !document.body || !/^https?:$/.test(location.protocol)) return {error:'page'};
   if (document.querySelector('input[type=password]')) return {error:'sensitive'};
@@ -134,7 +147,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     const pending=lazy.length&&(placeholder(current||raw)||preview||!img.complete);
     if(preferLarge){
       const explicit=attributeValues(img,['data-full-src','data-original-src','data-original','data-hires','data-large-image','data-large-src','data-zoom-image','data-zoom-src']);
-      const sameSource=ordinarySet.some(value=>safeURL(value,true)===safeURL(current,true));
+      const sameSource=ordinarySet.some(value=>safeURL(value,true)===safeURL(current,true))||!!current&&safeURL(raw,true)===safeURL(current,true);
       const best=firstSafe([...explicit,...matchedSets.flat(),...(!current||placeholder(current)||sameSource?ordinarySet:[]),...(pending?lazy:[])].filter(value=>!placeholder(value)));
       if(best)return best;
     }
@@ -144,8 +157,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   // between polls. The observer is disconnected before returning; no resident
   // page instrumentation, auto-clicks, extra requests or hidden JSON access.
   if(imagesOnly){
-    const post_paths=new Set(),own=new URL(here);
-    const ig=own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port;
+    const post_paths=new Set();
     const metaSelector='meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]';
     const bgAttrs=['data-bg','data-background-image','data-lazy-background','data-background','data-bg-src'];
     const cssSelector='[style*="background" i],[role="img"],[class*="photo" i],[class*="image" i],[class*="thumb" i],[class*="gallery" i],'+bgAttrs.map(a=>'['+a+']').join(',');
@@ -153,7 +165,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     let work=0,cssWork=0,limited=false,invalid='';
     const workLimit=16000,cssLimit=1800;
     function valid(){
-      if(location.href!==here||!document.body||document.documentElement!==root){invalid='page';return false;}
+      if((location.href!==here&&!sameCarousel(location.href))||!document.body||document.documentElement!==root){invalid='page';return false;}
       if(document.querySelector('input[type=password]')){invalid='sensitive';return false;}
       return true;
     }
@@ -168,7 +180,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       if(ig&&node.localName==='a'&&post_paths.size<1024){
         const raw=safeURL(node.getAttribute('href'));if(raw){
           const u=new URL(raw);
-          if(u.origin===own.origin&&/^\/p\/[A-Za-z0-9_-]{1,64}\/?$/.test(u.pathname))post_paths.add(u.pathname.replace(/\/$/,''));
+          if(u.origin===own.origin&&postPath.test(u.pathname))post_paths.add(u.pathname.replace(/\/$/,''));
         }
       }
       if(!node.matches(cssSelector))return;
@@ -240,9 +252,12 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   // Never scroll the live page, fetch a new image or collect from embedded frames.
   for(let i=0;i<liveNodes.length;i++){
     const node=liveNodes[i],copy=clonedNodes[i];
-    if(node.closest(excluded)||visual&&!node.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))continue;
+    // Instagram carousels can keep other slides in the connected DOM but
+    // outside the current visual viewport. Include their safe image URLs in
+    // the index without revealing hidden/editor subtrees or changing the page.
+    if(node.closest(excluded)||visual&&!ig&&!node.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))continue;
     if(node.localName==='img'){
-      const url=chooseImage(node);resolved.set(copy,url);if(url)addImage(url);
+      const url=chooseImage(node,ig);resolved.set(copy,url);if(url)addImage(url);
     }else if(node.localName==='image'&&node.namespaceURI==='http://www.w3.org/2000/svg'){
       const url=addImage(node.getAttribute('href')||node.getAttribute('xlink:href'));resolved.set(copy,url);
     }else if(node.localName==='video'&&node.getAttribute('poster')){

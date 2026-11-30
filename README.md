@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.11
+# Privacy Browser 0.6.12
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
@@ -7,7 +7,9 @@
 
 Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
 
-Neu in 0.6.11: [TMP Scraper – dynamische Galerien, verknüpfte Beiträge und höher aufgelöste Bilder](docs/Version-0.6.11.md).
+Neu in 0.6.12: [TMP Scraper – Instagram-Karussells und visuelle Standardkopie](docs/Version-0.6.12.md).
+
+Seit 0.6.11: [TMP Scraper – dynamische Galerien, verknüpfte Beiträge und höher aufgelöste Bilder](docs/Version-0.6.11.md).
 
 Seit 0.6.9: [Originales TMP-Networks-Logo im Werkzeugbereich](docs/Version-0.6.9.md).
 
@@ -45,7 +47,7 @@ Seit 0.5.3: [Automatische Passwortverwaltung](docs/Version-0.5.3.md).
 
 Die Chromium-Anwendung enthält die neue Oberfläche mit Menüzeile, abgerundeten Tabs, Adressleiste und eigener Lesezeichenleiste. Der TMP Scraper Sender sitzt als Spinnensymbol rechts der Adresse. Chronik, Passwortverwaltung, Quelltext und Video-Downloads lassen sich auch über die Menüs öffnen. Die separate Gecko-Vorschau baut auf Version 0.3.1 auf.
 
-Der Sender überträgt nach einer Freigabe Seiteninhalt an den HTTP-Endpunkt des mitgelieferten Plugins. Standardmäßig ist der Automodus aus. Bedienung, Datenfelder und Grenzen beschreibt [Version 0.5.0](docs/Version-0.5.0.md).
+Der Sender überträgt nach einer Freigabe eine visuelle, inaktive Kopie (bei Größenlimit eine kompakte Kopie mit Hinweis) sowie Medien-URLs im bisherigen JSON-Format an den HTTP-Endpunkt des mitgelieferten Plugins. Standardmäßig ist der kompakte Automodus aus. Nur öffentliche Inhalte ohne persönliche oder vertrauliche Daten senden. Bedienung, Datenfelder und Grenzen beschreibt [Version 0.5.0](docs/Version-0.5.0.md).
 
 ## Videos von Instagram und Facebook
 
@@ -68,7 +70,7 @@ Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen 
 Für Linux Mint mit Chromium:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.11-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-0.6.12-Linux-amd64.deb
 privacy-browser
 ```
 
