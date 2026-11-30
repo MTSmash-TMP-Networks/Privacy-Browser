@@ -3,9 +3,9 @@
 function restrictSurface(approved,cores) {
   const hide=(o,key)=>{if(o && key in o)try{Object.defineProperty(o,key,{value:undefined,configurable:false,writable:false});}catch{}};
   for(const name of ['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','MediaRecorder',
-    'SpeechRecognition','webkitSpeechRecognition','OfflineAudioContext','webkitOfflineAudioContext'])hide(globalThis,name);
+    'SpeechRecognition','webkitSpeechRecognition'])hide(globalThis,name);
   if(!approved.includes(globalThis.location.origin))
-    for(const name of ['AudioContext','webkitAudioContext'])hide(globalThis,name);
+    for(const name of ['AudioContext','webkitAudioContext','OfflineAudioContext','webkitOfflineAudioContext'])hide(globalThis,name);
   const device=globalThis.navigator?.mediaDevices;
   if(device)for(const name of ['getUserMedia','getDisplayMedia','selectAudioOutput'])hide(Object.getPrototypeOf(device),name);
   const proto=globalThis.navigator && Object.getPrototypeOf(navigator);

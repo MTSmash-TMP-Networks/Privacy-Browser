@@ -46,6 +46,7 @@ const {showMenu}=require('./menus.cjs');
 const {editingItems,pageItems,saveMhtml}=require('./context-menu.cjs');
 const {ClipboardWriteGate,mouseActivation,keyActivation}=require('./clipboard-policy.cjs');
 const {PointerLockGate,pointerKey,releasePointerLock}=require('./pointer-lock-policy.cjs');
+const {audioOrigins,audioSite,audioChange}=require('./audio-policy.cjs');
 const {renderAbout,ABOUT_ROUTES,ICON}=require('./brand.cjs');
 const {chromeWords}=require('./chrome-words.cjs');
 const {nativeTheme}=require('electron');
@@ -76,7 +77,7 @@ function state(){
   const bookmarkURL=historyURL(t?.url);
   return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,protectionPhase:t?.protectionPhase||'',networkGate:!!t?.networkGate,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
-    route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,scraper:scraper.summary()};
+    route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,audioSite:audioSite(t),scraper:scraper.summary()};
 }
 function send(){if(win && !win.isDestroyed() && !win.webContents.isDestroyed())win.webContents.send('state',state());}
 function layout(){
@@ -127,11 +128,6 @@ function toolbarKeys(wc){
     else if(actions[key]){event.preventDefault();void enqueue(()=>command(actions[key]));}
   });
 }
-function audioOrigins(value){
-  if(typeof value!=='string'||value.length>8192)throw Error('audio');
-  const values=value.split(/\s+/).filter(Boolean);if(values.length>64)throw Error('audio');
-  return [...new Set(values.map(x=>{const u=webURL(x);if(!u||u.protocol!=='https:'||u.origin!==x)throw Error('origin');return u.origin;}))];
-}
 async function startGroup(){
   const ses=session.fromPartition(partition(),{cache:false});
   const route=pool.length?pool[sequence%pool.length]:'';
@@ -171,15 +167,15 @@ async function reset(preserve=false){
     await startGroup();await makeTab();armRotation();return true;
   }finally{rotating=false;layout();send();}
 }
-function tabPrefs(grp){
+function tabPrefs(grp,approved=audioOrigins(source.audio)){
   const disabled=['WebBluetooth','WebUSB','WebSerial','WebHID','WebGPU'];
-  if(!source.audio)disabled.push('WebAudio');
-  return {...seals,preload:path.join(__dirname,'surface.cjs'),additionalArguments:['--pb-surface='+encodeURIComponent(JSON.stringify({approved:audioOrigins(source.audio),cores:grp.cores}))],session:grp.ses,javascript:true,webgl:true,plugins:true,autoplayPolicy:'document-user-activation-required',
+  if(!approved.length)disabled.push('WebAudio');
+  return {...seals,preload:path.join(__dirname,'surface.cjs'),additionalArguments:['--pb-surface='+encodeURIComponent(JSON.stringify({approved,cores:grp.cores}))],session:grp.ses,javascript:true,webgl:true,plugins:true,autoplayPolicy:'document-user-activation-required',
     disableBlinkFeatures:disabled.join(',')};
 }
-function register(view,grp,pending='',prime=false){
+function register(view,grp,pending='',prime=false,approved=audioOrigins(source.audio)){
   const wc=view.webContents;
-  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0,protectionPhase:'register',networkGate:false,setupFailed:false,clipboardGate:new ClipboardWriteGate(),pointerGate:new PointerLockGate()};
+  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0,protectionPhase:'register',networkGate:false,setupFailed:false,clipboardGate:new ClipboardWriteGate(),pointerGate:new PointerLockGate(),audioApproved:[...approved]};
   const armClipboard=()=>{if(grp.clipboardActive(t))t.clipboardGate.arm(wc.getURL(),t.scrapeEpoch);};
   const armPointer=()=>{if(grp.pointerActive(t))t.pointerGate.arm(wc.getURL(),t.scrapeEpoch);};
   wc.on('before-mouse-event',(_event,input)=>{if(mouseActivation(input)){armClipboard();armPointer();}});
@@ -252,7 +248,7 @@ function register(view,grp,pending='',prime=false){
   toolbarKeys(wc);
   async function initialize(){
     if(prime){t.protectionPhase='blank';await wc.loadURL('about:blank');}
-    await protect(wc,grp,audioOrigins(source.audio),increment,()=>{
+    await protect(wc,grp,t.audioApproved,increment,()=>{
       if(t.setupFailed||wc.isDestroyed()||!grp.live||grp.tabs.get(nativeId)!==t)return;
       t.networkGate=true;allowNetwork();
     },stage=>{if(!t.setupFailed)t.protectionPhase=stage;});
@@ -268,8 +264,35 @@ function register(view,grp,pending='',prime=false){
 }
 async function makeTab(url=''){
   const grp=group;if(!grp||!grp.live||grp.tabs.size>=64)return false;
-  const view=new WebContentsView({webPreferences:tabPrefs(grp)}), t=register(view,grp,url,true);
+  const approved=audioOrigins(source.audio);
+  const view=new WebContentsView({webPreferences:tabPrefs(grp,approved)}), t=register(view,grp,url,true,approved);
   await t.ready;select(t.contents.id);if(url)go(t,url);return true;
+}
+// The immutable Blink/preload configuration requires a fresh WebContents.
+// Recreate only the requested tab, preserving its session and tab position.
+// This is an explicit user action; other tabs must not be reloaded.
+async function changeSiteAudio(old,arg){
+  const grp=group,approved=audioChange(old,arg);
+  if(!approved||!grp?.live||current()!==old||grp.tabs.get(old.contents.id)!==old)return false;
+  const url=old.contents.getURL(),oldId=old.contents.id,epoch=old.scrapeEpoch;
+  let next;
+  const valid=()=>group===grp&&grp.live&&current()===old&&grp.tabs.get(oldId)===old&&!old.contents.isDestroyed()&&old.scrapeEpoch===epoch&&old.contents.getURL()===url;
+  try{
+    const view=new WebContentsView({webPreferences:tabPrefs(grp,approved)});
+    next=register(view,grp,url,true,approved);layout();
+    await next.ready;
+    if(!valid())throw Error('changed page');
+    const id=next.contents.id;
+    const entries=[...grp.tabs].filter(([key])=>key!==id).map(([key,tab])=>key===oldId?[id,next]:[key,tab]);
+    releasePointerLock(old);
+    old.clipboardGate.clear();
+    grp.tabs.clear();for(const [key,tab] of entries)grp.tabs.set(key,tab);
+    select(id);detach(old);
+    return go(next,url);
+  }catch{
+    if(next&&grp.tabs.get(next.contents.id)===next&&current()!==next){grp.tabs.delete(next.contents.id);detach(next);}
+    layout();send();return false;
+  }
 }
 function go(t,url,directChoice=false){
   if(!t||!webURL(url)||t.contents.isDestroyed()||!group?.live||group.tabs.get(t.contents.id)!==t)return false;
@@ -295,11 +318,12 @@ async function command(action,arg){
   }
   if(action==='about')return openAbout();
   if(action==='defaultBrowser')return chooseDefault({dialog,shell,win,de:language().code.startsWith('de')});
+  if(action==='audioSite')return changeSiteAudio(t,arg);
   if(action==='confirmRotate'){win.webContents.send('rotate-confirm');return true;}
   if(typeof action==='string'&&action.startsWith('menu.')){
     const lang=language(), words=chromeWords(lang.code), extra=lang.labels;
     return showMenu(action.slice(5),arg,{win,code:lang.code,words,labels:extra,tools,tab:t,current,
-      epoch:t?.scrapeEpoch,scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
+      epoch:t?.scrapeEpoch,audioSite:audioSite(t),scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
       bookmarkLabel:extra.bookmarkMenu||words.bookmarks,passwordLabel:extra.passwordMenu||words.profile,videosLabel:extra.videoMenu||'Videos',
       toggleBar(){bookmarkBar=!bookmarkBar;send();},run:(a,b)=>void enqueue(()=>command(a,b))});
   }
@@ -369,7 +393,11 @@ function language() {
   const messages=JSON.parse(fs.readFileSync(path.join(base,chosen,'messages.json'),'utf8'));
   const labels=Object.fromEntries(Object.entries(messages).map(([k,v])=>[k,v.message]));
   const terms=require('./chrome-words.cjs').extraWords(chosen);
-  Object.assign(labels,terms);return cachedLanguage={code:chosen,labels,chrome:chromeWords(chosen)};
+  Object.assign(labels,terms);
+  // Chromium supports explicitly approved HTTP origins for local games too.
+  if(chosen==='de')labels.audio='WebAudio-Wiedergabe für diese HTTP-/HTTPS-Ursprünge erlauben';
+  else if(chosen==='en')labels.audio='Allow Web Audio playback for these HTTP/HTTPS origins';
+  return cachedLanguage={code:chosen,labels,chrome:chromeWords(chosen)};
 }
 Promise.all([app.whenReady(),cleaner]).then(async()=>{
   Menu.setApplicationMenu(null);

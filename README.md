@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.18
+# Privacy Browser 0.6.19
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
@@ -7,7 +7,9 @@
 
 Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
 
-Neu in 0.6.18: [Pointer Lock für Browser-Spiele und 3D-Steuerung](docs/Version-0.6.18.md).
+Neu in 0.6.19: [Spielton (WebAudio) pro Tab und Origin](docs/Version-0.6.19.md).
+
+Seit 0.6.18: [Pointer Lock für Browser-Spiele und 3D-Steuerung](docs/Version-0.6.18.md).
 
 Seit 0.6.17: [Website-Symbole und Standardbrowser-Integration](docs/Version-0.6.17.md).
 
@@ -82,7 +84,7 @@ Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen 
 Für Linux Mint mit Chromium:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.18-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-0.6.19-Linux-amd64.deb
 privacy-browser
 ```
 
@@ -128,7 +130,7 @@ Das Profil verwendet scrypt mit einem zufälligen Salt und AES-256-GCM. Ein verg
 
 **Netzwerkausgang.** Ohne eigene Konfiguration verwendet der Browser die Systemverbindung, einschließlich eines aktiven System-VPN. Im Chromium-Dashboard einen oder mehrere erreichbare SOCKS5-Ausgänge mit explizitem Port eintragen, je Zeile einen. Bei jedem Identitätswechsel wird der nächste Eintrag verwendet. Übernehmen einer neuen Liste leert die Sitzung. Das Dashboard zeigt den gewählten Ausgang. Eine andere sichtbare IP oder Region erfordert einen tatsächlich anderen Netzausgang. Der Browser bringt keinen Proxy-Dienst mit. Ein Login verrät dem Dienst das benutzte Konto.
 
-**Schutzstufen und Ton.** Im Alltagsmodus blockiert der lokale Filter bekannte Tracking-Domains, typische Pixel und Pings. Strengere Skriptregeln sind wählbar. Falls eine Seite ein blockiertes Login-SDK braucht, lässt sich das genaue Paar aus Hauptseite und HTTPS-Skriptquelle freigeben. Eigene Sperren haben Vorrang. Normale Audio- und Videowiedergabe ist möglich. Für Web-Audio-Anwendungen kann in Chromium eine exakte HTTPS-Origin freigegeben werden. Mikrofon, Kamera und Bildschirmaufnahme bleiben dabei gesperrt. Videokonferenzen mit eigener Kamera oder Mikrofon fallen damit aus. Kommerzielle DRM-Dienste sind nicht abgenommen.
+**Schutzstufen und Ton.** Im Alltagsmodus blockiert der lokale Filter bekannte Tracking-Domains, typische Pixel und Pings. Strengere Skriptregeln sind wählbar. Falls eine Seite ein blockiertes Login-SDK braucht, lässt sich das genaue Paar aus Hauptseite und HTTPS-Skriptquelle freigeben. Eigene Sperren haben Vorrang. Normale Audio- und Videowiedergabe ist möglich. Für Web-Audio-Anwendungen kann in Chromium eine exakte HTTP- oder HTTPS-Origin freigegeben werden. Unter Extras → Spielton (WebAudio) erlauben … ist dies für die aktuelle Website im ausgewählten Tab möglich; der Tab wird dabei nach Bestätigung neu geladen. WebAudio ermöglicht gegebenenfalls Fingerprinting. Mikrofon, Kamera und Bildschirmaufnahme bleiben dabei gesperrt. Videokonferenzen mit eigener Kamera oder Mikrofon fallen damit aus. Kommerzielle DRM-Dienste sind nicht abgenommen.
 
 **Optionale Gecko-Vorschau unter Linux.** Bei einigen Kaltstarts im Headless-Test stockten eingebettete Seiten. Für den täglichen Einsatz ist Chromium der Standard. Der Browser verwendet die native Firefox-Oberfläche. Alt+Umschalt+P öffnet das Dashboard. Der bestätigte Wechsel wird im Firefox-Menü Extras/Tools unter „Privacy Browser · Neue Identität“ ausgelöst. Der Starter schließt Firefox, verwirft das Profil und startet ein frisches Fenster. Eigene SOCKS5-Ausgänge über wiederholtes `--proxy socks5://HOST:PORT` oder die Umgebungsvariable `PRIVACY_BROWSER_PROXIES` angeben. Gecko lässt HTML-Medienwiedergabe zu und sperrt Web Audio in dieser Fassung global.
 

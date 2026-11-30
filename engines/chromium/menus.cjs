@@ -88,6 +88,15 @@ function showMenu(id,pos,h){
     try{await fs.promises.writeFile(choice.filePath,html,'utf8');}catch{await dialog.showMessageBox(win,{type:'error',message:de?'HTML-Kopie konnte nicht gespeichert werden.':'Could not save HTML copy.'});}
   }));
   const bookmarkItems=bm.slice(0,60).map(b=>run((b.title||b.url).slice(0,95).replaceAll('&','&&'),'go',b.url));
+  const audio=h.audioSite;
+  const audioEntry=item(audio?.enabled?(de?'Spielton (WebAudio) sperren …':'Block game audio (Web Audio) …'):(de?'Spielton (WebAudio) erlauben …':'Allow game audio (Web Audio) …'),async()=>{
+    if(!audio||!current()||tab.scrapeEpoch!==audio.epoch)return;
+    const result=await dialog.showMessageBox(win,{type:'question',title:'Privacy Browser',
+      message:audio.enabled?(de?'WebAudio für diese Website wieder sperren?':'Block Web Audio for this website again?'):(de?'WebAudio für diese Website erlauben?':'Allow Web Audio for this website?'),
+      detail:audio.origin+'\n\n'+(de?'Nur dieser Tab wird neu geladen; ungespeicherter Spielfortschritt kann verloren gehen. Die Freigabe gilt für diese Origin in diesem Tab. WebAudio kann Fingerprinting ermöglichen. Mikrofon und Kamera bleiben gesperrt.':'Only this tab is reloaded; unsaved game progress may be lost. Approval applies to this origin in this tab. Web Audio can enable fingerprinting. Microphone and camera remain blocked.'),
+      buttons:de?['Abbrechen',audio.enabled?'Sperren und neu laden':'Erlauben und neu laden']:['Cancel',audio.enabled?'Block and reload':'Allow and reload'],defaultId:0,cancelId:0});
+    if(result.response===1&&current()&&tab.scrapeEpoch===audio.epoch)h.run('audioSite',{...audio,enabled:!audio.enabled});
+  },!!audio);
   const groups={
     file:[run(l.newTab,'new'),run(de?'Startseite':'Home page','home'),item(de?'Adresse öffnen…':'Open address…',focusAddress),run(l.closeTab,'close'),sep,run(de?'Drucken…':'Print…','print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],
     edit:['undo','redo','cut','copy','paste','selectAll'].map(k=>item(w[k],()=>{const target=(pos?.editing||h.panel||!tab?.url)?win.webContents:tab.contents;if(!target.isDestroyed())target[k]();})),
@@ -95,7 +104,7 @@ function showMenu(id,pos,h){
     history:[section(w.history,'history'),...tools.history.slice(0,8).map(b=>run((b.title||b.url).slice(0,85).replaceAll('&','&&'),'go',b.url))],
     bookmarks:[item(w.importBookmarks,imp),item(h.bookmarkLabel,star,!!tab?.url),section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])],
     profile:[section(w.profile,'profile'),section(h.passwordLabel,'passwords'),run(l.rotate,'confirmRotate')],
-    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
+    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
     help:[item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
     scraper:scr, bookmarkMore:[section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])]
   };

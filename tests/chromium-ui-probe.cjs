@@ -263,6 +263,36 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await fresh.executeJavaScript("localStorage.getItem('cart')"),null);
   assert.equal((await fresh.session.cookies.get({name:'login'})).length,0);
   console.log('PASS tabs, popup, POST redirect, shared cart, new identity and private storage');
+  // Exercise the trusted UI command and the native audio constructors. The
+  // offline graph checks sample generation even on headless/audio-less CI.
+  assert.equal(await fresh.executeJavaScript('typeof AudioContext'),'undefined');
+  assert.equal(await fresh.executeJavaScript('typeof OfflineAudioContext'),'undefined');
+  const beforeAudio=await cmd('snapshot');
+  assert.equal(beforeAudio.audioSite.enabled,false);
+  assert.equal(await cmd('audioSite',{...beforeAudio.audioSite,enabled:true}),true);
+  const audioTab=await until(async()=>{
+    const s=await cmd('snapshot');
+    if(s.selected===beforeAudio.selected||s.url!==url+'fresh'||s.busy||!s.audioSite?.enabled)return false;
+    const w=webContents.fromId(s.selected);return w&&!w.isLoading()?w:false;
+  },'audio-enabled replacement tab');
+  assert.equal((await cmd('snapshot')).tabs.length,beforeAudio.tabs.length);
+  assert.equal(await audioTab.executeJavaScript('typeof AudioContext'), 'function');
+  assert.equal(await audioTab.executeJavaScript('typeof OfflineAudioContext'), 'function');
+  const rendered=await audioTab.executeJavaScript("(async()=>{const c=new OfflineAudioContext(1,2048,44100),o=c.createOscillator(),g=c.createGain();g.gain.value=.15;o.connect(g).connect(c.destination);o.start();const b=await c.startRendering();return b.getChannelData(0).some(v=>Math.abs(v)>.01)})()");
+  assert.equal(rendered,true,'offline game audio produces nonzero samples');
+  assert.equal(await audioTab.executeJavaScript("(()=>{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.connect(g).connect(c.destination);o.start();o.stop();void c.close();return typeof c.resume==='function'})()"),true);
+  assert.equal(await audioTab.executeJavaScript("typeof navigator.mediaDevices?.getUserMedia==='undefined'&&typeof navigator.mediaDevices?.getDisplayMedia==='undefined'&&typeof RTCPeerConnection==='undefined'"),true);
+  // Opening a different origin in that tab must not inherit the exception.
+  const other=url.replace('127.0.0.1','localhost')+'fresh';
+  assert.equal(await cmd('go',other),true);
+  await until(async()=>{const s=await cmd('snapshot');return s.url===other&&!s.busy&&audioTab.getURL()===other&&!audioTab.isLoading();},'different origin');
+  assert.equal(await audioTab.executeJavaScript('typeof AudioContext'),'undefined');
+  assert.equal(await cmd('go',url+'fresh'),true);
+  const enabledSite=await until(async()=>{const s=await cmd('snapshot');return s.url===url+'fresh'&&!s.busy&&s.audioSite?.enabled?s.audioSite:false;},'return to enabled origin');
+  assert.equal(await cmd('audioSite',{...enabledSite,enabled:false}),true);
+  const blockedTab=await until(async()=>{const s=await cmd('snapshot');if(s.selected===audioTab.id||s.url!==url+'fresh'||s.busy||s.audioSite?.enabled)return false;const w=webContents.fromId(s.selected);return w&&!w.isLoading()?w:false;},'revoked audio tab');
+  assert.equal(await blockedTab.executeJavaScript('typeof AudioContext'),'undefined');
+  console.log('PASS game audio constructors and rendered samples, per-origin restriction and revocation');
   app.quit();
 })().catch(e=>{console.error(e);app.exit(1);});
 
