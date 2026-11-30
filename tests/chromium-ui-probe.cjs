@@ -76,6 +76,25 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     await first.executeJavaScript("document.querySelector('#qa-copy')?.remove()");
   }
   console.log('PASS native copy button writes system clipboard; programmatic read and unattended write denied');
+  // Exercise an actual Chromium pointer lock, not a simulated DOM flag.
+  // The same HTML API is used by FPS games and interactive 3D canvases.
+  win.focus();first.focus();
+  await until(()=>win.isFocused()&&first.isFocused(),'pointer lock foreground focus');
+  const lockPoint=await first.executeJavaScript("(()=>{const c=document.createElement('canvas');c.id='qa-game';c.width=180;c.height=100;c.style.cssText='position:fixed;left:16px;top:16px;z-index:2147483647;width:180px;height:100px;background:#224';document.body.append(c);c.addEventListener('click',()=>{c.dataset.result='pending';try{Promise.resolve(c.requestPointerLock()).catch(e=>{c.dataset.result=e.name})}catch(e){c.dataset.result=e.name}});document.addEventListener('pointerlockchange',()=>{c.dataset.result=document.pointerLockElement===c?'locked':'unlocked'});document.addEventListener('pointerlockerror',()=>{c.dataset.result='error'});const r=c.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
+  try{
+    // Do not request pointer lock using the privileged userGesture argument.
+    first.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...lockPoint});
+    first.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...lockPoint});
+    const result=await until(()=>first.executeJavaScript("(()=>{const r=document.querySelector('#qa-game').dataset.result;return r&&r!=='pending'?r:''})()"),'game pointer lock');
+    assert.equal(result,'locked');
+    assert.equal(await first.executeJavaScript("document.pointerLockElement===document.querySelector('#qa-game')"),true);
+    first.sendInputEvent({type:'keyDown',keyCode:'Escape'});
+    first.sendInputEvent({type:'keyUp',keyCode:'Escape'});
+    await until(()=>first.executeJavaScript('document.pointerLockElement===null'),'Escape releases pointer lock');
+  }finally{
+    await first.executeJavaScript("if(document.pointerLockElement)document.exitPointerLock();document.querySelector('#qa-game')?.remove()");
+  }
+  console.log('PASS native game canvas pointer lock and Escape release');
   // Test-only save path override, registered after the real download manager.
   const dest=path.join(__dirname,'qa-file-download.txt');
   first.session.once('will-download',(_e,item,owner)=>{

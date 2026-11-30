@@ -1,0 +1,48 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {PointerLockGate,mayLockPointer,pointerKey,releasePointerLock,WINDOW_MS}=require('../engines/chromium/pointer-lock-policy.cjs');
+const {seal}=require('../engines/chromium/network.cjs');
+test('pointer lock is limited to the active top-level web document and a recent native interaction',()=>{
+  let now=10,url='http://192.168.1.20:8765/',active=true,destroyed=false;
+  const gate=new PointerLockGate(()=>now),wc={id:7,getURL:()=>url,isDestroyed:()=>destroyed},tab={contents:wc,scrapeEpoch:1,pointerGate:gate};
+  const owner={live:true,tabs:new Map([[7,tab]]),pointerActive:()=>active};
+  const details={isMainFrame:true,requestingUrl:url};
+  const allowed=(permission='pointerLock',d=details,origin=new URL(url).origin)=>mayLockPointer(owner,wc,permission,d,origin);
+  assert.equal(allowed(),false);assert.equal(gate.arm(url,1),true);assert.equal(allowed(),true);
+  assert.equal(mayLockPointer(owner,wc,'pointerLock',details),true);
+  for(const permission of ['keyboardLock','media','display-capture','clipboard-read','fullscreen','automatic-fullscreen','geolocation'])assert.equal(allowed(permission),false);
+  assert.equal(allowed('pointerLock',{...details,isMainFrame:false}),false);
+  assert.equal(allowed('pointerLock',{...details,requestingUrl:'https://other.example/'}),false);
+  assert.equal(allowed('pointerLock',details,'https://other.example/'),false);
+  assert.equal(allowed('pointerLock',{}),false);
+  assert.equal(mayLockPointer(owner,null,'pointerLock',details),false);
+  active=false;assert.equal(allowed(),false);active=true;
+  destroyed=true;assert.equal(allowed(),false);destroyed=false;
+  tab.setupFailed=true;assert.equal(allowed(),false);tab.setupFailed=false;
+  owner.live=false;assert.equal(allowed(),false);owner.live=true;
+  now+=WINDOW_MS+1;assert.equal(allowed(),false);
+  gate.arm(url,1);tab.scrapeEpoch++;assert.equal(allowed(),false);
+  gate.arm(url,2);url='http://192.168.1.20:8765/other';assert.equal(allowed(),false);
+  assert.equal(gate.arm('file:///tmp/game.html',2),false);
+  gate.clear();assert.equal(allowed(),false);
+});
+test('escape and focus/tab changes revoke the grant and request native unlock only once',async()=>{
+  const scripts=[],gate=new PointerLockGate(),url='https://game.example/';
+  const wc={id:1,isDestroyed:()=>false,getURL:()=>url,async executeJavaScriptInIsolatedWorld(id,source){scripts.push([id,source[0].code]);}};
+  const tab={contents:wc,scrapeEpoch:2,pointerGate:gate},owner={live:true,tabs:new Map([[1,tab]]),pointerActive:()=>true};
+  gate.arm(url,2);
+  assert.equal(mayLockPointer(owner,wc,'pointerLock',{requestingUrl:url,isMainFrame:true}),true);
+  releasePointerLock(tab);releasePointerLock(tab);
+  assert.equal(gate.allowed(url,2),false);
+  assert.equal(scripts.length,1);assert.match(scripts[0][1],/document\.exitPointerLock/);
+  assert.equal(pointerKey({type:'keyDown',key:'Enter'}),true);
+  assert.equal(pointerKey({type:'keyDown',key:'e'}),true);
+  for(const input of [{type:'keyDown',key:'Escape'},{type:'keyDown',key:'F10'},{type:'keyDown',key:'a',control:true},{type:'keyDown',key:'a',isAutoRepeat:true},{type:'keyUp',key:'e'}])assert.equal(pointerKey(input),false);
+});
+test('sealed internal sessions do not allow pointer lock',()=>{
+  const handlers={},s={setSpellCheckerEnabled(){},setSpellCheckerLanguages(){},on(){}};
+  for(const kind of ['PermissionCheck','PermissionRequest','DevicePermission','DisplayMediaRequest'])s['set'+kind+'Handler']=fn=>{handlers[kind]=fn;};
+  seal(s);
+  assert.equal(handlers.PermissionCheck({},'pointerLock'),false);
+  handlers.PermissionRequest({},'pointerLock',allowed=>assert.equal(allowed,false),{});
+});
