@@ -2,6 +2,7 @@
 'use strict';
 const {randomUUID} = require('node:crypto');
 const {safeName}=require('./file-downloads.cjs');
+const {mayWriteClipboard}=require('./clipboard-policy.cjs');
 function webURL(raw) {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\u0000-\u0020\\]/.test(raw)) return null;
   try {
@@ -151,6 +152,10 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     const t=wc&&owner.live&&owner.tabs.get(wc.id);
     if(t?.chipWrapper){noteChip(t,'download-denied',item.getURL(),{reason:'context'});signal();}
   });
+  // Only ordinary guest sessions have a scoped clipboard-write policy.
+  // Internal UI, downloader, transport and default sessions stay sealed.
+  s.setPermissionCheckHandler((wc,permission,origin,details)=>mayWriteClipboard(owner,wc,permission,details,origin));
+  s.setPermissionRequestHandler((wc,permission,reply,details)=>reply(mayWriteClipboard(owner,wc,permission,details)));
   const trace=(d,stage,raw=d.url,extra={})=>{
     const tab=tabFor(d);
     if(owner.live&&tab?.chipWrapper&&(d.resourceType==='mainFrame'||stage==='blocked')){

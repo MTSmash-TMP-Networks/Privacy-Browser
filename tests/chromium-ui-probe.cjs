@@ -1,6 +1,6 @@
 // Test entry injected only in an unsealed temporary development copy.
 'use strict';
-const {app,BrowserWindow,webContents}=require('electron');
+const {app,BrowserWindow,webContents,clipboard}=require('electron');
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
 const url=FIXTURE_URL, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const log=path.join(__dirname,'qa-probe.log');
@@ -49,6 +49,30 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());
+  // A loopback fixture is a secure context. Use native mouse events, not
+  // a synthetic DOM click or a privileged JS gesture bypass.
+  win.focus();first.focus();
+  await until(()=>win.isFocused()&&first.isFocused(),'clipboard foreground focus');
+  const clickPoint=await first.executeJavaScript("(()=>{const b=document.createElement('button');b.id='qa-copy';b.textContent='Copy fixture';b.style.cssText='position:fixed;left:16px;top:16px;z-index:2147483647;width:160px;height:40px';b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText('Privacy Browser clipboard fixture');b.dataset.result='ok'}catch(e){b.dataset.result=e.name}});document.body.append(b);const r=b.getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
+  const previousClipboard=await clipboard.readText();
+  try{
+    await clipboard.writeText('fixture sentinel');
+    assert.equal(await first.executeJavaScript("navigator.clipboard.readText().then(()=>false,()=>true)"),true);
+    assert.equal(await first.executeJavaScript("navigator.clipboard.writeText('not authorized').then(()=>false,()=>true)"),true);
+    first.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...clickPoint});
+    first.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...clickPoint});
+    await until(()=>first.executeJavaScript("document.querySelector('#qa-copy').dataset.result"),'native copy button');
+    assert.equal(await first.executeJavaScript("document.querySelector('#qa-copy').dataset.result"),'ok');
+    assert.equal(await clipboard.readText(),'Privacy Browser clipboard fixture');
+    assert.equal(await first.executeJavaScript("navigator.clipboard.readText().then(()=>false,()=>true)"),true);
+    await sleep(2600);
+    assert.equal(await first.executeJavaScript("navigator.clipboard.writeText('late overwrite').then(()=>false,()=>true)"),true);
+    assert.equal(await clipboard.readText(),'Privacy Browser clipboard fixture');
+  }finally{
+    await clipboard.writeText(previousClipboard);
+    await first.executeJavaScript("document.querySelector('#qa-copy')?.remove()");
+  }
+  console.log('PASS native copy button writes system clipboard; programmatic read and unattended write denied');
   // Test-only save path override, registered after the real download manager.
   const dest=path.join(__dirname,'qa-file-download.txt');
   first.session.once('will-download',(_e,item,owner)=>{

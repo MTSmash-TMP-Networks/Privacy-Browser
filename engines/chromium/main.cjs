@@ -44,6 +44,7 @@ const {Updater}=require('./updater.cjs');
 const updates=new Updater({app,dialog,shell,window:()=>win,dir:path.join(path.dirname(profileDirectory),'Updates'),de:()=>language().code.startsWith('de')});
 const {showMenu}=require('./menus.cjs');
 const {editingItems,pageItems,saveMhtml}=require('./context-menu.cjs');
+const {ClipboardWriteGate,mouseActivation,keyActivation}=require('./clipboard-policy.cjs');
 const {renderAbout,ABOUT_ROUTES,ICON}=require('./brand.cjs');
 const {chromeWords}=require('./chrome-words.cjs');
 const {nativeTheme}=require('electron');
@@ -79,7 +80,7 @@ function layout(){
 }
 function select(id){
   if(!group?.tabs.has(id))return false;
-  if(selected!==id)scraper.cancel();
+  if(selected!==id){current()?.clipboardGate.clear();scraper.cancel();}
   selected=id;panel=false;tools.hide();layout();tools.selection();send();scraper.schedule(current());
   const t=current();if(t.url)t.contents.focus();else {win.webContents.focus();win.webContents.send('address-focus');}return true;
 }
@@ -123,7 +124,8 @@ function audioOrigins(value){
 async function startGroup(){
   const ses=session.fromPartition(partition(),{cache:false});
   const route=pool.length?pool[sequence%pool.length]:'';
-  const grp={ses,tabs:new Map(),origins:new Set(),trustedHosts:new Set(),unsafeHosts:new Set(),live:true,route,cores:[4,8][randomInt(2)]};
+  const grp={ses,tabs:new Map(),origins:new Set(),trustedHosts:new Set(),unsafeHosts:new Set(),live:true,route,cores:[4,8][randomInt(2)],
+    clipboardActive:tab=>group===grp&&current()===tab&&!panel&&!!win&&!win.isDestroyed()&&win.isFocused()&&tab.contents.isFocused()};
   await ses.setProxy(route?{mode:'fixed_servers',proxyRules:route,proxyBypassRules:'<-loopback>'}:{mode:'system'});
   const ua=publicUserAgent(ses.getUserAgent(),app.getVersion());
   app.userAgentFallback=ua;
@@ -165,7 +167,11 @@ function tabPrefs(grp){
 }
 function register(view,grp,pending='',prime=false){
   const wc=view.webContents;
-  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0,protectionPhase:'register',networkGate:false,setupFailed:false};
+  const t={view,contents:wc,pending,url:pending,title:'',busy:false,status:'',scrapeEpoch:0,protectionPhase:'register',networkGate:false,setupFailed:false,clipboardGate:new ClipboardWriteGate()};
+  const armClipboard=()=>{if(grp.clipboardActive(t))t.clipboardGate.arm(wc.getURL(),t.scrapeEpoch);};
+  wc.on('before-mouse-event',(_event,input)=>{if(mouseActivation(input))armClipboard();});
+  wc.on('before-input-event',(_event,input)=>{if(keyActivation(input))armClipboard();});
+  wc.on('blur',()=>t.clipboardGate.clear());
   let allowNetwork,refuseNetwork;
   t.networkReady=new Promise((yes,no)=>{allowNetwork=yes;refuseNetwork=no;});
   t.networkReady.catch(()=>{});
@@ -176,14 +182,14 @@ function register(view,grp,pending='',prime=false){
   function changed(url){if(grp!==group||wc.isDestroyed())return;tools.navigation(t,url);if(webURL(url)){t.url=url;t.pending=url;tools.visit(t,url);grp.origins.add(new URL(url).origin);const host=trustedHost(url);if(host&&!grp.unsafeHosts.has(host)){grp.trustedHosts.add(host);if(grp.trustedHosts.size>2000)grp.trustedHosts.delete(grp.trustedHosts.values().next().value);}t.certWarning=grp.unsafeHosts.has(host)?new URL(url).origin:'';tools.siteSessions.schedule(grp);}layout();send();}
   wc.on('did-start-navigation',(_e,details,_same,mainFrame)=>{
     const main=typeof details==='object'?details?.isMainFrame:typeof mainFrame==='boolean'?mainFrame:_e.isMainFrame;
-    if(main){t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.navigation(t,target,!!(details?.isSameDocument??_same??_e.isSameDocument));}
+    if(main){t.clipboardGate.clear();t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.navigation(t,target,!!(details?.isSameDocument??_same??_e.isSameDocument));}
   });
   wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame){const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(current()===t&&scraper.collection)scraper.navigation(t,target,false);}});
   wc.on('did-navigate',(_e,url)=>{changed(url);if(current()===t)scraper.navigationCommitted(t,url);});wc.on('did-navigate-in-page',(_e,url,main)=>{if(main){changed(url);if(current()===t)scraper.navigationCommitted(t,url);scraper.schedule(t);}});
   wc.on('page-title-updated',(_e,title)=>{t.title=title.slice(0,180);send();});
   wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);});
   wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){if(current()===t&&scraper.collection)scraper.cancel();t.downloadIssue={...(t.downloadIssue||{}),code};t.status='failed';t.busy=false;send();}});
-  wc.on('render-process-gone',()=>{if(current()===t)scraper.cancel();tools.clearLoginStep(t);t.status='failed';t.busy=false;send();});
+  wc.on('render-process-gone',()=>{t.clipboardGate.clear();if(current()===t)scraper.cancel();tools.clearLoginStep(t);t.status='failed';t.busy=false;send();});
   wc.on('will-attach-webview',e=>e.preventDefault());
   wc.on('will-frame-navigate',(e,info)=>{
     const d=info && typeof info==='object'?info:e, u=d.url||(typeof info==='string'?info:'');if(webURL(u)||u==='about:blank'||(!d.isMainFrame&&/^(?:data:|blob:|about:srcdoc)/.test(u)))return;e.preventDefault();
