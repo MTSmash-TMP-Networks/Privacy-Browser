@@ -1,0 +1,73 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {ImageCollection,MAX_IMAGES,MAX_BYTES}=require('../engines/chromium/integrations/tmp-scraper/collection.cjs');
+const {Scraper}=require('../engines/chromium/integrations/tmp-scraper/sender.cjs');
+const home='https://www.instagram.com/fixture/',post='https://www.instagram.com/p/abc/?img_index=2';
+const image=n=>'https://cdn.example.test/photo-'+n+'.jpg';
+const row=(documentURL,image_urls,post_paths=[])=>({documentURL,image_urls,post_paths,limited:false});
+test('collection keeps earlier gallery images and permits only known linked Instagram posts',()=>{
+  const c=new ImageCollection({}, {},home);
+  assert.equal(c.ingest(row(home,[image(1),image(1)+'#x',image(2)+'?token=secret',image(3)+'?sig=secret'],['/p/abc','/p/abc','/other','/p/../accounts']),home),true);
+  assert.deepEqual([...c.images],[image(1)]);
+  assert.equal(c.permits(post),true);assert.equal(c.atHome(post),false);
+  assert.equal(c.permits('https://www.instagram.com/p/unknown/'),false);
+  assert.equal(c.permits('https://www.instagram.com/other/'),false);
+  assert.equal(c.permits('https://instagram.com/p/abc/'),false);
+  assert.equal(c.permits('https://www.instagram.com.evil.test/p/abc/'),false);
+  assert.equal(c.ingest(row(post,[image(2)],['/p/unrelated']),post),true);
+  assert.equal(c.permits('https://www.instagram.com/p/unrelated/'),false);
+  assert.equal(c.ingest(row(home,[image(99)]),post),false);
+  assert.deepEqual(c.merge([image(2),image(3),'file:///etc/passwd','https://a:b@cdn.example.test/photo.jpg']),{urls:[image(1),image(2),image(3)],limited:false});
+});
+test('collection count and byte caps are enforced without dropping previous entries',()=>{
+  const c=new ImageCollection({}, {},home);
+  assert.equal(c.ingest(row(home,Array.from({length:MAX_IMAGES},(_,i)=>image(i))),home),true);
+  const result=c.merge([image(MAX_IMAGES)]);
+  assert.equal(result.urls.length,MAX_IMAGES);assert.equal(result.limited,true);
+  assert.equal(result.urls[0],image(0));
+  const long=new ImageCollection({}, {},home);
+  const urls=Array.from({length:MAX_IMAGES},(_,i)=>image(i)+'?v='+'x'.repeat(2048));
+  assert.equal(long.ingest(row(home,urls),home),true);
+  assert.ok(long.bytes<=MAX_BYTES);assert.equal(long.limited,true);
+});
+test('sender collects locally; explicit confirmed export from start page merges deduplicated URLs',async t=>{
+  let url=home,next=row(home,[image(1)],['/p/abc']),sent=[];
+  const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>url,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:async(_id,scripts)=>{
+    if(scripts[0].code.endsWith('(false,true)'))return next;
+    return {documentURL:url,payload:{url,html_content:'<html>fixture</html>',text_content:'fixture',image_urls:[image(2),image(3)],video_urls:[]}};
+  }}};
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset:()=>{}});
+  t.after(()=>scraper.reset());
+  scraper.origins.add(new URL(home).origin);
+  assert.equal(scraper.startCollection(tab),true);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(scraper.summary().collected,1);assert.equal(scraper.summary().auto,false);
+  assert.equal(await scraper.send(tab,true),false);assert.equal(await scraper.send(tab),false);
+  tab.scrapeEpoch++;url=post;next=row(post,[image(2)]);scraper.navigation(tab,post,true);
+  assert.equal(await scraper.captureCollection(tab),true);
+  assert.equal(scraper.summary().collectionReturn,true);assert.equal(await scraper.send(tab,false,false,true),false);
+  tab.scrapeEpoch++;url=home;next=row(home,[image(3)]);scraper.navigation(tab,home,true);
+  assert.equal(await scraper.captureCollection(tab),true);
+  assert.equal(scraper.summary().collectionReady,true);assert.equal(sent.length,0);
+  assert.equal(await scraper.send(tab,false,false,true),true);
+  assert.deepEqual(sent[0].image_urls,[image(1),image(2),image(3)]);
+  assert.equal(scraper.summary().collecting,false);assert.equal(scraper.summary().images,3);
+  assert.equal(scraper.startCollection(tab),true);await new Promise(r=>setImmediate(r));
+  scraper.navigation(tab,home,false);assert.equal(scraper.summary().collecting,false);
+});
+test('stale asynchronous scan cannot repopulate a discarded collection',async t=>{
+  let finish;
+  const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:()=>new Promise(r=>finish=r)}};
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  t.after(()=>s.reset());
+  assert.equal(s.startCollection(tab),true);s.cancel();
+  finish(row(home,[image(1)]));await new Promise(r=>setImmediate(r));
+  assert.equal(s.summary().collected,0);assert.equal(s.summary().collecting,false);
+});
+test('sensitive document discards local collection without transmission',async t=>{
+  const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:async()=>({error:'sensitive'})}};
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  t.after(()=>s.reset());assert.equal(s.startCollection(tab),true);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(s.summary().collecting,false);assert.equal(s.summary().message,'sensitive');
+});

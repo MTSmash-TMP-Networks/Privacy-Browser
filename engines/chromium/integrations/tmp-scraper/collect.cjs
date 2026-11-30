@@ -1,6 +1,6 @@
 'use strict';
 // Runs only in an isolated world of the selected main frame after a toolbar action.
-module.exports = function collectPage(visual=false) {
+module.exports = function collectPage(visual=false,imagesOnly=false) {
   const here = location.href;
   const privateField = /(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key)/i;
   const signedMediaField = /^(?:sig|auth|jwt|credential|credentials|policy|key-pair-id|x-amz-.+|x-goog-.+)$/i;
@@ -23,9 +23,9 @@ module.exports = function collectPage(visual=false) {
   if (document.querySelector('input[type=password]')) return {error:'sensitive'};
   if (root.getElementsByTagName('*').length > 50000) return {error:'size'};
   const excluded='script,style,template,iframe,frame,object,embed,noscript,base,meta,[hidden],input,textarea,select,[contenteditable]:not([contenteditable=false])'+(visual?',link,canvas,foreignObject,animate,animateMotion,animateTransform,set,audio':'');
-  const inert = document.implementation.createHTMLDocument('');
-  const clone = inert.importNode(root, true);
-  const liveNodes=[root,...root.querySelectorAll('*')], clonedNodes=[clone,...clone.querySelectorAll('*')];
+  const inert = imagesOnly?null:document.implementation.createHTMLDocument('');
+  const clone = imagesOnly?null:inert.importNode(root, true);
+  const liveNodes=imagesOnly?[]:[root,...root.querySelectorAll('*')], clonedNodes=imagesOnly?[]:[clone,...clone.querySelectorAll('*')];
   const images=new Set(), resolved=new Map();
   // The visual export is a frozen, inert copy, never a live clone of page scripts.
   const assets=[], assetIndex=new Map(), rules=[], styleIndex=new Map();
@@ -124,6 +124,35 @@ module.exports = function collectPage(visual=false) {
     const preview=img.complete&&img.naturalWidth>0&&img.naturalWidth<=48&&img.naturalHeight<=48;
     const pending=lazy.length&&(placeholder(current||raw)||preview||!img.complete);
     return firstSafe([...(pending?lazy:[]),...(!placeholder(current)&&!tiny?[current]:[]),...lazy,...ordinary.filter(v=>!placeholder(v)),...(!tiny?[current,raw].filter(v=>!placeholder(v)):[])]);
+  }
+  // Lightweight repeated collection: no DOM clone, CSS walk, network requests,
+  // hidden JSON state, synthetic clicks, scrolling or iframe access. Only
+  // currently exposed image references, using the existing URL safety rules.
+  if(imagesOnly){
+    for(const node of document.querySelectorAll('img,svg image,video[poster]')){
+      if(images.size>=MAX_IMAGES)break;
+      if(node.closest(excluded))continue;
+      if(node.localName==='img')addImage(chooseImage(node));
+      else if(node.localName==='image'&&node.namespaceURI==='http://www.w3.org/2000/svg')addImage(node.getAttribute('href')||node.getAttribute('xlink:href'));
+      else if(node.localName==='video')addImage(node.getAttribute('poster'));
+    }
+    for(const meta of document.querySelectorAll('meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]')){
+      if(images.size>=MAX_IMAGES)break;
+      addImage(meta.getAttribute('content')||meta.getAttribute('href'));
+    }
+    // Only links already exposed by the page, not guessed or requested post IDs.
+    const post_paths=new Set();
+    const own=new URL(here);
+    if(own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port){
+      for(const link of document.querySelectorAll('a[href]')){
+        if(post_paths.size>=1024)break;
+        if(link.closest(excluded))continue;
+        const raw=safeURL(link.getAttribute('href'));if(!raw)continue;
+        const u=new URL(raw);
+        if(u.origin===own.origin&&/^\/p\/[A-Za-z0-9_-]{1,64}\/?$/.test(u.pathname))post_paths.add(u.pathname.replace(/\/$/,''));
+      }
+    }
+    return {documentURL:here,image_urls:[...images],post_paths:[...post_paths],limited:images.size>=MAX_IMAGES};
   }
   // Resolve against the original document/base before sanitizing the inert HTML clone.
   // Never scroll the live page, fetch a new image or collect from embedded frames.

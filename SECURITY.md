@@ -1,6 +1,6 @@
 # Sicherheitsmeldungen und externe Prüfung
 
-Die Fassung 0.6.9 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
+Die Fassung 0.6.10 ist ein Entwicklungskandidat. Für die eigene Anwendung ist bislang kein externer Auditbericht erschienen. Mozilla, das Electron-Projekt und die EFF haben diese Distribution nicht abgenommen.
 
 ## Vertrauliche Meldung
 
@@ -51,3 +51,5 @@ Version 0.6.8: Nach einem plattformübergreifenden Popup-Testfehler wurde die be
 0.6.8 (Initialisierungsreihenfolge): Electron 45.5.0 erzeugt native WebContents auch für OpenURLFromTab. Die ursprüngliche Navigation wird nicht neu ausgelöst. Network.setCookieControls muss vor der Netzfreigabe erfolgreich sein; die Renderer-Antwort auf Network.enable ist danach abzuwarten, weil sie von der ersten Navigation abhängen kann. Die Netzfreigabe bleibt an die registrierte Sitzung und Tab-ID gebunden. Festhängende Initialisierung endet nach 20 Sekunden mit Fehler; keine zeitbasierte Freigabe. Fehlgeschlagene Tabs erhalten keine weiteren Netzwerkanfragen oder Downloads. Die übrige CDP-Initialisierung und Sandbox bleiben aktiv. Keine Domain- oder Zertifikatsausnahmen. Release-Skript verlangt zusätzlich erfolgreiche Browser checks für den exakten Commit.
 
 Version 0.6.9: Originales TMP-Networks-PNG als lokales, mitgeliefertes Asset in der vorhandenen expliziten privacy-ui-Asset-Liste. Keine externen Bildabrufe, keine CSP-Lockerung, keine neuen Berechtigungen oder Änderungen der Navigation und Sitzungsverwaltung.
+
+Version 0.6.10: Der explizite Bild-Sammelmodus speichert ausschließlich begrenzte, bereinigte Medien-URLs im Arbeitsspeicher des aktiven Tabs und der aktuellen Identität. Er scannt die vorhandenen DOM-Bildreferenzen im isolierten Kontext; keine automatische Navigation, keine zusätzlichen Medienabrufe, keine Auswertung versteckter JSON-Daten. Nur beobachtete Instagram-Beitragslinks im selben Dokument sind zusätzlich zum Ausgangspfad zulässig. Vollständige Navigation, Tabwechsel, Identitätswechsel, sensible Seite und Zeitlimit verwerfen die Sammlung. Auto-Senden wird für den Ursprung beim Start deaktiviert. Export nur auf bestätigte Benutzeraktion von der Ausgangsseite über das bestehende HTTP-Ziel und JSON-Schema, ohne Cookies oder Auth-Header. Es gelten weiterhin die Klartextrisiken dieses Dienstes; nur öffentliche Inhalte senden.

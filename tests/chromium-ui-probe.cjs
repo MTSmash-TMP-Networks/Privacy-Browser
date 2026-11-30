@@ -159,6 +159,30 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('go',url+'fresh'),true);
   await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'restore shop tab');
   console.log('PASS local HTML analysis, selector, form count, secret omission and UI');
+  // Exercise the real isolated-world collector and sender against a local
+  // gallery with replaced DOM nodes. The receiver is a test-only in-memory
+  // transport; no request is sent to the real TMP indexer.
+  await cmd('go',url+'scraper-collection');
+  await until(async()=>first.getURL()===url+'scraper-collection'&&!first.isLoading()&&await first.executeJavaScript("!!document.querySelector('#photo')"),'gallery fixture');
+  const {Scraper}=require('./integrations/tmp-scraper/sender.cjs'), galleryTab={contents:first,busy:false,scrapeEpoch:0}, galleryGroup={live:true}, payloads=[];
+  const gallery=new Scraper({current:()=>galleryTab,group:()=>galleryGroup,send:()=>{}},{post:async body=>{payloads.push(JSON.parse(body));return 201;},reset:()=>{}});
+  try{
+    assert.equal(gallery.startCollection(galleryTab),true);
+    await until(()=>gallery.summary().collected===1,'initial gallery image');
+    await first.executeJavaScript("document.querySelector('#photo').outerHTML='<img id=photo src=/photo-b.gif>'");
+    await until(()=>gallery.summary().collected===2,'second gallery image after removing first');
+    await first.executeJavaScript("document.querySelector('#photo').outerHTML='<img id=photo src=/photo-c.gif>'");
+    await until(()=>gallery.summary().collected===3,'third gallery image after removing second');
+    assert.equal(payloads.length,0);
+    assert.equal(await gallery.send(galleryTab,false,false,true),true);
+    assert.deepEqual(payloads[0].image_urls,['photo-a.gif','photo-b.gif','photo-c.gif'].map(p=>url+p));
+    assert.ok(!JSON.stringify(payloads[0]).includes('omit-secret'));
+    assert.ok(!payloads[0].html_content.includes('photo-a.gif'));
+    assert.equal(gallery.summary().collecting,false);
+  }finally{gallery.reset();}
+  await cmd('go',url+'fresh');
+  await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'restore tab after gallery fixture');
+  console.log('PASS local scraper collection retains removed gallery images, deduplicates, filters secrets and sends only on explicit action');
   const pop=await first.executeJavaScript("new Promise(resolve=>{const t=setTimeout(()=>resolve(false),4000);addEventListener('message',e=>{if(e.data==='payment-complete'){clearTimeout(t);resolve(true)}},{once:true});window.open("+JSON.stringify(url.replace('127.0.0.1','localhost')+'popup')+",'_blank')})",true);
   assert.ok(pop,'payment popup and opener');assert.equal((await cmd('snapshot')).tabs.length,3);
   console.log('PASS payment popup');

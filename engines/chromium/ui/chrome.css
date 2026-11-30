@@ -16,3 +16,5 @@
 #loginPrompt{height:29px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--url)}#loginPrompt[hidden]{display:none}#loginPromptText{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;unicode-bidi:plaintext}#browserChrome #loginPrompt button{height:23px;padding:0 9px;border:1px solid var(--line)}#browserChrome #loginPromptSave{background:var(--active);color:var(--panel);font-weight:600}
 
 #certificateWarning{font-size:11px;font-weight:600;color:#b42318;white-space:nowrap;max-width:145px;overflow:hidden;text-overflow:ellipsis} #panel.certWarning{color:#b42318;background:#fce8e6} @media(prefers-color-scheme:dark){#certificateWarning{color:#ffb4ab}}
+
+#scraper[data-collecting=true] #scrapeBadge{background:#087eb7;color:#fff;font-size:9px;max-width:27px;white-space:nowrap;box-shadow:0 0 0 1px var(--bar)}

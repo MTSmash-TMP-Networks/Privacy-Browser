@@ -1,10 +1,12 @@
 'use strict';
 const collect = require('./collect.cjs');
 const {embedAssets}=require('./snapshot.cjs');
+const {ImageCollection,MAX_AGE}=require('./collection.cjs');
 const {webURL, partition, seal} = require('../../network.cjs');
 const ENDPOINT = 'http://tmp-search.de:7001/api/index_full';
 const SCRIPT = '(' + collect.toString() + ')()';
 const VISUAL_SCRIPT = '(' + collect.toString() + ')(true)';
+const IMAGE_SCRIPT = '(' + collect.toString() + ')(false,true)';
 const MAX = 8 * 1024 * 1024;
 // The target is compiled into the trusted process. The page supplies neither the endpoint nor a command.
 function makeTransport(session) {
@@ -29,36 +31,87 @@ function makeTransport(session) {
   };
 }
 class Scraper {
-  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;}
+  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;}
   active(tab) {return !!tab && this.host.current()===tab && !tab.contents.isDestroyed() && this.host.group()?.live;}
   context(tab=this.host.current()) {if(!this.active(tab))return null;return webURL(tab.contents.getURL());}
-  summary() {const url=this.context();return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),busy:!!this.job,message:this.message,http:this.http,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing};}
+  summary() {
+    const url=this.context(),c=this.collection;
+    return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),busy:!!this.job,message:this.message,http:this.http,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
+      collecting:!!c,collected:c?.images.size||0,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited};
+  }
+  stopCollection(){
+    clearTimeout(this.collectionTimer);clearTimeout(this.collectionExpiry);this.collectionTimer=null;this.collectionExpiry=null;this.collection=null;
+  }
+  discardCollection(tab){
+    if(!this.collection||this.collection.tab!==tab||this.job)return false;
+    this.stopCollection();this.host.send();return true;
+  }
+  startCollection(tab){
+    const url=this.context(tab),group=this.host.group();
+    if(!url||tab.busy||this.job||this.collection)return false;
+    this.cancel();this.origins.delete(url.origin);
+    const c=new ImageCollection(tab,group,url);
+    this.collection=c;
+    this.collectionExpiry=setTimeout(()=>{if(this.collection===c){this.cancel();this.host.send();}},MAX_AGE);
+    this.collectionExpiry.unref?.();this.host.send();
+    void this.captureCollection(tab);return true;
+  }
+  collectLater(tab,delay=900){
+    clearTimeout(this.collectionTimer);this.collectionTimer=null;
+    const c=this.collection;if(!c||c.tab!==tab)return;
+    this.collectionTimer=setTimeout(()=>{if(this.collection===c)void this.captureCollection(tab);},delay);
+    this.collectionTimer.unref?.();
+  }
+  async captureCollection(tab){
+    const c=this.collection,url=this.context(tab),epoch=tab?.scrapeEpoch;
+    if(!c||c.tab!==tab)return false;
+    if(!url||this.host.group()!==c.group||!c.permits(url)){this.stopCollection();this.host.send();return false;}
+    if(this.job||tab.busy||c.inFlight){this.collectLater(tab);return false;}
+    c.inFlight=true;
+    const current=()=>this.collection===c&&!this.job&&this.active(tab)&&this.host.group()===c.group&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href;
+    try{
+      const result=await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:IMAGE_SCRIPT}]);
+      if(!current())return false;
+      if(['sensitive','size','page'].includes(result?.error)){this.stopCollection();this.notice(result.error);return false;}
+      const count=c.images.size,limited=c.limited;
+      if(!c.ingest(result,url)){this.stopCollection();this.notice('page');return false;}
+      if(count!==c.images.size||limited!==c.limited)this.host.send();return true;
+    }catch{if(current()){this.stopCollection();this.notice('failed');}return false;}
+    finally{c.inFlight=false;if(this.collection===c&&!this.job)this.collectLater(tab);}
+  }
+  navigation(tab,target,sameDocument){
+    const c=this.collection;
+    this.cancel(!!(sameDocument&&c&&c.tab===tab&&c.permits(target)));
+  }
   notice(message,http=0){this.message=message;this.http=http;this.host.send();}
-  cancel(){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;}
+  cancel(keepCollection=false){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;if(!keepCollection)this.stopCollection();}
   reset(){this.cancel();this.origins.clear();this.last=new WeakMap();this.transport.reset();}
   schedule(tab){
     if (!this.active(tab)) return;
+    if(this.collection){this.collectLater(tab,200);return;}
     clearTimeout(this.timer);this.timer=null;
     const url=this.context(tab),epoch=tab?.scrapeEpoch;
     if(!url || !this.origins.has(url.origin) || tab.busy || this.last.get(tab)===epoch)return;
     this.timer=setTimeout(()=>{if(this.active(tab)&&tab.scrapeEpoch===epoch&&this.origins.has(url.origin))void this.send(tab,true);},1200);
   }
-  auto(tab,origin,on){const url=this.context(tab);if(!url||url.origin!==origin)return false;
+  auto(tab,origin,on){const url=this.context(tab);if(!url||url.origin!==origin||this.collection)return false;
     if(on)this.origins.add(origin);else {this.origins.delete(origin);this.cancel();}
     this.schedule(tab);this.host.send();return true;
   }
-  async send(tab,automatic=false,visual=false){
-    const url=this.context(tab),group=this.host.group(),epoch=tab?.scrapeEpoch;
+  async send(tab,automatic=false,visual=false,collected=false){
+    const url=this.context(tab),group=this.host.group(),epoch=tab?.scrapeEpoch,c=this.collection;
     if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!this.origins.has(url.origin)||this.last.get(tab)===epoch))return false;
-    const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.visual=visual;this.notice('sending');
+    if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||automatic||visual):!!c)return false;
+    const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.visual=visual;this.notice('sending');
     const current=()=>this.active(tab)&&this.host.group()===group&&this.generation===generation&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href&&!controller.signal.aborted;
     const timeout=setTimeout(()=>controller.abort(),20000);
     try{
       const result=await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:visual?VISUAL_SCRIPT:SCRIPT}]);
       if(!current())return false;
-      if(result?.error==='sensitive'||result?.error==='size'||result?.error==='page'){this.notice(result.error);return false;}
+      if(result?.error==='sensitive'||result?.error==='size'||result?.error==='page'){if(collected&&this.collection===c)this.stopCollection();this.notice(result.error);return false;}
       const p=result?.payload;
       if(result?.documentURL!==url.href||!p||webURL(p.url)?.origin!==url.origin||typeof p.html_content!=='string'||typeof p.text_content!=='string'||!Array.isArray(p.image_urls)||!Array.isArray(p.video_urls)){this.notice('page');return false;}
+      if(collected){const merged=c.merge(p.image_urls);p.image_urls=merged.urls;this.limited=merged.limited;}
       if(visual){
         const snapshot=await embedAssets(tab.contents,p.html_content,result.snapshot,current);
         if(!current())return false;
@@ -67,9 +120,9 @@ class Scraper {
       const body=JSON.stringify(p);if(Buffer.byteLength(body)>MAX){this.notice('size');return false;}
       const status=await this.transport.post(body,group,controller.signal);
       if(!current())return false;
-      this.images=p.image_urls.length;this.notice(status>=200&&status<300?'sent':'failed',status);return status>=200&&status<300;
+      const ok=status>=200&&status<300;this.images=p.image_urls.length;if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':'failed',status);return ok;
     }catch{if(this.generation===generation)this.notice('failed');return false;}
-    finally{clearTimeout(timeout);if(this.job===controller){this.job=null;this.host.send();}}
+    finally{clearTimeout(timeout);if(this.job===controller){this.job=null;if(this.collection===c&&c)this.collectLater(tab);this.host.send();}}
   }
 }
 module.exports={Scraper,makeTransport,ENDPOINT};
