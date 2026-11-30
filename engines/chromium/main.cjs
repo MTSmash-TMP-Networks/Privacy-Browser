@@ -43,6 +43,7 @@ const {Scraper,makeTransport}=require('./integrations/tmp-scraper/sender.cjs');
 const {Updater}=require('./updater.cjs');
 const updates=new Updater({app,dialog,shell,window:()=>win,dir:path.join(path.dirname(profileDirectory),'Updates'),de:()=>language().code.startsWith('de')});
 const {showMenu}=require('./menus.cjs');
+const {editingItems,pageItems,saveMhtml}=require('./context-menu.cjs');
 const {renderAbout,ABOUT_ROUTES,ICON}=require('./brand.cjs');
 const {chromeWords}=require('./chrome-words.cjs');
 const {nativeTheme}=require('electron');
@@ -205,14 +206,17 @@ function register(view,grp,pending='',prime=false){
     if(group!==grp)return;if(selected===id)selected=[...grp.tabs.keys()].at(-1)??null;
     if(selected===null&&!rotating&&!win.isDestroyed())win.close();else{layout();send();}
   });
-  wc.on('context-menu',()=>{
-    if(grp!==group||selected!==nativeId)return;
+  wc.on('context-menu',(_event,params)=>{
+    const epoch=t.scrapeEpoch, url=wc.getURL();
+    const currentPage=()=>grp===group&&grp.live&&selected===nativeId&&!panel&&!wc.isDestroyed()&&t.scrapeEpoch===epoch&&wc.getURL()===url;
+    if(!currentPage()||!webURL(url))return;
     const de=app.getLocale().startsWith('de');
-    Menu.buildFromTemplate([
-      {label:de?'Lesezeichen setzen':'Bookmark page',click:()=>void enqueue(()=>tools.command('tool.bookmark'))},
-      {label:de?'Seitenquelltext anzeigen':'View page source',click:()=>tools.show('source')},
-      {label:de?'Videos herunterladen':'Download videos',click:()=>tools.show('videos')}
-    ]).popup({window:win});
+    const items=pageItems(params,{wc,current:currentPage,de,clipboard,
+      newTab:link=>void enqueue(()=>currentPage()&&makeTab(link)),
+      bookmark:()=>void enqueue(()=>currentPage()&&tools.command('tool.bookmark')),
+      source:()=>tools.show('source'),videos:()=>tools.show('videos'),
+      savePage:()=>void saveMhtml({wc,win,dialog,current:currentPage,de})});
+    Menu.buildFromTemplate(items).popup({window:win});
   });
   toolbarKeys(wc);
   async function initialize(){
@@ -358,6 +362,13 @@ Promise.all([app.whenReady(),cleaner]).then(async()=>{
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',e=>e.preventDefault());win.webContents.on('will-attach-webview',e=>e.preventDefault());
 nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='darwin')win.setTitleBarOverlay(overlay());});
+  win.webContents.on('context-menu',(_event,params)=>{
+    const wc=win.webContents;
+    const active=()=>!win.isDestroyed()&&!wc.isDestroyed()&&wc.getURL()===uiURL;
+    if(!active())return;
+    const items=editingItems(params,wc,active,app.getLocale().startsWith('de'));
+    if(items.length)Menu.buildFromTemplate(items).popup({window:win});
+  });
   toolbarKeys(win.webContents);win.on('resize',layout);
   let closing=false;
   win.on('close',event=>{

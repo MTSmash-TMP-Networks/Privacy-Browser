@@ -3,6 +3,7 @@ const collect = require('./collect.cjs');
 const {embedAssets,MAX_HTML}=require('./snapshot.cjs');
 const {cachePreviews,previewFor,buildGallery,insertGallery}=require('./archive.cjs');
 const {ImageCollection,MAX_AGE}=require('./collection.cjs');
+const {ResponseIndex}=require('./response-index.cjs');
 const {webURL, partition, seal} = require('../../network.cjs');
 const ENDPOINT = 'http://tmp-search.de:7001/api/index_full';
 const SCRIPT = '(' + collect.toString() + ')()';
@@ -32,7 +33,7 @@ function makeTransport(session) {
   };
 }
 class Scraper {
-  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;}
+  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;}
   active(tab) {return !!tab && this.host.current()===tab && !tab.contents.isDestroyed() && this.host.group()?.live;}
   context(tab=this.host.current()) {if(!this.active(tab))return null;return webURL(tab.contents.getURL());}
   summary() {
@@ -40,7 +41,9 @@ class Scraper {
     return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),busy:!!this.job,message:this.message,http:this.http,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
       collecting:!!c,collected:c?.images.size||0,cached:c?.previews.size||0,previewLimited:!!c?.previewLimited,archiveEmbedded:this.archiveEmbedded,archiveMissing:this.archiveMissing,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy&&!c.navigating&&!c.flushing),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited,snapshotFallback:this.snapshotFallback};
   }
+  exportHTML(tab){const e=this.lastExport;return e&&this.active(tab)&&!this.job&&e.tab===tab&&e.group===this.host.group()&&e.epoch===tab.scrapeEpoch&&e.url===this.context(tab)?.href?e.html:'';}
   stopCollection(){
+    this.collection?.responseIndex?.close();
     clearTimeout(this.collectionTimer);clearTimeout(this.collectionExpiry);this.collectionTimer=null;this.collectionExpiry=null;this.collection=null;
   }
   discardCollection(tab){
@@ -52,6 +55,7 @@ class Scraper {
     if(!url||tab.busy||this.job||this.collection)return false;
     this.cancel();this.origins.delete(url.origin);
     const c=new ImageCollection(tab,group,url);
+    c.responseIndex=new ResponseIndex(tab.contents.debugger);
     this.collection=c;
     this.collectionExpiry=setTimeout(()=>{if(this.collection===c){this.cancel();this.host.send();}},MAX_AGE);
     this.collectionExpiry.unref?.();this.host.send();
@@ -93,7 +97,7 @@ class Scraper {
     // Preserve its active observation window; unrelated navigation still cancels it.
     if(keep&&sameDocument&&!this.job&&!c.flushing&&c.sameCarousel(this.context(tab),target))return;
     this.cancel(keep);
-    if(keep){clearTimeout(this.collectionTimer);this.collectionTimer=null;c.navigating=true;}
+    if(keep){if(!sameDocument)c.responseIndex?.clear();clearTimeout(this.collectionTimer);this.collectionTimer=null;c.navigating=true;}
   }
   navigationCommitted(tab,target){
     const c=this.collection;if(!c||c.tab!==tab)return;
@@ -101,7 +105,7 @@ class Scraper {
     c.navigating=false;this.collectLater(tab,75);this.host.send();
   }
   notice(message,http=0){this.message=message;this.http=http;this.host.send();}
-  cancel(keepCollection=false){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;if(!keepCollection)this.stopCollection();}
+  cancel(keepCollection=false){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;if(!keepCollection)this.stopCollection();}
   reset(){this.cancel();this.origins.clear();this.last=new WeakMap();this.transport.reset();}
   schedule(tab){
     if (!this.active(tab)) return;
@@ -128,7 +132,7 @@ class Scraper {
       finally{c.flushing=false;}
       if(this.collection!==c||this.generation!==before||this.job||c.navigating||tab.busy||tab.scrapeEpoch!==epoch||this.context(tab)?.href!==url.href){if(this.collection===c)this.collectLater(tab);this.host.send();return false;}
     }
-    const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.visual=visual;this.notice('sending');
+    const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.visual=visual;this.notice('sending');
     const current=()=>this.active(tab)&&this.host.group()===group&&this.generation===generation&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href&&!controller.signal.aborted;
     const timeout=setTimeout(()=>controller.abort(),20000);
     try{
@@ -169,7 +173,9 @@ class Scraper {
       }
       const status=await this.transport.post(body,group,controller.signal);
       if(!current())return false;
-      const ok=status>=200&&status<300;this.images=p.image_urls.length;if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':'failed',status);return ok;
+      const ok=status>=200&&status<300;this.images=p.image_urls.length;
+      if(ok&&!automatic&&visual)this.lastExport={tab,group,epoch,url:url.href,html:p.html_content};
+      if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':'failed',status);return ok;
     }catch{if(this.generation===generation)this.notice('failed');return false;}
     finally{clearTimeout(timeout);if(this.job===controller){this.job=null;if(this.collection===c&&c)this.collectLater(tab);this.host.send();}}
   }

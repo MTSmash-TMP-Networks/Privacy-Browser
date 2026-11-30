@@ -1,5 +1,6 @@
 'use strict';
 const {Menu,dialog}=require('electron');
+const fs=require('node:fs');
 const {ENDPOINT}=require('./integrations/tmp-scraper/sender.cjs');
 const menuKeys=['file','edit','view','history','bookmarks','profile','tools','help'];
 function showMenu(id,pos,h){
@@ -53,6 +54,13 @@ function showMenu(id,pos,h){
   if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
   if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Offline-Galerie: ':'Offline gallery: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
   if(sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
+  if(sc.message==='sent'&&scraper.exportHTML(tab))scr.push(item(de?'Gesendete HTML-Kopie lokal speichern …':'Save sent HTML copy locally …',async()=>{
+    if(!current()||tab.scrapeEpoch!==h.epoch)return;
+    const html=scraper.exportHTML(tab);if(!html)return;
+    const choice=await dialog.showSaveDialog(win,{title:de?'Gesendete Offline-Kopie speichern':'Save sent offline copy',defaultPath:'TMP-Snapshot.html',filters:[{name:'HTML',extensions:['html']}],properties:['showOverwriteConfirmation']});
+    if(choice.canceled||!choice.filePath||!current()||tab.scrapeEpoch!==h.epoch||scraper.exportHTML(tab)!==html)return;
+    try{await fs.promises.writeFile(choice.filePath,html,'utf8');}catch{await dialog.showMessageBox(win,{type:'error',message:de?'HTML-Kopie konnte nicht gespeichert werden.':'Could not save HTML copy.'});}
+  }));
   const bookmarkItems=bm.slice(0,60).map(b=>run((b.title||b.url).slice(0,95).replaceAll('&','&&'),'go',b.url));
   const groups={
     file:[run(l.newTab,'new'),run(de?'Startseite':'Home page','home'),item(de?'Adresse öffnen…':'Open address…',focusAddress),run(l.closeTab,'close'),sep,run(de?'Drucken…':'Print…','print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],

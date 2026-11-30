@@ -186,6 +186,8 @@ test('offline gallery keeps previews of 77 already loaded images across DOM repl
   assert.equal((sent[0].html_content.match(/data:image\/gif;base64,/g)||[]).length,77);
   assert.match(sent[0].html_content,/77 \/ 77 Offline-Vorschaubilder/);
   assert.equal(s.summary().archiveEmbedded,77);assert.equal(s.summary().archiveMissing,0);
+  assert.equal(s.exportHTML(tab),sent[0].html_content);
+  s.cancel();assert.equal(s.exportHTML(tab),'');
   assert.equal(s.summary().collecting,false);
 });
 test('preview cache uses loaded variants only, rejects private URLs and never reads missing or unrelated resources',async()=>{
@@ -202,4 +204,31 @@ test('preview cache uses loaded variants only, rejects private URLs and never re
   assert.deepEqual(calls,[small]);assert.equal(c.previews.size,1);
   assert.equal(previewFor(c,small),previewFor(c,large));
   assert.equal(previewFor(c,secret),'');assert.equal(previewFor(c,missing),'');
+});
+
+test('only approved loaded image responses can supply previews when resource-tree reads fail',async()=>{
+  const {EventEmitter}=require('node:events');
+  const {ResponseIndex}=require('../engines/chromium/integrations/tmp-scraper/response-index.cjs');
+  const {cachePreviews,insertGallery}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
+  const gif='R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const c=new ImageCollection({}, {},home),dbg=new EventEmitter(),calls=[];
+  c.responseIndex=new ResponseIndex(dbg);
+  function request(id,url,frame='main',method='GET',sessionId=''){
+    dbg.emit('message',{},'Network.requestWillBeSent',{requestId:id,type:'Image',frameId:frame,request:{url,method}},sessionId);
+    dbg.emit('message',{},'Network.responseReceived',{requestId:id,type:'Image',frameId:frame,response:{url,status:200,mimeType:'image/gif'}},sessionId);
+    dbg.emit('message',{},'Network.loadingFinished',{requestId:id,encodedDataLength:42},sessionId);
+  }
+  const good=image(1),other=image(2),postUrl=image(3),child=image(4),privateURL=image(5)+'?token=secret',unobserved=image(6);
+  c.ingest(row(home,[good,other,postUrl,child,privateURL]),home);
+  request('good',good);request('other',other,'subframe');request('post',postUrl,'main','POST');request('child',child,'main','GET','subsession');request('private',privateURL);request('unobserved',unobserved);
+  dbg.sendCommand=async(name,arg)=>{
+    if(name==='Page.getResourceTree')throw Error('unavailable');
+    if(name==='Page.getFrameTree')return {frameTree:{frame:{id:'main',url:home}}};
+    assert.equal(name,'Network.getResponseBody');calls.push(arg.requestId);return {base64Encoded:true,body:gif};
+  };
+  await cachePreviews({getURL:()=>home,debugger:dbg},c,[good,other,postUrl,child,privateURL,unobserved].map(key=>({key,source:key})),()=>true);
+  assert.deepEqual(calls,['good']);assert.equal(c.previews.size,1);
+  c.responseIndex.close();assert.equal(dbg.listenerCount('message'),0);assert.equal(c.responseIndex.lookup(good,'main'),'');
+  const html=insertGallery('<html><body class="fixed"><main>original</main></body></html>','<section id="pb-collected-gallery">images</section>');
+  assert.ok(html.indexOf('images')<html.indexOf('original'));assert.match(html,/overflow:visible!important/);
 });

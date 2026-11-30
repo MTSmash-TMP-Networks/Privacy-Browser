@@ -37,25 +37,40 @@ async function cachePreviews(wc,c,refs,current){
     if(!current()||tree.frame.url!==wc.getURL())return;
     frame=tree.frame;
     resources=new Map((tree.resources||[]).filter(r=>r.type==='Image'&&/^image\//i.test(r.mimeType||'')&&!r.failed&&!r.canceled&&(!Number.isFinite(r.contentSize)||r.contentSize<=MAX_FILE)).map(r=>[r.url,r]));
-  }catch{return;}
+  }catch{
+    try{
+      const tree=(await wc.debugger.sendCommand('Page.getFrameTree')).frameTree;
+      if(!current()||tree.frame.url!==wc.getURL())return;
+      frame=tree.frame;resources=new Map();
+    }catch{return;}
+  }
   const candidates=new Map();
   for(const ref of refs){
     const key=imageURL(ref?.key),source=imageURL(ref?.source);
     if(!key||!source||!c.images.has(key)||c.previews.has(key)||candidates.has(key))continue;
     // A preferred variant may not be loaded; never fetch it. The visible
     // rendition remains associated with the preferred link for offline replay.
-    const actual=resources.has(key)?key:resources.has(source)?source:'';
+    const available=url=>resources.has(url)||!!c.responseIndex?.lookup(url,frame.id);
+    const actual=available(key)?key:available(source)?source:'';
     if(actual)candidates.set(key,actual);
   }
   const rows=[...candidates].slice(0,MAX_PER_SCAN);
   for(let i=0;i<rows.length;i+=4){
     if(!current()||wc.getURL()!==frame.url)return;
     const values=await Promise.all(rows.slice(i,i+4).map(async([key,source])=>{
-      try{
+      let data='';
+      if(resources.has(source))try{
         const result=await wc.debugger.sendCommand('Page.getResourceContent',{frameId:frame.id,url:source});
-        const data=result.base64Encoded?thumbnail(raster(result.content)):'';
-        return {key,source,data};
-      }catch{return {key,source,data:''};}
+        if(result.base64Encoded)data=thumbnail(raster(result.content));
+      }catch{}
+      if(!data&&current()&&wc.getURL()===frame.url){
+        const requestId=c.responseIndex?.lookup(source,frame.id);
+        if(requestId)try{
+          const result=await wc.debugger.sendCommand('Network.getResponseBody',{requestId});
+          if(result.base64Encoded)data=thumbnail(raster(result.body));
+        }catch{}
+      }
+      return {key,source,data};
     }));
     if(!current()||wc.getURL()!==frame.url)return;
     for(const {key,source,data} of values){
@@ -87,9 +102,12 @@ function buildGallery(c,urls,budget){
 }
 function insertGallery(html,gallery){
   if(!gallery)return html;
-  const lower=html.toLowerCase();
-  let at=lower.lastIndexOf('</body>');
-  if(at<0)at=lower.lastIndexOf('</html>');
-  return at<0?html+gallery:html.slice(0,at)+gallery+html.slice(at);
+  // Instagram and other apps can freeze body scrolling or keep the
+  // document in a fixed-height flex container. Put the independent gallery
+  // first and restore scrolling on the offline copy, not on the live page.
+  const layout='<style>html,body{height:auto!important;max-height:none!important;overflow:visible!important;display:block!important}#pb-collected-gallery{position:relative!important;z-index:2147483647!important;display:block!important;overflow:visible!important;height:auto!important;min-height:0!important;max-height:none!important}</style>';
+  const body=/<body(?:\s[^>]*)?>/i.exec(html);
+  if(body){const at=body.index+body[0].length;return html.slice(0,at)+layout+gallery+html.slice(at);}
+  return layout+gallery+html;
 }
 module.exports={cachePreviews,previewFor,buildGallery,insertGallery,MAX_CACHE,MAX_PREVIEW,MAX_HTML};
