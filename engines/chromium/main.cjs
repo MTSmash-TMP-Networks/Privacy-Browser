@@ -48,11 +48,20 @@ const {ClipboardWriteGate,mouseActivation,keyActivation}=require('./clipboard-po
 const {renderAbout,ABOUT_ROUTES,ICON}=require('./brand.cjs');
 const {chromeWords}=require('./chrome-words.cjs');
 const {nativeTheme}=require('electron');
-const {cachedIcon}=require('./favicon.cjs');
+const {loadIcon}=require('./favicon.cjs');
+const {chooseDefault,externalLinks}=require('./default-browser.cjs');
 const scraper=new Scraper({current,group:()=>group,send},makeTransport(session));
 const seals={sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,
   webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,devTools:false,spellcheck:false,navigateOnDragDrop:false,safeDialogs:true};
 let win,aboutWindow=null,group=null,selected=null,panel=false,timer=null,rotating=false,serial=Promise.resolve();
+let linkReady=false;const pendingLinks=externalLinks(process.argv.slice(1));
+// macOS can deliver a URL before ready. The installed native launcher also
+// forwards its initial Apple Event URLs as ordinary validated arguments.
+app.on('open-url',(event,raw)=>{
+  event.preventDefault();const url=webURL(raw)?.href;if(!url)return;
+  if(!linkReady){if(pendingLinks.length<16&&!pendingLinks.includes(url))pendingLinks.push(url);return;}
+  if(group?.live&&win&&!win.isDestroyed())void enqueue(async()=>{if(!group?.live)return false;const ok=await makeTab(url);if(ok){win.show();win.focus();}return ok;});
+});
 function enqueue(fn) {const result=serial.then(fn); serial=result.catch(()=>{});return result;}
 function current(){return group?.tabs.get(selected);}
 const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()=>win,send,visible:()=>!panel,
@@ -178,16 +187,24 @@ function register(view,grp,pending='',prime=false){
   const nativeId=wc.id;t.docs=new Documents(wc,()=>tools.downloads.cancelTab(t));
   wc.on('dom-ready',()=>tools.configureTab(t));
   grp.tabs.set(wc.id,t);win.contentView.addChildView(view);wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
-  wc.on('page-favicon-updated',async(_event,list)=>{const epoch=t.scrapeEpoch;try{const icon=await cachedIcon(wc,list);if(epoch===t.scrapeEpoch&&icon&&grp===group&&!wc.isDestroyed()){t.icon=icon;send();}}catch{}});
+  let iconCandidates=[],iconJob=null,iconAttempts=0;
+  function refreshIcon(){
+    if(wc.isDestroyed()||t.busy||t.icon||iconJob||iconAttempts>=2||!webURL(wc.getURL())||grp!==group||!grp.live)return;
+    const epoch=t.scrapeEpoch,url=wc.getURL(),valid=()=>grp===group&&grp.live&&!wc.isDestroyed()&&t.scrapeEpoch===epoch&&wc.getURL()===url;
+    iconAttempts++;
+    const job=loadIcon(wc,iconCandidates,valid).then(icon=>{if(icon&&valid()){t.icon=icon;send();}}).catch(()=>{});
+    iconJob=job;void job.finally(()=>{if(iconJob===job){iconJob=null;if(valid()&&!t.icon&&iconAttempts<2&&iconCandidates.length)refreshIcon();}});
+  }
+  wc.on('page-favicon-updated',(_event,list)=>{if(Array.isArray(list))iconCandidates=list.slice(0,12);refreshIcon();});
   function changed(url){if(grp!==group||wc.isDestroyed())return;tools.navigation(t,url);if(webURL(url)){t.url=url;t.pending=url;tools.visit(t,url);grp.origins.add(new URL(url).origin);const host=trustedHost(url);if(host&&!grp.unsafeHosts.has(host)){grp.trustedHosts.add(host);if(grp.trustedHosts.size>2000)grp.trustedHosts.delete(grp.trustedHosts.values().next().value);}t.certWarning=grp.unsafeHosts.has(host)?new URL(url).origin:'';tools.siteSessions.schedule(grp);}layout();send();}
   wc.on('did-start-navigation',(_e,details,_same,mainFrame)=>{
     const main=typeof details==='object'?details?.isMainFrame:typeof mainFrame==='boolean'?mainFrame:_e.isMainFrame;
-    if(main){t.clipboardGate.clear();t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.navigation(t,target,!!(details?.isSameDocument??_same??_e.isSameDocument));}
+    if(main){t.clipboardGate.clear();t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument)){t.icon='';iconCandidates=[];iconAttempts=0;iconJob=null;}if(current()===t)scraper.navigation(t,target,!!(details?.isSameDocument??_same??_e.isSameDocument));}
   });
   wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame){const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(current()===t&&scraper.collection)scraper.navigation(t,target,false);}});
   wc.on('did-navigate',(_e,url)=>{changed(url);if(current()===t)scraper.navigationCommitted(t,url);});wc.on('did-navigate-in-page',(_e,url,main)=>{if(main){changed(url);if(current()===t)scraper.navigationCommitted(t,url);scraper.schedule(t);}});
   wc.on('page-title-updated',(_e,title)=>{t.title=title.slice(0,180);send();});
-  wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);});
+  wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);refreshIcon();});
   wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){if(current()===t&&scraper.collection)scraper.cancel();t.downloadIssue={...(t.downloadIssue||{}),code};t.status='failed';t.busy=false;send();}});
   wc.on('render-process-gone',()=>{t.clipboardGate.clear();if(current()===t)scraper.cancel();tools.clearLoginStep(t);t.status='failed';t.busy=false;send();});
   wc.on('will-attach-webview',e=>e.preventDefault());
@@ -269,6 +286,7 @@ async function command(action,arg){
     if(navHeight!==arg){navHeight=arg;layout();}return true;
   }
   if(action==='about')return openAbout();
+  if(action==='defaultBrowser')return chooseDefault({dialog,shell,win,de:language().code.startsWith('de')});
   if(action==='confirmRotate'){win.webContents.send('rotate-confirm');return true;}
   if(typeof action==='string'&&action.startsWith('menu.')){
     const lang=language(), words=chromeWords(lang.code), extra=lang.labels;
@@ -393,8 +411,9 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
     return enqueue(()=>command(action,arg));
   });
   await startGroup();
-  const initial=process.argv.slice(1).find(raw=>webURL(raw));
-  await makeTab(initial||'');await win.loadURL(uiURL);armRotation();updates.arm();
+  await makeTab(pendingLinks.shift()||'');await win.loadURL(uiURL);
+  for(const url of pendingLinks.splice(0))await makeTab(url);
+  linkReady=true;armRotation();updates.arm();
 }).catch(error=>{console.error('Privacy Browser startup:',error.message);app.exit(1);});
 app.on('window-all-closed',()=>app.quit());
 app.on('certificate-error',(e,wc,url,error,cert,reply,isMainFrame)=>{

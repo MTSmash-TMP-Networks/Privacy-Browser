@@ -10,6 +10,9 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#import <Cocoa/Cocoa.h>
+#include <string>
+#include <vector>
 
 #ifndef APP_SHA256
 #error Supply the SHA-256 digest of the application archive at build time.
@@ -32,7 +35,43 @@ static bool checked(const char *archive) {
     for (size_t i=0; i<sizeof digest; ++i) snprintf(hex+2*i, 3, "%02x", digest[i]);
     return strcmp(hex, APP_SHA256) == 0;
 }
-int main() {
+// LaunchServices delivers web URLs as Apple Events to the outer signed
+// application, not as argv to the nested vendor Electron executable.
+// Collect initial events in the actual app bundle before exec handover.
+static bool webLink(const char *s) {
+    if (!s) return false;
+    size_t n = strlen(s);
+    if (n == 0 || n > 8192) return false;
+    if (strncmp(s,"https://",8) && strncmp(s,"http://",7)) return false;
+    for (size_t i=0;i<n;++i) if ((unsigned char)s[i] <= 0x20 || s[i]=='\\') return false;
+    return true;
+}
+@interface PBLaunchDelegate : NSObject <NSApplicationDelegate> {
+@public
+    std::vector<std::string> urls;
+}
+- (void)finishHandover:(NSTimer *)timer;
+@end
+@implementation PBLaunchDelegate
+- (void)application:(NSApplication *)app openURLs:(NSArray<NSURL *> *)values {
+    (void)app;
+    for (NSURL *url in values) {
+        const char *value = [[url absoluteString] UTF8String];
+        if (urls.size()<16 && webLink(value)) urls.emplace_back(value);
+    }
+}
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+    (void)notification;
+    [NSTimer scheduledTimerWithTimeInterval:0.6 target:self selector:@selector(finishHandover:) userInfo:nil repeats:NO];
+}
+- (void)finishHandover:(NSTimer *)timer {
+    (void)timer;
+    [NSApp stop:nil];
+    NSEvent *wake=[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0];
+    [NSApp postEvent:wake atStart:YES];
+}
+@end
+int main(int argc, char **argv) {
     char raw[PATH_MAX], self[PATH_MAX], archive[PATH_MAX], runtime[PATH_MAX];
     uint32_t n = sizeof raw;
     if (_NSGetExecutablePath(raw, &n) || !realpath(raw,self)) return 1;
@@ -45,6 +84,22 @@ int main() {
     const char *vars[]={"ELECTRON_RUN_AS_NODE","ELECTRON_ENABLE_LOGGING","ELECTRON_ENABLE_STACK_DUMPING",
                        "NODE_OPTIONS","NODE_PATH","NODE_EXTRA_CA_CERTS","SSLKEYLOGFILE","DYLD_INSERT_LIBRARIES","DYLD_LIBRARY_PATH","DYLD_FRAMEWORK_PATH"};
     for (auto name:vars) unsetenv(name);
-    execl(runtime,runtime,archive,(char*)nullptr);
+    std::vector<std::string> links;
+    for(int i=1;i<argc&&links.size()<16;++i)if(webLink(argv[i]))links.emplace_back(argv[i]);
+    @autoreleasepool {
+        if(links.empty()) {
+            NSApplication *application=[NSApplication sharedApplication];
+            PBLaunchDelegate *delegate=[[PBLaunchDelegate alloc] init];
+            [application setDelegate:delegate];
+            [application run];
+            links=delegate->urls;
+            [application setDelegate:nil];
+            [delegate release];
+        }
+    }
+    std::vector<char *> args{runtime,archive};
+    for(auto &url:links)args.push_back(url.data());
+    args.push_back(nullptr);
+    execv(runtime,args.data());
     return 1;
 }

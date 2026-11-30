@@ -55,7 +55,7 @@ def shop():
             elif p=='/embed':self.reply('<script>document.cookie="third=plain; SameSite=None; Secure";document.cookie="part=embed; Partitioned; SameSite=None; Secure";parent.postMessage({ok:true,jar:document.cookie},"'+a+'")</script>')
             elif p=='/popup':self.reply('<title>Payment return</title><script>if(opener)opener.postMessage("payment-complete","'+a+'")</script>')
             elif p=='/end':self.reply('<title>Order complete</title><p>Order complete</p>')
-            elif p=='/fresh':self.reply('<title>New identity</title>')
+            elif p=='/fresh':self.reply('<title>New identity</title><link rel="icon" type="image/gif" href="/site-icon.gif">')
             # Model a first-use external Verify link with a process boundary,
             # no opener and a redirect before the destination document.
             elif p=='/verify-start':self.reply('<!doctype html><title>Verify start</title><a id="verify" target="_blank" rel="noopener" href="'+b+'/verify-hop">Verify</a><a id="verify-download" target="_blank" rel="noopener noreferrer" href="'+b+'/verify-download-hop">Download</a>')

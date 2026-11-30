@@ -129,9 +129,13 @@ test('HTML bookmark import decodes exported titles, deduplicates URLs and exclud
 test('favicon can use a local raster and never fetches arbitrary image URLs from the trusted UI',async()=>{
   const image=fs.readFileSync(path.join(root,'ui/tmp-scraper.png')).toString('base64');assert.ok(raster(image).startsWith('data:image/png;base64,'));
   assert.equal(raster(Buffer.from('<svg/>').toString('base64')),'');
-  const methods=[];const wc={isDestroyed:()=>false,getURL:()=>'https://one.example/',debugger:{async sendCommand(name){methods.push(name);return name==='Page.getFrameTree'?{frameTree:{frame:{id:'root'}}}:{content:image,base64Encoded:true};}}};
-  assert.equal(await cachedIcon(wc,['https://two.example/pixel']),'');assert.deepEqual(methods,['Page.getFrameTree']);
-  assert.ok((await cachedIcon(wc,['https://one.example/favicon.png'])).startsWith('data:image/png;'));assert.equal(methods.at(-1),'Page.getResourceContent');
+  const methods=[],urls=['https://one.example/favicon.png','https://cdn.example/icon.png'];
+  const wc={isDestroyed:()=>false,getURL:()=>'https://one.example/',debugger:{async sendCommand(name){
+    methods.push(name);return name==='Page.getResourceTree'?{frameTree:{frame:{id:'root',url:'https://one.example/'},resources:urls.map(url=>({type:'Image',url}))}}:{content:image,base64Encoded:true};
+  }}};
+  assert.equal(await cachedIcon(wc,['https://two.example/pixel']),'');assert.deepEqual(methods,['Page.getResourceTree']);
+  for(const url of urls)assert.ok((await cachedIcon(wc,[url])).startsWith('data:image/png;'));
+  assert.equal(methods.at(-1),'Page.getResourceContent');
 });
 
 test('visual snapshot embeds only allowlisted loaded raster resources; never fetches private URLs',async()=>{

@@ -49,6 +49,9 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());
+  await until(async()=>{const s=await cmd('snapshot');return s.tabs.find(t=>t.id===first.id)?.icon?.startsWith('data:image/');},'site favicon from protected guest');
+  await until(()=>win.webContents.executeJavaScript("!!document.querySelector('.tab.active .siteIcon')?.naturalWidth"),'site favicon visible on tab');
+  console.log('PASS favicon loaded in guest and displayed in tab');
   // A loopback fixture is a secure context. Use native mouse events, not
   // a synthetic DOM click or a privileged JS gesture bypass.
   win.focus();first.focus();
