@@ -157,7 +157,21 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   // between polls. The observer is disconnected before returning; no resident
   // page instrumentation, auto-clicks, extra requests or hidden JSON access.
   if(imagesOnly){
-    const post_paths=new Set();
+    const post_paths=new Set(),imageRefs=new Map();
+    let refBytes=0;
+    // Associate a preferred URL with the image actually displayed by this
+    // element. An unloaded high-resolution variant is still only a link.
+    function remember(key,raw){
+      const source=safeURL(raw,true);
+      if(!key||!source||placeholder(source)||!images.has(key)||imageRefs.has(key))return;
+      const size=key.length+source.length+16;
+      if(imageRefs.size>=MAX_IMAGES||refBytes+size>2*1024*1024){limited=true;return;}
+      imageRefs.set(key,source);refBytes+=size;
+    }
+    function inspectImg(img){
+      const key=addImage(chooseImage(img,true));
+      if(img.complete&&img.naturalWidth>2&&img.naturalHeight>2&&img.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}))remember(key,img.currentSrc);
+    }
     const metaSelector='meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]';
     const bgAttrs=['data-bg','data-background-image','data-lazy-background','data-background','data-bg-src'];
     const cssSelector='[style*="background" i],[role="img"],[class*="photo" i],[class*="image" i],[class*="thumb" i],[class*="gallery" i],'+bgAttrs.map(a=>'['+a+']').join(',');
@@ -172,9 +186,9 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     function inspect(node){
       if(!node||node.nodeType!==1||!node.isConnected||node.closest(excluded))return;
       if(++work>workLimit){limited=true;return;}
-      if(node.localName==='img')addImage(chooseImage(node,true));
+      if(node.localName==='img')inspectImg(node);
       else if(node.localName==='source'&&node.parentElement?.localName==='picture'){
-        const img=node.parentElement.querySelector('img');if(img&&!img.closest(excluded))addImage(chooseImage(img,true));
+        const img=node.parentElement.querySelector('img');if(img&&!img.closest(excluded))inspectImg(img);
       }else if(node.localName==='image'&&node.namespaceURI==='http://www.w3.org/2000/svg')addImage(node.getAttribute('href')||node.getAttribute('xlink:href'));
       else if(node.localName==='video')addImage(node.getAttribute('poster'));
       if(ig&&node.localName==='a'&&post_paths.size<1024){
@@ -193,7 +207,8 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       if(css.length>65536){limited=true;return;}
       for(const m of css.matchAll(cssURL)){
         const value=(m[1]??m[2]??m[3]).trim().replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi,(_,hex,c)=>hex?String.fromCodePoint(Math.min(parseInt(hex,16)||0xfffd,0x10ffff)):c);
-        addImage(value);
+        const key=addImage(value);
+        if(style.backgroundImage.includes(value)&&node.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}))remember(key,value);
       }
     }
     function scan(node){
@@ -212,7 +227,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       }
     }
     function result(){
-      return invalid?{error:invalid}:{documentURL:here,image_urls:[...images],post_paths:[...post_paths],limited:limited||imageLimited||images.size>=MAX_IMAGES};
+      return invalid?{error:invalid}:{documentURL:here,image_urls:[...images],image_refs:[...imageRefs].map(([key,source])=>({key,source})),post_paths:[...post_paths],limited:limited||imageLimited||images.size>=MAX_IMAGES};
     }
     if(!valid())return result();
     // Only scan connected, eligible nodes. In particular never use detached

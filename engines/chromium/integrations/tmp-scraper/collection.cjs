@@ -24,7 +24,7 @@ class ImageCollection {
   constructor(tab,group,raw){
     const u=webURL(String(raw));if(!u)throw Error('invalid collection origin');
     this.tab=tab;this.group=group;this.origin=u.origin;this.home=urlKey(u);this.profile=profilePath(u);this.post=instagram(u)&&postPath.test(pathKey(u));
-    this.images=new Set();this.posts=new Set();this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
+    this.images=new Set();this.posts=new Set();this.previews=new Map();this.previewSources=new Map();this.previewBytes=0;this.previewLimited=false;this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
   }
   atHome(raw){const u=webURL(String(raw));return !!u&&urlKey(u)===this.home;}
   permits(raw){
@@ -55,4 +55,4 @@ class ImageCollection {
     return {urls:[...state.images],limited:state.limited};
   }
 }
-module.exports={ImageCollection,MAX_AGE,MAX_IMAGES,MAX_BYTES};
+module.exports={ImageCollection,MAX_AGE,MAX_IMAGES,MAX_BYTES,imageURL};

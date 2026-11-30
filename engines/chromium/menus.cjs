@@ -29,20 +29,21 @@ function showMenu(id,pos,h){
       if(!current()||tab.scrapeEpoch!==h.epoch)return;
       const result=await dialog.showMessageBox(win,{type:'info',title:'TMP Scraper Sender',
         message:de?'Bilder lokal sammeln?':'Collect images locally?',
-        detail:de?'Nur öffentliche Inhalte verwenden. Scrolle durch das Profil und öffne Galeriebilder selbst. Der Zähler merkt sich die erkannten Bild-URLs für bis zu 20 Minuten, möglichst in hoher Auflösung. Keine automatischen Seitenaufrufe oder Übertragungen; der Automodus für diese Website wird ausgeschaltet. Bereits erkannte Instagram-Beiträge des Ausgangsprofils bleiben auch beim vollständigen Öffnen in der Sammlung. Zum Senden zum Ausgangsprofil zurückkehren. Andere Seiten, Tabwechsel oder Identitätswechsel verwerfen die Sammlung.':'Use public content only. Scroll through the profile and open gallery images yourself. Detected image URLs stay in memory for up to 20 minutes, in higher resolution where available. No automatic page visits or transfers; auto-send for this site is turned off. Previously observed linked Instagram posts remain in the collection even after full navigation. Return to the starting profile to send. Other pages, tab or identity changes discard the collection.',
+        detail:de?'Nur öffentliche Inhalte verwenden. Scrolle durch das Profil und öffne Galeriebilder selbst. Der Sammler merkt sich die Bild-URLs und lokal verfügbare Vorschaubilder für bis zu 20 Minuten. Nur bereits geladene Bilddaten werden ohne zusätzliche Seitenabrufe gespeichert. Keine automatischen Seitenaufrufe oder Übertragungen; der Automodus für diese Website wird ausgeschaltet. Bereits erkannte Instagram-Beiträge des Ausgangsprofils bleiben auch beim vollständigen Öffnen in der Sammlung. Zum Senden zum Ausgangsprofil zurückkehren. Andere Seiten, Tabwechsel oder Identitätswechsel verwerfen die Sammlung.':'Use public content only. Scroll through the profile and open gallery images yourself. Detected image URLs and locally available previews stay in memory for up to 20 minutes. Only already loaded images are stored without additional requests. No automatic page visits or transfers; auto-send for this site is turned off. Previously observed linked Instagram posts remain in the collection even after full navigation. Return to the starting profile to send. Other pages, tab or identity changes discard the collection.',
         buttons:de?['Abbrechen','Sammeln starten']:['Cancel','Start collecting'],defaultId:0,cancelId:0});
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)scraper.startCollection(tab);
     },sc.available&&!sc.busy&&!tab?.busy));
   }else{
     scr.push({label:(de?'Gesammelte Bild-URLs: ':'Collected image URLs: ')+sc.collected+(sc.collectionLimited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
+    scr.push({label:(de?'Offline-Vorschaubilder gespeichert: ':'Offline previews cached: ')+sc.cached+(sc.previewLimited?(de?' (Speicherlimit)':' (cache limit)'):''),enabled:false});
     if(sc.collectionReturn)scr.push({label:de?'Zum Ausgangsprofil zurückkehren, um zu senden':'Return to the starting page to send',enabled:false});
     scr.push(item(de?'Sammlung an TMP Scraper senden …':'Send collection to TMP Scraper …',async()=>{
       const collection=scraper.collection;
       if(!current()||tab.scrapeEpoch!==h.epoch||!collection)return;
       const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',
         message:de?'Gesammelte Bilder und Ausgangsseite übertragen?':'Send collected images and starting page?',
-        detail:(de?'Bisher gesammelte Bild-URLs: ':'Image URLs collected so far: ')+collection.images.size+
-          (de?'. Die Bild-URLs und die visuelle Kopie der Ausgangsseite (soweit verfügbar) werden über unverschlüsseltes HTTP an ':'. Image URLs and the visual copy of the starting page (where available) will be sent over unencrypted HTTP to ')+ENDPOINT+(de?'. Nur öffentliche Inhalte ohne vertrauliche Daten senden.':'. Send only public content without confidential data.'),
+        detail:(de?'Bisher gesammelte Bild-URLs: ':'Image URLs collected so far: ')+collection.images.size+(de?' · Lokal gespeicherte Vorschaubilder: ':' · Cached previews: ')+collection.previews.size+
+          (de?'. Die Bild-URLs und die visuelle Kopie der Ausgangsseite mit einer Galerie gespeicherter Vorschaubilder (soweit verfügbar) werden über unverschlüsseltes HTTP an ':'. Image URLs and the visual copy of the starting page with a gallery of cached previews (where available) will be sent over unencrypted HTTP to ')+ENDPOINT+(de?'. Nur öffentliche Inhalte ohne vertrauliche Daten senden.':'. Send only public content without confidential data.'),
         buttons:de?['Abbrechen','Sammlung senden']:['Cancel','Send collection'],defaultId:0,cancelId:0});
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch&&scraper.collection===collection)void scraper.send(tab,false,true,true);
     },sc.collectionReady),item(de?'Sammlung verwerfen':'Discard collection',()=>{if(current())scraper.discardCollection(tab);},!sc.busy));
@@ -50,6 +51,7 @@ function showMenu(id,pos,h){
   if(sc.message&&l[sc.message])scr.push(sep,{label:l[sc.message]+(sc.http?' ('+sc.http+')':''),enabled:false});
   if(sc.message==='sent')scr.push({label:(de?'Bild-URLs gesendet: ':'Image URLs sent: ')+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
   if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
+  if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Offline-Galerie: ':'Offline gallery: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
   if(sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
   const bookmarkItems=bm.slice(0,60).map(b=>run((b.title||b.url).slice(0,95).replaceAll('&','&&'),'go',b.url));
   const groups={

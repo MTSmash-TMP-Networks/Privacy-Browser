@@ -1,0 +1,9 @@
+# Privacy Browser 0.6.13
+
+## TMP Scraper – bereits geladene Bilder in der Offline-Kopie
+
+- Der ausdrücklich gestartete Bildsammler speichert neben den URLs lokal verfügbare Raster-Vorschaubilder aus dem Hauptdokument im Arbeitsspeicher. Dazu werden nur beim manuellen Scrollen/Blättern beobachtete, bereits geladene und sichtbare Bildreferenzen aus dem vorhandenen Chromium-Ressourcencache gelesen; keine neuen HTTP-Anfragen, keine versteckten JSON-Daten und keine Sitzungscookies.
+- Bei einer größeren srcset-Variante wird die tatsächlich geladene Vorschau dem bevorzugten Bildlink zugeordnet. Große Rasterbilder werden in Electron für die Offline-Galerie verkleinert. Einzel- und Gesamtlimits (40 KiB pro Vorschau, 4 MiB Cache) begrenzen Arbeitsspeicher und JSON-Größe. Der vorhandene 8-MiB-Transport bleibt unverändert.
+- Beim ausdrücklich bestätigten Senden der Sammlung werden die zwischengespeicherten Bilder als inaktive Galerie im bestehenden `html_content` eingebettet, zusätzlich zum aktuellen Seitensnapshot. Die fünf JSON-Felder und der Empfänger bleiben unverändert. Der Browser meldet separat die Anzahl erkannter URLs, gespeicherter Vorschauen, eingebetteter Galeriebilder und nicht verfügbarer Bilder. Die Originalauflösung ist weiterhin nicht garantiert.
+- Nur öffentliche Inhalte verwenden, für deren Archivierung eine Berechtigung besteht. Die Sammlung bleibt an den ausgewählten Tab, die Identität und die bisher erlaubten Navigationen gebunden. Der bestehende HTTP-Transport ist unverschlüsselt; keine vertraulichen Inhalte senden.
+- Regressionstest mit 77 synthetischen Bildern in nacheinander ersetzten Seitenausschnitten; Prüfung von unverändertem JSON, lokalem Cache, fehlenden und privaten URLs und Größenlimit. Der produktive Indexer muss Base64-Bilder im HTML unverändert speichern und in seiner Offline-Ansicht zulassen. Die tatsächliche Serverdarstellung ist gesondert zu testen.

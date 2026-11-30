@@ -152,3 +152,54 @@ test('in-flight collection survives an Instagram same-document slide change with
   assert.equal(await scraper.captureCollection(tab),true);
   assert.deepEqual([...scraper.collection.images],[image(1),image(2),image(3)]);
 });
+
+test('offline gallery keeps previews of 77 already loaded images across DOM replacement and sends the same five fields',async t=>{
+  const {cachePreviews,buildGallery,previewFor}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
+  const gif='R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  let urls=[],sent=[];
+  const all=Array.from({length:77},(_,i)=>image(i+1));
+  const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,
+    debugger:{async sendCommand(name,arg){
+      if(name==='Page.getResourceTree')return {frameTree:{frame:{id:'main',url:home},resources:urls.map(url=>({url,type:'Image',mimeType:'image/gif',contentSize:42}))}};
+      assert.equal(name,'Page.getResourceContent');assert.ok(urls.includes(arg.url));
+      return {content:gif,base64Encoded:true};
+    }},
+    async executeJavaScriptInIsolatedWorld(_id,scripts){
+      if(scripts[0].code.endsWith('(false,true,500)'))return {...row(home,urls),image_refs:urls.map(key=>({key,source:key}))};
+      return {documentURL:home,payload:{url:home,html_content:'<html><body>fixture</body></html>',text_content:'fixture',image_urls:urls,video_urls:[]},snapshot:{assets:[],omitted:0}};
+    }
+  }};
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset(){}});
+  t.after(()=>s.reset());
+  urls=all.slice(0,25);assert.equal(s.startCollection(tab),true);
+  await s.captureCollection(tab);
+  assert.equal(s.summary().cached,25);
+  for(const batch of [all.slice(25,50),all.slice(50,75),all.slice(75)]){
+    urls=batch;assert.equal(await s.captureCollection(tab),true);
+  }
+  assert.equal(s.summary().collected,77);assert.equal(s.summary().cached,77);assert.equal(sent.length,0);
+  assert.ok(previewFor(s.collection,all[0]).startsWith('data:image/gif;'));
+  assert.equal(buildGallery(s.collection,all,100).missing,77);
+  assert.equal(await s.send(tab,false,true,true),true);
+  assert.deepEqual(Object.keys(sent[0]).sort(),['html_content','image_urls','text_content','url','video_urls']);
+  assert.deepEqual(sent[0].image_urls,all);
+  assert.equal((sent[0].html_content.match(/data:image\/gif;base64,/g)||[]).length,77);
+  assert.match(sent[0].html_content,/77 \/ 77 Offline-Vorschaubilder/);
+  assert.equal(s.summary().archiveEmbedded,77);assert.equal(s.summary().archiveMissing,0);
+  assert.equal(s.summary().collecting,false);
+});
+test('preview cache uses loaded variants only, rejects private URLs and never reads missing or unrelated resources',async()=>{
+  const {cachePreviews,previewFor}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
+  const gif='R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const c=new ImageCollection({}, {},home),large=image(1),small=image(2),missing=image(3),secret=image(4)+'?token=secret',unrelated=image(5);
+  c.ingest(row(home,[large,missing,secret]),home);
+  const calls=[];
+  const wc={getURL:()=>home,debugger:{async sendCommand(name,arg){
+    if(name==='Page.getResourceTree')return {frameTree:{frame:{id:'main',url:home},resources:[small,secret,unrelated].map(url=>({url,type:'Image',mimeType:'image/gif'}))}};
+    calls.push(arg.url);return {base64Encoded:true,content:gif};
+  }}};
+  await cachePreviews(wc,c,[{key:large,source:small},{key:missing,source:missing},{key:missing,source:secret},{key:unrelated,source:unrelated}],()=>true);
+  assert.deepEqual(calls,[small]);assert.equal(c.previews.size,1);
+  assert.equal(previewFor(c,small),previewFor(c,large));
+  assert.equal(previewFor(c,secret),'');assert.equal(previewFor(c,missing),'');
+});

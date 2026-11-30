@@ -17,10 +17,11 @@ function raster(content){
   else if(b.length>=26&&b.toString('ascii',0,2)==='BM')mime='bmp';
   return mime?'data:image/'+mime+';base64,'+b.toString('base64'):'';
 }
-async function embedAssets(wc,html,metadata,current){
+async function embedAssets(wc,html,metadata,current,options={}){
   if(typeof html!=='string'||!Array.isArray(metadata?.assets)||metadata.assets.length>256||!Number.isSafeInteger(metadata.omitted)||metadata.omitted<0||metadata.omitted>500000)throw Error('snapshot');
   let embedded=0,missing=metadata.omitted,bytes=Buffer.byteLength(html);
-  if(bytes>MAX_HTML)throw Error('snapshot size');
+  const limit=Math.min(MAX_HTML,options.limit??MAX_HTML);
+  if(bytes>limit)throw Error('snapshot size');
   const rows=metadata.assets, seen=new Set(), resources=new Map();
   let frame;
   try{
@@ -39,16 +40,17 @@ async function embedAssets(wc,html,metadata,current){
     if(inline)data=raster(inline[1]);
     else{
       const url=webURL(row.url),r=resources.get(row.url);
-      if(frame&&url&&!url.hash&&![...url.searchParams.keys()].some(k=>PRIVATE.test(k))&&r&&(!Number.isFinite(r.contentSize)||r.contentSize<=MAX_FILE)){
+      if(url&&!url.hash&&![...url.searchParams.keys()].some(k=>PRIVATE.test(k)))data=options.preview?.(row.url)||'';
+      if(!data&&frame&&url&&!url.hash&&![...url.searchParams.keys()].some(k=>PRIVATE.test(k))&&r&&(!Number.isFinite(r.contentSize)||r.contentSize<=MAX_FILE)){
         try{const result=await wc.debugger.sendCommand('Page.getResourceContent',{frameId:frame.id,url:row.url});if(result.base64Encoded)data=raster(result.content);}catch{}
       }
     }
     if(!current())throw Error('cancelled');
-    if(data&&bytes+(data.length-row.token.length)*count<=MAX_HTML){embedded++;}
+    if(data&&bytes+(data.length-row.token.length)*count<=limit){embedded++;}
     else{data='data:,';missing++;}
     bytes+=(data.length-row.token.length)*count;html=pieces.join(data);
   }
   // Every remaining placeholder is inert, even if a resource could not be read.
   return {html,embedded,missing};
 }
-module.exports={embedAssets,raster};
+module.exports={embedAssets,raster,MAX_FILE,MAX_HTML};
