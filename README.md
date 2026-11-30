@@ -138,6 +138,7 @@ Zum Entwickeln mit einer vorhandenen verifizierten Electron-Laufzeit dient `pyth
 - [Schnittstellen und Regelsyntax](docs/API.md)
 - [Datenschutzerklärung, DSFA und Betriebsgrenzen](docs/Datenschutz.md)
 - [Build, Verifikation, Schlüssel und Updates](docs/Build.md)
+- [GitHub-Release ohne lokalen Mac: Einrichtung und Freigabe](docs/GitHub-Release.md)
 - [Prüfergebnisse und ausstehende Abnahmen](docs/Pruefung.md)
 - [Prüfauftrag für externe Reviewer](SECURITY.md)
 - [Komponenten und Lizenzen](docs/Komponenten.md)

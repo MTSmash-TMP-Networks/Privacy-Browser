@@ -1,6 +1,7 @@
 name: Build release installers
 run-name: Release build ${{ inputs.request_id }}
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       request_id:
