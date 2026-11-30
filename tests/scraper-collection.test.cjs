@@ -153,11 +153,13 @@ test('in-flight collection survives an Instagram same-document slide change with
   assert.deepEqual([...scraper.collection.images],[image(1),image(2),image(3)]);
 });
 
-test('offline gallery keeps previews of 77 already loaded images across DOM replacement and sends the same five fields',async t=>{
-  const {cachePreviews,buildGallery,previewFor}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
+test('original profile grid restores 77 observed posts in order without a separate gallery',async t=>{
+  const {previewFor}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
   const gif='R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   let urls=[],sent=[];
   const all=Array.from({length:77},(_,i)=>image(i+1));
+  const marker='pbprofile-'+'a'.repeat(32),geometry={columns:3,width:306,gapX:3,gapY:3};
+  const entries=urls=>urls.map(u=>({path:'/p/post'+(all.indexOf(u)+1),image:u,source:u,alt:'post '+(all.indexOf(u)+1),ratio:0.8,fit:'cover',radius:0}));
   const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,
     debugger:{async sendCommand(name,arg){
       if(name==='Page.getResourceTree')return {frameTree:{frame:{id:'main',url:home},resources:urls.map(url=>({url,type:'Image',mimeType:'image/gif',contentSize:42}))}};
@@ -165,8 +167,9 @@ test('offline gallery keeps previews of 77 already loaded images across DOM repl
       return {content:gif,base64Encoded:true};
     }},
     async executeJavaScriptInIsolatedWorld(_id,scripts){
-      if(scripts[0].code.endsWith('(false,true,500)'))return {...row(home,urls),image_refs:urls.map(key=>({key,source:key}))};
-      return {documentURL:home,payload:{url:home,html_content:'<html><body>fixture</body></html>',text_content:'fixture',image_urls:urls,video_urls:[]},snapshot:{assets:[],omitted:0}};
+      if(scripts[0].code.endsWith('(false,true,500)'))return {...row(home,urls,entries(urls).map(t=>t.path)),image_refs:urls.map(key=>({key,source:key})),profile_tiles:entries(urls),profile_geometry:geometry};
+      assert.ok(scripts[0].code.endsWith('(true,false,0,true)'));
+      return {documentURL:home,payload:{url:home,html_content:'<html><body><main><header>fixture</header><div id="'+marker+'"></div><footer>end</footer></main></body></html>',text_content:'fixture',image_urls:urls,video_urls:[]},snapshot:{assets:[],omitted:0,profile:{marker,...geometry}}};
     }
   }};
   const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset(){}});
@@ -179,12 +182,17 @@ test('offline gallery keeps previews of 77 already loaded images across DOM repl
   }
   assert.equal(s.summary().collected,77);assert.equal(s.summary().cached,77);assert.equal(sent.length,0);
   assert.ok(previewFor(s.collection,all[0]).startsWith('data:image/gif;'));
-  assert.equal(buildGallery(s.collection,all,100).missing,77);
+  assert.equal(s.summary().profilePosts,77);
   assert.equal(await s.send(tab,false,true,true),true);
   assert.deepEqual(Object.keys(sent[0]).sort(),['html_content','image_urls','text_content','url','video_urls']);
   assert.deepEqual(sent[0].image_urls,all);
   assert.equal((sent[0].html_content.match(/data:image\/gif;base64,/g)||[]).length,77);
-  assert.match(sent[0].html_content,/77 \/ 77 Offline-Vorschaubilder/);
+  assert.ok(!sent[0].html_content.includes('Gesammelte Bilder'));
+  assert.ok(!sent[0].html_content.includes(marker));
+  assert.match(sent[0].html_content,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.ok(sent[0].html_content.indexOf('<header>fixture</header>')<sent[0].html_content.indexOf('alt="post 1"'));
+  assert.ok(sent[0].html_content.indexOf('alt="post 1"')<sent[0].html_content.indexOf('alt="post 77"'));
+  assert.ok(sent[0].html_content.indexOf('alt="post 77"')<sent[0].html_content.indexOf('<footer>end</footer>'));
   assert.equal(s.summary().archiveEmbedded,77);assert.equal(s.summary().archiveMissing,0);
   assert.equal(s.exportHTML(tab),sent[0].html_content);
   s.cancel();assert.equal(s.exportHTML(tab),'');
@@ -209,7 +217,7 @@ test('preview cache uses loaded variants only, rejects private URLs and never re
 test('only approved loaded image responses can supply previews when resource-tree reads fail',async()=>{
   const {EventEmitter}=require('node:events');
   const {ResponseIndex}=require('../engines/chromium/integrations/tmp-scraper/response-index.cjs');
-  const {cachePreviews,insertGallery}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
+  const {cachePreviews}=require('../engines/chromium/integrations/tmp-scraper/archive.cjs');
   const gif='R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const c=new ImageCollection({}, {},home),dbg=new EventEmitter(),calls=[];
   c.responseIndex=new ResponseIndex(dbg);
@@ -229,6 +237,17 @@ test('only approved loaded image responses can supply previews when resource-tre
   await cachePreviews({getURL:()=>home,debugger:dbg},c,[good,other,postUrl,child,privateURL,unobserved].map(key=>({key,source:key})),()=>true);
   assert.deepEqual(calls,['good']);assert.equal(c.previews.size,1);
   c.responseIndex.close();assert.equal(dbg.listenerCount('message'),0);assert.equal(c.responseIndex.lookup(good,'main'),'');
-  const html=insertGallery('<html><body class="fixed"><main>original</main></body></html>','<section id="pb-collected-gallery">images</section>');
-  assert.ok(html.indexOf('images')<html.indexOf('original'));assert.match(html,/overflow:visible!important/);
+  assert.equal(c.previews.get(good),'data:image/gif;base64,'+gif);
+});
+
+test('profile tile identity deduplicates CDN variants and retains overlapping scroll order',()=>{
+  const c=new ImageCollection({}, {},home);
+  const sample=n=>({path:'/p/t'+n,image:image(n),source:image(n),alt:'t'+n,ratio:1,fit:'cover',radius:0});
+  function ingest(ns){const tiles=ns.map(sample);assert.ok(c.ingest({...row(home,tiles.map(t=>t.image),tiles.map(t=>t.path)),profile_tiles:tiles},home));}
+  ingest([2,3]);ingest([1,2,3]);ingest([3,4]);assert.deepEqual([...c.profileTiles.keys()],['p/t1','p/t2','p/t3','p/t4']);
+  const variant={...sample(3),image:image(99),source:image(99)};
+  assert.ok(c.ingest({...row(home,[variant.image],[variant.path]),profile_tiles:[variant]},home));
+  assert.equal(c.profileTiles.size,4);
+  const {MAX}=require('../engines/chromium/integrations/tmp-scraper/sender.cjs');
+  assert.equal(MAX,128*1024*1024);
 });

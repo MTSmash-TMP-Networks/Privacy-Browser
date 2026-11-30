@@ -1,8 +1,8 @@
 'use strict';
 const {webURL}=require('../../network.cjs');
-const MAX_AGE=20*60*1000,MAX_IMAGES=2048,MAX_BYTES=2*1024*1024,MAX_POSTS=2048;
+const MAX_AGE=20*60*1000,MAX_IMAGES=4096,MAX_BYTES=8*1024*1024,MAX_POSTS=4096;
 const PRIVATE=/(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key|^sig$|^auth$|^jwt$|^credentials?$|^policy$|^key-pair-id$|^x-amz-|^x-goog-)/i;
-const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?p\/[A-Za-z0-9_-]{1,64}$/;
+const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?(?:p|reel)\/[A-Za-z0-9_-]{1,64}$/;
 const instagram=u=>u.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(u.hostname)&&!u.port;
 const pathKey=u=>u.pathname.replace(/\/$/,'')||'/';
 const profilePath=u=>instagram(u)&&/^\/[A-Za-z0-9_.]{1,30}$/.test(pathKey(u))&&!/^\/(?:accounts|explore|direct|reels|reel|p|stories|about|legal|challenge|privacy|settings|developer|developers|api|oauth|graphql|web|directory|create|notifications|help|terms|login|signup)$/i.test(pathKey(u));
@@ -24,7 +24,7 @@ class ImageCollection {
   constructor(tab,group,raw){
     const u=webURL(String(raw));if(!u)throw Error('invalid collection origin');
     this.tab=tab;this.group=group;this.origin=u.origin;this.home=urlKey(u);this.profile=profilePath(u);this.post=instagram(u)&&postPath.test(pathKey(u));
-    this.images=new Set();this.posts=new Set();this.previews=new Map();this.previewSources=new Map();this.previewBytes=0;this.previewLimited=false;this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
+    this.images=new Set();this.posts=new Set();this.profileTiles=new Map();this.profileGeometry=null;this.previews=new Map();this.previewSources=new Map();this.previewBytes=0;this.previewLimited=false;this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
   }
   atHome(raw){const u=webURL(String(raw));return !!u&&urlKey(u)===this.home;}
   permits(raw){
@@ -45,6 +45,36 @@ class ImageCollection {
       if(typeof p==='string'&&postPath.test(p)&&this.posts.size<MAX_POSTS)this.posts.add(p);
     }
     for(const value of result.image_urls)add(this,value);
+    if(this.profile&&this.atHome(u)){
+      const tiles=result.profile_tiles;
+      if(Array.isArray(tiles)&&tiles.length<=MAX_IMAGES){
+        const order=[...this.profileTiles.keys()],observed=[];
+        for(const tile of tiles){
+          if(!tile||typeof tile.path!=='string'||!postPath.test(tile.path)||!this.posts.has(tile.path))continue;
+          const key=tile.path.split('/').slice(-2).join('/'),image=imageURL(tile.image),source=imageURL(tile.source);
+          if(!image||!this.images.has(image)||!Number.isFinite(tile.ratio)||tile.ratio<0.2||tile.ratio>5)continue;
+          const old=this.profileTiles.get(key);
+          if(!old&&this.profileTiles.size>=MAX_POSTS){this.limited=true;continue;}
+          if(!old||!this.previews.has(old.image)&&source){
+            this.profileTiles.set(key,{key,image,source,alt:typeof tile.alt==='string'?tile.alt.slice(0,512):'',ratio:tile.ratio,fit:['cover','contain','fill','none','scale-down'].includes(tile.fit)?tile.fit:'cover',radius:Number.isFinite(tile.radius)?Math.max(0,Math.min(100,tile.radius)):0});
+          }
+          if(!observed.includes(key))observed.push(key);
+        }
+        let previous='';
+        for(let i=0;i<observed.length;i++){
+          const key=observed[i];
+          if(!order.includes(key)){
+            const next=observed.slice(i+1).find(k=>order.includes(k));
+            const at=previous&&order.includes(previous)?order.indexOf(previous)+1:next?order.indexOf(next):order.length;
+            order.splice(at,0,key);
+          }
+          previous=key;
+        }
+        this.profileTiles=new Map(order.map(key=>[key,this.profileTiles.get(key)]));
+      }
+      const g=result.profile_geometry;
+      if(g&&Number.isInteger(g.columns)&&g.columns>=1&&g.columns<=8&&Number.isInteger(g.width)&&g.width>=48&&g.width<=32768&&[g.gapX,g.gapY].every(x=>Number.isInteger(x)&&x>=0&&x<=64)&&(!this.profileGeometry||g.columns>this.profileGeometry.columns))this.profileGeometry={columns:g.columns,width:g.width,gapX:g.gapX,gapY:g.gapY};
+    }
     this.limited||=result.limited===true;
     return true;
   }

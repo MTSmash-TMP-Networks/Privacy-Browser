@@ -30,31 +30,33 @@ function showMenu(id,pos,h){
       if(!current()||tab.scrapeEpoch!==h.epoch)return;
       const result=await dialog.showMessageBox(win,{type:'info',title:'TMP Scraper Sender',
         message:de?'Bilder lokal sammeln?':'Collect images locally?',
-        detail:de?'Nur öffentliche Inhalte verwenden. Scrolle durch das Profil und öffne Galeriebilder selbst. Der Sammler merkt sich die Bild-URLs und lokal verfügbare Vorschaubilder für bis zu 20 Minuten. Nur bereits geladene Bilddaten werden ohne zusätzliche Seitenabrufe gespeichert. Keine automatischen Seitenaufrufe oder Übertragungen; der Automodus für diese Website wird ausgeschaltet. Bereits erkannte Instagram-Beiträge des Ausgangsprofils bleiben auch beim vollständigen Öffnen in der Sammlung. Zum Senden zum Ausgangsprofil zurückkehren. Andere Seiten, Tabwechsel oder Identitätswechsel verwerfen die Sammlung.':'Use public content only. Scroll through the profile and open gallery images yourself. Detected image URLs and locally available previews stay in memory for up to 20 minutes. Only already loaded images are stored without additional requests. No automatic page visits or transfers; auto-send for this site is turned off. Previously observed linked Instagram posts remain in the collection even after full navigation. Return to the starting profile to send. Other pages, tab or identity changes discard the collection.',
+        detail:de?'Nur öffentliche Inhalte verwenden. Scrolle durch das Profil und öffne Galeriebilder selbst. Beginne oben im Profil. Der Sammler merkt sich die sichtbaren Profilbeiträge, ihre Reihenfolge und bereits geladene Bildressourcen für bis zu 20 Minuten. Nur bereits geladene Bilddaten werden ohne zusätzliche Seitenabrufe gespeichert. Keine automatischen Seitenaufrufe oder Übertragungen; der Automodus für diese Website wird ausgeschaltet. Bereits erkannte Instagram-Beiträge des Ausgangsprofils bleiben auch beim vollständigen Öffnen in der Sammlung. Zum Senden zum Ausgangsprofil zurückkehren. Andere Seiten, Tabwechsel oder Identitätswechsel verwerfen die Sammlung.':'Use public content only. Scroll through the profile and open gallery images yourself. Start at the top of the profile. Observed posts, their order and loaded image resources stay in memory for up to 20 minutes. Only already loaded images are stored without additional requests. No automatic page visits or transfers; auto-send for this site is turned off. Previously observed linked Instagram posts remain in the collection even after full navigation. Return to the starting profile to send. Other pages, tab or identity changes discard the collection.',
         buttons:de?['Abbrechen','Sammeln starten']:['Cancel','Start collecting'],defaultId:0,cancelId:0});
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)scraper.startCollection(tab);
     },sc.available&&!sc.busy&&!tab?.busy));
   }else{
     scr.push({label:(de?'Gesammelte Bild-URLs: ':'Collected image URLs: ')+sc.collected+(sc.collectionLimited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
-    scr.push({label:(de?'Offline-Vorschaubilder gespeichert: ':'Offline previews cached: ')+sc.cached+(sc.previewLimited?(de?' (Speicherlimit)':' (cache limit)'):''),enabled:false});
+    scr.push({label:(de?'Bildressourcen gespeichert: ':'Image resources cached: ')+sc.cached+(sc.previewLimited?(de?' (Speicherlimit)':' (cache limit)'):''),enabled:false});
+    if(sc.profilePosts)scr.push({label:(de?'Profilbeiträge erkannt: ':'Profile posts observed: ')+sc.profilePosts,enabled:false});
     if(sc.collectionReturn)scr.push({label:de?'Zum Ausgangsprofil zurückkehren, um zu senden':'Return to the starting page to send',enabled:false});
     scr.push(item(de?'Sammlung an TMP Scraper senden …':'Send collection to TMP Scraper …',async()=>{
       const collection=scraper.collection;
       if(!current()||tab.scrapeEpoch!==h.epoch||!collection)return;
       const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',
         message:de?'Gesammelte Bilder und Ausgangsseite übertragen?':'Send collected images and starting page?',
-        detail:(de?'Bisher gesammelte Bild-URLs: ':'Image URLs collected so far: ')+collection.images.size+(de?' · Lokal gespeicherte Vorschaubilder: ':' · Cached previews: ')+collection.previews.size+
-          (de?'. Die Bild-URLs und die visuelle Kopie der Ausgangsseite mit einer Galerie gespeicherter Vorschaubilder (soweit verfügbar) werden über unverschlüsseltes HTTP an ':'. Image URLs and the visual copy of the starting page with a gallery of cached previews (where available) will be sent over unencrypted HTTP to ')+ENDPOINT+(de?'. Nur öffentliche Inhalte ohne vertrauliche Daten senden.':'. Send only public content without confidential data.'),
+        detail:(de?'Bisher gesammelte Bild-URLs: ':'Image URLs collected so far: ')+collection.images.size+(de?' · Lokal gespeicherte Bildressourcen: ':' · Cached image resources: ')+collection.previews.size+
+          (de?'. Die Bild-URLs und die visuelle Kopie der Ausgangsseite mit den Beiträgen im ursprünglichen Profilraster (soweit erkannt und geladen) werden über unverschlüsseltes HTTP an ':'. Image URLs and the visual copy of the starting page with the observed posts in the original profile grid (where detected and loaded) will be sent over unencrypted HTTP to ')+ENDPOINT+(de?'. Nur öffentliche Inhalte ohne vertrauliche Daten senden.':'. Send only public content without confidential data.'),
         buttons:de?['Abbrechen','Sammlung senden']:['Cancel','Send collection'],defaultId:0,cancelId:0});
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch&&scraper.collection===collection)void scraper.send(tab,false,true,true);
     },sc.collectionReady),item(de?'Sammlung verwerfen':'Discard collection',()=>{if(current())scraper.discardCollection(tab);},!sc.busy));
   }
   if(sc.message&&l[sc.message])scr.push(sep,{label:l[sc.message]+(sc.http?' ('+sc.http+')':''),enabled:false});
   if(sc.message==='sent')scr.push({label:(de?'Bild-URLs gesendet: ':'Image URLs sent: ')+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
+  if(sc.http===413)scr.push({label:de?'Server lehnt die Archivgröße ab (HTTP 413) – Kopie lokal speichern':'Server rejects archive size (HTTP 413) – save copy locally',enabled:false});
   if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
-  if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Offline-Galerie: ':'Offline gallery: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
+  if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Profilraster: ':'Profile grid: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
   if(sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
-  if(sc.message==='sent'&&scraper.exportHTML(tab))scr.push(item(de?'Gesendete HTML-Kopie lokal speichern …':'Save sent HTML copy locally …',async()=>{
+  if(scraper.exportHTML(tab))scr.push(item(de?'Erstellte HTML-Kopie lokal speichern …':'Save generated HTML copy locally …',async()=>{
     if(!current()||tab.scrapeEpoch!==h.epoch)return;
     const html=scraper.exportHTML(tab);if(!html)return;
     const choice=await dialog.showSaveDialog(win,{title:de?'Gesendete Offline-Kopie speichern':'Save sent offline copy',defaultPath:'TMP-Snapshot.html',filters:[{name:'HTML',extensions:['html']}],properties:['showOverwriteConfirmation']});

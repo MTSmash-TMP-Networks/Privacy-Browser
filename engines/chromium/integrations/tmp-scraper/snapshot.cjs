@@ -2,8 +2,8 @@
 // Resolve only already-loaded, allowlisted raster resources from the current main
 // frame. Never fetch URLs, forward cookies, or export executable SVG/HTML bytes.
 const {webURL}=require('../../network.cjs');
-const MAX_FILE=1536*1024, MAX_HTML=6*1024*1024;
-const TOKEN=/^pbasset-[a-f0-9]{32}-\d{1,3}-end$/;
+const MAX_FILE=8*1024*1024, MAX_HTML=112*1024*1024;
+const TOKEN=/^pbasset-[a-f0-9]{32}-\d{1,4}-end$/;
 const PRIVATE=/(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key|^sig$|^auth$|^jwt$|^credentials?$|^policy$|^key-pair-id$|^x-amz-|^x-goog-)/i;
 function raster(content){
   if(typeof content!=='string'||content.length>Math.ceil(MAX_FILE/3)*4||!/^[a-zA-Z0-9+/]+={0,2}$/.test(content))return '';
@@ -18,11 +18,12 @@ function raster(content){
   return mime?'data:image/'+mime+';base64,'+b.toString('base64'):'';
 }
 async function embedAssets(wc,html,metadata,current,options={}){
-  if(typeof html!=='string'||!Array.isArray(metadata?.assets)||metadata.assets.length>256||!Number.isSafeInteger(metadata.omitted)||metadata.omitted<0||metadata.omitted>500000)throw Error('snapshot');
+  if(typeof html!=='string'||!Array.isArray(metadata?.assets)||metadata.assets.length>1024||!Number.isSafeInteger(metadata.omitted)||metadata.omitted<0||metadata.omitted>500000)throw Error('snapshot');
   let embedded=0,missing=metadata.omitted,bytes=Buffer.byteLength(html);
   const limit=Math.min(MAX_HTML,options.limit??MAX_HTML);
   if(bytes>limit)throw Error('snapshot size');
-  const rows=metadata.assets, seen=new Set(), resources=new Map();
+  const rows=metadata.assets, seen=new Set(), resources=new Map(), replacements=new Map(), counts=new Map();
+  for(const token of html.matchAll(/pbasset-[a-f0-9]{32}-\d{1,4}-end/g))counts.set(token[0],(counts.get(token[0])||0)+1);
   let frame;
   try{
     const tree=(await wc.debugger.sendCommand('Page.getResourceTree')).frameTree;
@@ -33,7 +34,7 @@ async function embedAssets(wc,html,metadata,current,options={}){
   for(const row of rows){
     if(!current())throw Error('cancelled');
     if(!row||typeof row.token!=='string'||!TOKEN.test(row.token)||seen.has(row.token)||typeof row.url!=='string')throw Error('snapshot reference');
-    seen.add(row.token);const pieces=html.split(row.token),count=pieces.length-1;
+    seen.add(row.token);const count=counts.get(row.token)||0;
     if(!count)continue;
     let data='';
     const inline=/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,(.+)$/i.exec(row.url);
@@ -48,9 +49,10 @@ async function embedAssets(wc,html,metadata,current,options={}){
     if(!current())throw Error('cancelled');
     if(data&&bytes+(data.length-row.token.length)*count<=limit){embedded++;}
     else{data='data:,';missing++;}
-    bytes+=(data.length-row.token.length)*count;html=pieces.join(data);
+    bytes+=(data.length-row.token.length)*count;replacements.set(row.token,data);
   }
   // Every remaining placeholder is inert, even if a resource could not be read.
+  html=html.replace(/pbasset-[a-f0-9]{32}-\d{1,4}-end/g,token=>replacements.get(token)||'data:,');
   return {html,embedded,missing};
 }
 module.exports={embedAssets,raster,MAX_FILE,MAX_HTML};

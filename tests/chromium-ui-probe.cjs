@@ -193,6 +193,16 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     assert.ok(result.payload.image_urls.includes(url+'photo-c-large.gif'));
     assert.ok(result.payload.image_urls.includes(url+'photo-b.gif'));
     assert.ok(!JSON.stringify(result).includes('omit-secret.gif'));
+    await first.executeJavaScript("document.body.innerHTML='<main><header>Profile fixture</header><div id=\"grid\" style=\"display:grid;grid-template-columns:repeat(3,100px);gap:3px\">'+['a','b','d'].map(n=>'<a href=\"https://www.instagram.com/p/'+n+'/\"><img style=\"display:block;width:100px;height:125px;object-fit:cover\" src=\"/photo-'+n+'.gif\" alt=\"post '+n+'\"></a>').join('')+'</div><footer>profile end</footer></main>'");
+    const profileScan=await first.executeJavaScriptInIsolatedWorld(1624,[{code:'(function(location){return ('+source+')(false,true,0)})(new URL("https://www.instagram.com/fixture/"))'}]);
+    assert.equal(profileScan.profile_tiles.length,3);
+    assert.equal(profileScan.profile_geometry.columns,3);
+    const profileCopy=await first.executeJavaScriptInIsolatedWorld(1624,[{code:'(function(location){return ('+source+')(true,false,0,true)})(new URL("https://www.instagram.com/fixture/"))'}]);
+    assert.ok(profileCopy.snapshot.profile);
+    assert.equal(profileCopy.snapshot.profile.columns,3);
+    assert.ok(profileCopy.payload.html_content.includes('Profile fixture'));
+    assert.ok(profileCopy.payload.html_content.includes('profile end'));
+    assert.ok(profileCopy.payload.html_content.includes('<div id="'+profileCopy.snapshot.profile.marker+'"></div>'));
     assert.equal(gallery.summary().collecting,false);
   }finally{gallery.reset();}
   await cmd('go',url+'fresh');

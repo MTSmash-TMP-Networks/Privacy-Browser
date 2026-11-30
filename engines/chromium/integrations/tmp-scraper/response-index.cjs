@@ -3,7 +3,7 @@
 // started collection. No headers, cookies, bodies, new network requests,
 // subframe sessions or non-image request data are retained here.
 const {imageURL}=require('./collection.cjs');
-const LIMIT=512,MAX_BYTES=1536*1024;
+const LIMIT=1024,MAX_BYTES=8*1024*1024;
 class ResponseIndex{
   constructor(debuggerClient){
     this.debugger=debuggerClient;this.pending=new Map();this.ready=new Map();this.bytes=0;

@@ -1,6 +1,6 @@
 'use strict';
 // Runs only in an isolated world of the selected main frame after a toolbar action.
-module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
+module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0,profileArchive=false) {
   const here = location.href;
   const privateField = /(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key)/i;
   const signedMediaField = /^(?:sig|auth|jwt|credential|credentials|policy|key-pair-id|x-amz-.+|x-goog-.+)$/i;
@@ -20,7 +20,8 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   }
   const own=new URL(here);
   const ig=own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port;
-  const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?p\/[A-Za-z0-9_-]{1,64}\/?$/;
+  const postPath=/^\/(?:[A-Za-z0-9_.]{1,30}\/)?(?:p|reel)\/[A-Za-z0-9_-]{1,64}\/?$/;
+  const profile=ig&&/^\/[A-Za-z0-9_.]{1,30}\/?$/.test(own.pathname)&&!/^\/(?:accounts|explore|direct|reels|reel|p|stories|about|legal|challenge|privacy|settings|developer|developers|api|oauth|graphql|web|directory|create|notifications|help|terms|login|signup)\/?$/i.test(own.pathname);
   function sameCarousel(value){
     if(!ig||!postPath.test(own.pathname))return false;
     try{
@@ -49,7 +50,7 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     const url=/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z0-9+/]+=*$/i.test(raw)&&raw.length<=2*1024*1024?raw:safeURL(raw,true);
     if(!url){omitted++;return '';}
     if(assetIndex.has(url))return assetIndex.get(url);
-    if(assets.length>=256){omitted++;return '';}
+    if(assets.length>=1024){omitted++;return '';}
     const token='pbasset-'+nonce+'-'+assets.length+'-end';
     assets.push({url,token});assetIndex.set(url,token);return token;
   }
@@ -153,11 +154,58 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     }
     return firstSafe([...(pending?lazy:[]),...(!placeholder(current)&&!tiny?[current]:[]),...lazy,...ordinary.filter(v=>!placeholder(v)),...(!tiny?[current,raw].filter(v=>!placeholder(v)):[])]);
   }
+  // Observe ordinary post tiles of the selected profile; do not fetch
+  // additional pages, inspect hidden application state or access private APIs.
+  function profileTile(img){
+    if(!profile||!img?.isConnected||img.closest(excluded)||!img.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))return null;
+    const a=img.closest('a[href]');
+    if(!a||!a.closest('main,[role=main]')||a.closest('header,nav,aside,[role=dialog]'))return null;
+    const raw=safeURL(a.getAttribute('href'),true);
+    if(!raw)return null;
+    const u=new URL(raw);
+    if(u.origin!==own.origin||!postPath.test(u.pathname))return null;
+    const rect=img.getBoundingClientRect();
+    if(rect.width<48||rect.height<48||rect.width>4096||rect.height>4096)return null;
+    const image=chooseImage(img,true);
+    if(!image)return null;
+    const source=img.complete&&img.naturalWidth>2&&img.naturalHeight>2?safeURL(img.currentSrc,true):'';
+    const style=getComputedStyle(img);
+    const key=u.pathname.replace(/\/$/,'').split('/').slice(-2).join('/');
+    return {a,img,rect,entry:{key,path:u.pathname.replace(/\/$/,''),image,source,alt:(img.getAttribute('alt')||'').slice(0,512),ratio:Math.round(rect.width/rect.height*10000)/10000,fit:['cover','contain','fill','none','scale-down'].includes(style.objectFit)?style.objectFit:'cover',radius:Math.min(100,Math.max(0,parseFloat(style.borderTopLeftRadius)||0))}};
+  }
+  function profileGrid(){
+    if(!profile)return null;
+    const byKey=new Map();
+    for(const img of document.querySelectorAll('main a[href] img,[role=main] a[href] img')){
+      const t=profileTile(img);
+      if(t&&!byKey.has(t.entry.key))byKey.set(t.entry.key,t);
+      if(byKey.size>=1024)break;
+    }
+    const tiles=[...byKey.values()];
+    if(!tiles.length)return null;
+    let node=tiles[0].a.parentElement;
+    while(node&&!tiles.every(t=>node.contains(t.a)))node=node.parentElement;
+    if(!node||node===document.body||node===root||node.matches('main,[role=main]')||node.querySelector('header,nav,aside,[role=dialog]'))return null;
+    const rects=tiles.map(t=>t.rect);
+    function clusters(values){
+      const out=[];for(const value of values.sort((a,b)=>a-b))if(!out.length||value-out.at(-1)>4)out.push(value);
+      return out;
+    }
+    const xs=clusters(rects.map(r=>r.x)),ys=clusters(rects.map(r=>r.y));
+    const w=rects[0].width,h=rects[0].height;
+    const step=values=>values.length>1?Math.min(...values.slice(1).map((x,i)=>x-values[i])):0;
+    const gapX=Math.max(0,Math.min(64,Math.round(step(xs)-w)));
+    const gapY=ys.length>1?Math.max(0,Math.min(64,Math.round(step(ys)-h))):gapX;
+    const columns=xs.length;
+    if(columns<1||columns>8)return null;
+    return {node,geometry:{columns,width:Math.round(w*columns+gapX*(columns-1)),gapX,gapY}};
+  }
   // A bounded, read-only observation window captures dynamic gallery images
   // between polls. The observer is disconnected before returning; no resident
   // page instrumentation, auto-clicks, extra requests or hidden JSON access.
   if(imagesOnly){
-    const post_paths=new Set(),imageRefs=new Map();
+    const post_paths=new Set(),imageRefs=new Map(),profileTiles=new Map();
+    let profileGeometry=null;
     let refBytes=0;
     // Associate a preferred URL with the image actually displayed by this
     // element. An unloaded high-resolution variant is still only a link.
@@ -171,6 +219,12 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     function inspectImg(img){
       const key=addImage(chooseImage(img,true));
       if(img.complete&&img.naturalWidth>2&&img.naturalHeight>2&&img.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}))remember(key,img.currentSrc);
+      const tile=profileTile(img);
+      if(tile&&images.has(tile.entry.image)&&(profileTiles.has(tile.entry.key)||profileTiles.size<MAX_IMAGES)){
+        const old=profileTiles.get(tile.entry.key);
+        if(!old||!old.source&&tile.entry.source)profileTiles.set(tile.entry.key,tile.entry);
+        if(post_paths.size<1024)post_paths.add(tile.entry.path);
+      }
     }
     const metaSelector='meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]';
     const bgAttrs=['data-bg','data-background-image','data-lazy-background','data-background','data-bg-src'];
@@ -227,12 +281,13 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       }
     }
     function result(){
-      return invalid?{error:invalid}:{documentURL:here,image_urls:[...images],image_refs:[...imageRefs].map(([key,source])=>({key,source})),post_paths:[...post_paths],limited:limited||imageLimited||images.size>=MAX_IMAGES};
+      return invalid?{error:invalid}:{documentURL:here,image_urls:[...images],image_refs:[...imageRefs].map(([key,source])=>({key,source})),profile_tiles:[...profileTiles.values()],profile_geometry:profileGeometry,post_paths:[...post_paths],limited:limited||imageLimited||images.size>=MAX_IMAGES};
     }
     if(!valid())return result();
     // Only scan connected, eligible nodes. In particular never use detached
     // nodes, arbitrary historical attribute values, network logs or scripts.
     scan(root);metaImages();
+    if(profile)profileGeometry=profileGrid()?.geometry||null;
     if(!watchMs)return result();
     return new Promise(resolve=>{
       let timer,done=false;
@@ -306,12 +361,15 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   }
   // Snapshot styles must be read from the live DOM, before removing nodes.
   const frozen=new Map();
+  const grid=visual&&profileArchive?profileGrid():null;
+  const gridCopy=grid?clonedNodes[liveNodes.indexOf(grid.node)]:null;
+  let profileSnapshot=null;
   if(visual){
-    if(liveNodes.length>3500)return {error:'size'};
+    if(liveNodes.length>(grid?12000:3500))return {error:'size'};
     const removed=new Set();
     for(let i=0;i<liveNodes.length;i++){
       const node=liveNodes[i],copy=clonedNodes[i];
-      if(removed.has(node.parentElement)||node.matches(excluded)) {removed.add(node);copy.remove();continue;}
+      if(removed.has(node.parentElement)||node.matches(excluded)||grid&&node!==grid.node&&grid.node.contains(node)) {removed.add(node);copy.remove();continue;}
       const style=getComputedStyle(node);
       if(style.display==='none'||style.visibility==='hidden'){removed.add(node);copy.remove();continue;}
       if(!frozenClass(node,copy))return {error:'size'};
@@ -347,6 +405,14 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
       if(url)node.setAttribute(attr,url);else node.removeAttribute(attr);
     }
   }
+  if(gridCopy&&clone.contains(gridCopy)){
+    const marker='pbprofile-'+nonce;
+    const slot=inert.createElement('div');slot.setAttribute('id',marker);
+    for(let parent=gridCopy.parentElement;parent;parent=parent.parentElement){
+      parent.setAttribute('style','height:auto!important;max-height:none!important;overflow:visible!important;');
+    }
+    gridCopy.replaceWith(slot);profileSnapshot={marker,...grid.geometry};
+  }
   const image_urls=[...images];
   const video_urls = [...new Set([...document.querySelectorAll('video,video source')].map(v=>safeURL(v.currentSrc || v.getAttribute('src'),visual)).filter(Boolean))].slice(0,1024);
   if(visual){
@@ -368,5 +434,5 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
     segments.push(s);
   }
   if (html_content.length > 6*1024*1024) return {error:'size'};
-  return {documentURL:here, payload:{url:safeURL(here),html_content,text_content:segments.join(' '),image_urls,video_urls},...(visual?{snapshot:{assets,omitted}}:{})};
+  return {documentURL:here, payload:{url:safeURL(here),html_content,text_content:segments.join(' '),image_urls,video_urls},...(visual?{snapshot:{assets,omitted,...(profileSnapshot?{profile:profileSnapshot}:{})}}:{})};
 };
