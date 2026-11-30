@@ -289,8 +289,9 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await audioTab.executeJavaScript('typeof AudioContext'),'undefined');
   assert.equal(await cmd('go',url+'fresh'),true);
   const enabledSite=await until(async()=>{const s=await cmd('snapshot');return s.url===url+'fresh'&&!s.busy&&s.audioSite?.enabled?s.audioSite:false;},'return to enabled origin');
+  const audioId=audioTab.id;
   assert.equal(await cmd('audioSite',{...enabledSite,enabled:false}),true);
-  const blockedTab=await until(async()=>{const s=await cmd('snapshot');if(s.selected===audioTab.id||s.url!==url+'fresh'||s.busy||s.audioSite?.enabled)return false;const w=webContents.fromId(s.selected);return w&&!w.isLoading()?w:false;},'revoked audio tab');
+  const blockedTab=await until(async()=>{const s=await cmd('snapshot');if(s.selected===audioId||s.url!==url+'fresh'||s.busy||s.audioSite?.enabled)return false;const w=webContents.fromId(s.selected);return w&&!w.isLoading()?w:false;},'revoked audio tab');
   assert.equal(await blockedTab.executeJavaScript('typeof AudioContext'),'undefined');
   console.log('PASS game audio constructors and rendered samples, per-origin restriction and revocation');
   app.quit();
