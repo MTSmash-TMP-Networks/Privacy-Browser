@@ -32,25 +32,10 @@ jobs:
         with: {node-version: '24.22.3'}
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-      - if: runner.os == 'Windows'
+      - name: Install and verify NSIS (retry on feed errors)
+        if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $candidates = @((Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'),(Join-Path $env:ProgramFiles 'NSIS\makensis.exe'))
-          $nsis = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-          if (!$nsis) {
-            choco install nsis -y --no-progress
-            if ($LASTEXITCODE -ne 0) { throw "NSIS installation failed ($LASTEXITCODE)" }
-            $nsis = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-          }
-          if (!$nsis) {
-            $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
-            if ($command) { $nsis = $command.Source }
-          }
-          if (!$nsis -or !(Test-Path -LiteralPath $nsis -PathType Leaf)) { throw 'NSIS compiler was not found after installation' }
-          & $nsis /VERSION
-          if ($LASTEXITCODE -ne 0) { throw 'NSIS compiler version check failed' }
-          "MAKENSIS=$nsis" | Out-File -FilePath $env:GITHUB_ENV -Append
+        run: ./tools/install_nsis.ps1
       - run: python tools/build.py --engine chromium --test
       - run: npm ci --prefix packaging --ignore-scripts --no-fund
       - run: npm audit --prefix packaging --audit-level=high
