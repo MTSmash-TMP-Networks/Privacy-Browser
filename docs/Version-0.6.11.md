@@ -1,0 +1,12 @@
+# Privacy Browser 0.6.11
+
+## Verbesserte TMP-Scraper-Bildsammlung
+
+- Lokale Sammlung über **Bilder sammeln (Scrollen/Galerien)** ausdrücklich starten. Die Galerie selbst bedienen; keine automatischen Klicks, Seitenaufrufe oder Downloads.
+- Ein begrenztes DOM-Mutationsfenster von 500 ms mit kurzer Wiederholpause erfasst Bildreferenzen von eingefügten und geänderten Elementen auch zwischen den früheren Einzelabfragen. Der Beobachter wird nach jedem Fenster getrennt. Keine historischen Attribute, versteckten JSON-Objekte oder Netzwerkmitschnitte.
+- Bei einem bekannten Bild werden explizite Original-/Großbildreferenzen und passende höher aufgelöste srcset-Varianten bevorzugt. Lazy- und CSS-Hintergrundbilder an begrenzt gescannten Bild-/Galerieelementen werden mit erfasst.
+- Bereits auf dem Ausgangsprofil beobachtete Instagram-Beitragslinks können auch in vollständigen Hauptframe-Navigationen besucht werden. Die Sammlung bleibt in demselben Tab und derselben Identität erhalten; Rückkehr zum Ausgangsprofil ist für die Übertragung erforderlich. Unbekannte Beiträge, andere Seiten, fremde Ursprünge, unzulässige Query-Parameter, Tab-/Identitätswechsel, sensible Dokumente und fehlgeschlagene Navigation verwerfen die Sammlung. Nur die Ausgangsprofilseite darf weitere Beitragslinks zur Sammlung freigeben.
+- Sammlung auf bis zu 2048 verschiedene Bild-URLs, 2 MiB URL-Daten und 20 Minuten begrenzt; pro Beobachtungsfenster gelten zusätzliche Arbeits-, DOM- und Mengengrenzen. Grenzüberschreitungen werden angezeigt. Die abschließende Übertragung wartet auf die letzte laufende Beobachtung.
+- Keine Änderung am bestehenden kompakten Indexer-Payload oder HTTP-Ziel. Übertragung erfolgt nur nach ausdrücklicher Bestätigung; nur öffentliche Inhalte verwenden. Der Indexer erhält Bild-URLs, keine Bilddateien. Nicht dargestellte oder serverseitig nicht zugängliche Bilder, sehr kurze Anzeigezeiten, abgelaufene CDN-Links und CDN-Varianten können weiterhin fehlen oder doppelt erscheinen. Keine Garantie auf vollständige Konten oder auf erfolgreiche serverseitige Speicherung.
+
+Tests: lokale Node-Tests für Navigationsgrenzen, Umleitungen, veraltete Ergebnisse und den letzten Scan vor dem Versand; realer Electron-Galerietest mit schnellen DOM-Wechseln, CSS-Bildern und hochauflösender srcset-Referenz. Live-Instagram und die Speicherung im produktiven TMP-Indexer sind nicht Teil der automatischen Tests.

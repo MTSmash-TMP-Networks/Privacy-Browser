@@ -177,11 +177,11 @@ function register(view,grp,pending='',prime=false){
     const main=typeof details==='object'?details?.isMainFrame:typeof mainFrame==='boolean'?mainFrame:_e.isMainFrame;
     if(main){t.downloadIssue=null;tools.loginNavigation(t);t.scrapeEpoch++;const target=typeof details==='object'?details.url:details;if(chipDownloadTarget(target))beginChip(t,target,'wrapper');else if(t.chipWrapper&&chipDownloadTarget(t.chipWrapper)!==target)clearChip(t);tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(!(details?.isSameDocument??_same??_e.isSameDocument))t.icon='';if(current()===t)scraper.navigation(t,target,!!(details?.isSameDocument??_same??_e.isSameDocument));}
   });
-  wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame){const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;}});
-  wc.on('did-navigate',(_e,url)=>changed(url));wc.on('did-navigate-in-page',(_e,url,main)=>{if(main){changed(url);scraper.schedule(t);}});
+  wc.on('did-redirect-navigation',(_e,details,_same,mainFrame)=>{if(typeof details==='object'?details?.isMainFrame:mainFrame){const target=typeof details==='object'?details.url:details;tools.navigation(t,target);t.pending=webURL(target)?.href||t.pending;if(current()===t&&scraper.collection)scraper.navigation(t,target,false);}});
+  wc.on('did-navigate',(_e,url)=>{changed(url);if(current()===t)scraper.navigationCommitted(t,url);});wc.on('did-navigate-in-page',(_e,url,main)=>{if(main){changed(url);if(current()===t)scraper.navigationCommitted(t,url);scraper.schedule(t);}});
   wc.on('page-title-updated',(_e,title)=>{t.title=title.slice(0,180);send();});
   wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);});
-  wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){t.downloadIssue={...(t.downloadIssue||{}),code};t.status='failed';t.busy=false;send();}});
+  wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){if(current()===t&&scraper.collection)scraper.cancel();t.downloadIssue={...(t.downloadIssue||{}),code};t.status='failed';t.busy=false;send();}});
   wc.on('render-process-gone',()=>{if(current()===t)scraper.cancel();tools.clearLoginStep(t);t.status='failed';t.busy=false;send();});
   wc.on('will-attach-webview',e=>e.preventDefault());
   wc.on('will-frame-navigate',(e,info)=>{

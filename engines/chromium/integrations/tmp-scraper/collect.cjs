@@ -1,6 +1,6 @@
 'use strict';
 // Runs only in an isolated world of the selected main frame after a toolbar action.
-module.exports = function collectPage(visual=false,imagesOnly=false) {
+module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0) {
   const here = location.href;
   const privateField = /(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key)/i;
   const signedMediaField = /^(?:sig|auth|jwt|credential|credentials|policy|key-pair-id|x-amz-.+|x-goog-.+)$/i;
@@ -74,9 +74,13 @@ module.exports = function collectPage(visual=false,imagesOnly=false) {
     copy.setAttribute('class',name);return true;
   }
   const MAX_IMAGES=1024;
+  let imageBytes=0,imageLimited=false;
   const addImage=(value)=>{
     const url=safeURL(value,true);
-    if(url && images.size<MAX_IMAGES) images.add(url);
+    if(url&&!images.has(url)){
+      if(images.size>=MAX_IMAGES||imagesOnly&&imageBytes+url.length+8>1024*1024)imageLimited=true;
+      else{images.add(url);imageBytes+=url.length+8;}
+    }
     return url;
   };
   // Parse URL tokens before descriptors, not by splitting on every comma (data: and CDN URLs can contain commas).
@@ -105,54 +109,132 @@ module.exports = function collectPage(visual=false,imagesOnly=false) {
     if(!value||/^(?:data:|blob:|about:)/i.test(value))return true;
     try{return /(?:^|[\\/_.-])(?:placeholder|spacer|transparent|blank|loading|pixel)(?:[\\/_.-]|$)/i.test(new URL(value,document.baseURI).pathname);}catch{return true;}
   }
-  function chooseImage(img){
+  function chooseImage(img,preferLarge=false){
     const current=img.currentSrc, raw=img.getAttribute('src');
     const picture=img.parentElement?.localName==='picture'?img.parentElement:null;
-    const pictureSets=[];
+    const pictureSets=[],matchedSets=[];
     if(picture)for(const source of picture.querySelectorAll('source')){
       if(source.parentElement!==picture)continue;
       const media=source.getAttribute('media');
       if(media&&!matchMedia(media).matches)continue;
       const options=responsive(source,[...lazySets,'srcset']);
-      if(options.length)pictureSets.push(...options);
+      if(options.length){
+        pictureSets.push(...options);
+        // Only select a larger rendition from a source actually matching the
+        // displayed picture, not an alternative art-direction/format source.
+        if(current&&options.some(value=>safeURL(value,true)===safeURL(current,true)))matchedSets.push(options);
+      }
     }
     const lazy=[...responsive(img,lazySets),...attributeValues(img,lazyAttrs),...pictureSets];
-    const ordinary=[...responsive(img,['srcset']),raw];
+    const ordinarySet=responsive(img,['srcset']),ordinary=[...ordinarySet,raw];
     // Prefer the real displayed source. If a lazy loader has supplied a pending URL,
     // prefer it to a placeholder or a small preview while the image is not loaded.
     const tiny=img.complete&&img.naturalWidth>0&&img.naturalWidth<=2&&img.naturalHeight<=2;
     const preview=img.complete&&img.naturalWidth>0&&img.naturalWidth<=48&&img.naturalHeight<=48;
     const pending=lazy.length&&(placeholder(current||raw)||preview||!img.complete);
+    if(preferLarge){
+      const explicit=attributeValues(img,['data-full-src','data-original-src','data-original','data-hires','data-large-image','data-large-src','data-zoom-image','data-zoom-src']);
+      const sameSource=ordinarySet.some(value=>safeURL(value,true)===safeURL(current,true));
+      const best=firstSafe([...explicit,...matchedSets.flat(),...(!current||placeholder(current)||sameSource?ordinarySet:[]),...(pending?lazy:[])].filter(value=>!placeholder(value)));
+      if(best)return best;
+    }
     return firstSafe([...(pending?lazy:[]),...(!placeholder(current)&&!tiny?[current]:[]),...lazy,...ordinary.filter(v=>!placeholder(v)),...(!tiny?[current,raw].filter(v=>!placeholder(v)):[])]);
   }
-  // Lightweight repeated collection: no DOM clone, CSS walk, network requests,
-  // hidden JSON state, synthetic clicks, scrolling or iframe access. Only
-  // currently exposed image references, using the existing URL safety rules.
+  // A bounded, read-only observation window captures dynamic gallery images
+  // between polls. The observer is disconnected before returning; no resident
+  // page instrumentation, auto-clicks, extra requests or hidden JSON access.
   if(imagesOnly){
-    for(const node of document.querySelectorAll('img,svg image,video[poster]')){
-      if(images.size>=MAX_IMAGES)break;
-      if(node.closest(excluded))continue;
-      if(node.localName==='img')addImage(chooseImage(node));
-      else if(node.localName==='image'&&node.namespaceURI==='http://www.w3.org/2000/svg')addImage(node.getAttribute('href')||node.getAttribute('xlink:href'));
+    const post_paths=new Set(),own=new URL(here);
+    const ig=own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port;
+    const metaSelector='meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]';
+    const bgAttrs=['data-bg','data-background-image','data-lazy-background','data-background','data-bg-src'];
+    const cssSelector='[style*="background" i],[role="img"],[class*="photo" i],[class*="image" i],[class*="thumb" i],[class*="gallery" i],'+bgAttrs.map(a=>'['+a+']').join(',');
+    const selector='img,svg image,video[poster],source, '+cssSelector+(ig?',a[href]':'');
+    let work=0,cssWork=0,limited=false,invalid='';
+    const workLimit=16000,cssLimit=1800;
+    function valid(){
+      if(location.href!==here||!document.body||document.documentElement!==root){invalid='page';return false;}
+      if(document.querySelector('input[type=password]')){invalid='sensitive';return false;}
+      return true;
+    }
+    function inspect(node){
+      if(!node||node.nodeType!==1||!node.isConnected||node.closest(excluded))return;
+      if(++work>workLimit){limited=true;return;}
+      if(node.localName==='img')addImage(chooseImage(node,true));
+      else if(node.localName==='source'&&node.parentElement?.localName==='picture'){
+        const img=node.parentElement.querySelector('img');if(img&&!img.closest(excluded))addImage(chooseImage(img,true));
+      }else if(node.localName==='image'&&node.namespaceURI==='http://www.w3.org/2000/svg')addImage(node.getAttribute('href')||node.getAttribute('xlink:href'));
       else if(node.localName==='video')addImage(node.getAttribute('poster'));
-    }
-    for(const meta of document.querySelectorAll('meta[property="og:image"],meta[property="og:image:url"],meta[property="og:image:secure_url"],meta[name="twitter:image"],meta[name="twitter:image:src"],link[rel="image_src"]')){
-      if(images.size>=MAX_IMAGES)break;
-      addImage(meta.getAttribute('content')||meta.getAttribute('href'));
-    }
-    // Only links already exposed by the page, not guessed or requested post IDs.
-    const post_paths=new Set();
-    const own=new URL(here);
-    if(own.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(own.hostname)&&!own.port){
-      for(const link of document.querySelectorAll('a[href]')){
-        if(post_paths.size>=1024)break;
-        if(link.closest(excluded))continue;
-        const raw=safeURL(link.getAttribute('href'));if(!raw)continue;
-        const u=new URL(raw);
-        if(u.origin===own.origin&&/^\/p\/[A-Za-z0-9_-]{1,64}\/?$/.test(u.pathname))post_paths.add(u.pathname.replace(/\/$/,''));
+      if(ig&&node.localName==='a'&&post_paths.size<1024){
+        const raw=safeURL(node.getAttribute('href'));if(raw){
+          const u=new URL(raw);
+          if(u.origin===own.origin&&/^\/p\/[A-Za-z0-9_-]{1,64}\/?$/.test(u.pathname))post_paths.add(u.pathname.replace(/\/$/,''));
+        }
+      }
+      if(!node.matches(cssSelector))return;
+      if(++cssWork>cssLimit){limited=true;return;}
+      const style=getComputedStyle(node);
+      if(style.display==='none'||style.visibility==='hidden')return;
+      const lazy=attributeValues(node,bgAttrs);
+      for(const value of lazy)if(!/^url\(/i.test(value.trim()))addImage(value);
+      const css=[style.backgroundImage,...lazy.filter(value=>/^url\(/i.test(value.trim()))].filter(Boolean).join(',');
+      if(css.length>65536){limited=true;return;}
+      for(const m of css.matchAll(cssURL)){
+        const value=(m[1]??m[2]??m[3]).trim().replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi,(_,hex,c)=>hex?String.fromCodePoint(Math.min(parseInt(hex,16)||0xfffd,0x10ffff)):c);
+        addImage(value);
       }
     }
-    return {documentURL:here,image_urls:[...images],post_paths:[...post_paths],limited:images.size>=MAX_IMAGES};
+    function scan(node){
+      if(!node||node.nodeType!==1||!node.isConnected||node.closest(excluded))return;
+      if(++work>workLimit){limited=true;return;}
+      if(node.matches(selector))inspect(node);
+      for(const n of node.querySelectorAll(selector)){
+        if(work>=workLimit){limited=true;break;}
+        inspect(n);
+      }
+    }
+    function metaImages(){
+      for(const meta of document.querySelectorAll(metaSelector)){
+        if(images.size>=MAX_IMAGES){limited=true;break;}
+        addImage(meta.getAttribute('content')||meta.getAttribute('href'));
+      }
+    }
+    function result(){
+      return invalid?{error:invalid}:{documentURL:here,image_urls:[...images],post_paths:[...post_paths],limited:limited||imageLimited||images.size>=MAX_IMAGES};
+    }
+    if(!valid())return result();
+    // Only scan connected, eligible nodes. In particular never use detached
+    // nodes, arbitrary historical attribute values, network logs or scripts.
+    scan(root);metaImages();
+    if(!watchMs)return result();
+    return new Promise(resolve=>{
+      let timer,done=false;
+      // Load events catch a responsive currentSrc change without another full
+      // style/layout scan. No event listener survives the observation window.
+      const loaded=e=>{if(valid()&&work<workLimit)inspect(e.target);};
+      const finish=()=>{
+        if(done)return;done=true;observer.disconnect();root.removeEventListener('load',loaded,true);clearTimeout(timer);
+        if(valid()&&work<workLimit)metaImages();
+        resolve(result());
+      };
+      const observer=new MutationObserver(records=>{
+        if(!valid()){finish();return;}
+        if(records.length>2000){limited=true;finish();return;}
+        for(const rec of records){
+          if(++work>=workLimit){limited=true;finish();return;}
+          if(rec.type==='attributes'){
+            if(rec.attributeName==='hidden'||rec.attributeName==='class'&&rec.target.matches(cssSelector))scan(rec.target);
+            else inspect(rec.target);
+          }else{
+            if(rec.target.localName==='picture')for(const img of rec.target.querySelectorAll('img'))inspect(img);
+            for(const node of rec.addedNodes){if(++work>=workLimit){limited=true;finish();return;}scan(node);}
+          }
+        }
+      });
+      observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:[...new Set(['src','srcset','sizes','href','poster','media','style','class','hidden','role','type',...lazyAttrs,...lazySets,...bgAttrs,'data-large-src','data-zoom-image','data-zoom-src'])]});
+      root.addEventListener('load',loaded,true);
+      timer=setTimeout(finish,Math.max(1,Math.min(1000,Number(watchMs)||500)));
+    });
   }
   // Resolve against the original document/base before sanitizing the inert HTML clone.
   // Never scroll the live page, fetch a new image or collect from embedded frames.

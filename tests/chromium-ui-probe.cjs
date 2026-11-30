@@ -169,20 +169,25 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   try{
     assert.equal(gallery.startCollection(galleryTab),true);
     await until(()=>gallery.summary().collected===1,'initial gallery image');
-    await first.executeJavaScript("document.querySelector('#photo').outerHTML='<img id=photo src=/photo-b.gif>'");
-    await until(()=>gallery.summary().collected===2,'second gallery image after removing first');
-    await first.executeJavaScript("document.querySelector('#photo').outerHTML='<img id=photo src=/photo-c.gif>'");
-    await until(()=>gallery.summary().collected===3,'third gallery image after removing second');
+    // Several images appear and disappear within a single observation window.
+    // Schedule changes before starting the isolated-world observation, so the
+    // real renderer, not a mock collector, exercises the mutation path.
+    clearTimeout(gallery.collectionTimer);
+    await first.executeJavaScript(`setTimeout(()=>{document.querySelector('#photo').outerHTML='<img id=photo src=/photo-b.gif><div id=bg style="background-image:url(/photo-bg.gif)"></div>'},120);
+      setTimeout(()=>{document.querySelector('#bg').remove();document.querySelector('#photo').outerHTML='<img id=photo src=/photo-c-small.gif srcset="/photo-c-small.gif 1x, /photo-c-large.gif 2x">'},250);
+      setTimeout(()=>{document.querySelector('#photo').outerHTML='<img id=photo src=/photo-d.gif>'},380);true`);
+    await gallery.captureCollection(galleryTab);
+    await until(()=>gallery.summary().collected>=5,'rapid gallery images and CSS background');
     assert.equal(payloads.length,0);
     assert.equal(await gallery.send(galleryTab,false,false,true),true);
-    assert.deepEqual(payloads[0].image_urls,['photo-a.gif','photo-b.gif','photo-c.gif'].map(p=>url+p));
+    assert.deepEqual(payloads[0].image_urls.slice().sort(),['photo-a.gif','photo-b.gif','photo-bg.gif','photo-c-large.gif','photo-d.gif'].map(p=>url+p).sort());
     assert.ok(!JSON.stringify(payloads[0]).includes('omit-secret'));
     assert.ok(!payloads[0].html_content.includes('photo-a.gif'));
     assert.equal(gallery.summary().collecting,false);
   }finally{gallery.reset();}
   await cmd('go',url+'fresh');
   await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'restore tab after gallery fixture');
-  console.log('PASS local scraper collection retains removed gallery images, deduplicates, filters secrets and sends only on explicit action');
+  console.log('PASS local scraper collection captures fast gallery changes, higher-resolution references and CSS images, filters secrets and sends only on explicit action');
   const pop=await first.executeJavaScript("new Promise(resolve=>{const t=setTimeout(()=>resolve(false),4000);addEventListener('message',e=>{if(e.data==='payment-complete'){clearTimeout(t);resolve(true)}},{once:true});window.open("+JSON.stringify(url.replace('127.0.0.1','localhost')+'popup')+",'_blank')})",true);
   assert.ok(pop,'payment popup and opener');assert.equal((await cmd('snapshot')).tabs.length,3);
   console.log('PASS payment popup');

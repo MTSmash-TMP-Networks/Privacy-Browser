@@ -6,7 +6,7 @@ const {webURL, partition, seal} = require('../../network.cjs');
 const ENDPOINT = 'http://tmp-search.de:7001/api/index_full';
 const SCRIPT = '(' + collect.toString() + ')()';
 const VISUAL_SCRIPT = '(' + collect.toString() + ')(true)';
-const IMAGE_SCRIPT = '(' + collect.toString() + ')(false,true)';
+const IMAGE_SCRIPT = '(' + collect.toString() + ')(false,true,500)';
 const MAX = 8 * 1024 * 1024;
 // The target is compiled into the trusted process. The page supplies neither the endpoint nor a command.
 function makeTransport(session) {
@@ -37,7 +37,7 @@ class Scraper {
   summary() {
     const url=this.context(),c=this.collection;
     return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),busy:!!this.job,message:this.message,http:this.http,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
-      collecting:!!c,collected:c?.images.size||0,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited};
+      collecting:!!c,collected:c?.images.size||0,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy&&!c.navigating&&!c.flushing),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited};
   }
   stopCollection(){
     clearTimeout(this.collectionTimer);clearTimeout(this.collectionExpiry);this.collectionTimer=null;this.collectionExpiry=null;this.collection=null;
@@ -56,39 +56,50 @@ class Scraper {
     this.collectionExpiry.unref?.();this.host.send();
     void this.captureCollection(tab);return true;
   }
-  collectLater(tab,delay=900){
+  collectLater(tab,delay=75){
     clearTimeout(this.collectionTimer);this.collectionTimer=null;
-    const c=this.collection;if(!c||c.tab!==tab)return;
+    const c=this.collection;if(!c||c.tab!==tab||c.navigating||c.flushing)return;
     this.collectionTimer=setTimeout(()=>{if(this.collection===c)void this.captureCollection(tab);},delay);
     this.collectionTimer.unref?.();
   }
   async captureCollection(tab){
-    const c=this.collection,url=this.context(tab),epoch=tab?.scrapeEpoch;
-    if(!c||c.tab!==tab)return false;
+    const c=this.collection,url=this.context(tab),epoch=tab?.scrapeEpoch,generation=this.generation;
+    if(!c||c.tab!==tab||c.navigating)return false;
     if(!url||this.host.group()!==c.group||!c.permits(url)){this.stopCollection();this.host.send();return false;}
-    if(this.job||tab.busy||c.inFlight){this.collectLater(tab);return false;}
-    c.inFlight=true;
-    const current=()=>this.collection===c&&!this.job&&this.active(tab)&&this.host.group()===c.group&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href;
-    try{
-      const result=await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:IMAGE_SCRIPT}]);
-      if(!current())return false;
-      if(['sensitive','size','page'].includes(result?.error)){this.stopCollection();this.notice(result.error);return false;}
-      const count=c.images.size,limited=c.limited;
-      if(!c.ingest(result,url)){this.stopCollection();this.notice('page');return false;}
-      if(count!==c.images.size||limited!==c.limited)this.host.send();return true;
-    }catch{if(current()){this.stopCollection();this.notice('failed');}return false;}
-    finally{c.inFlight=false;if(this.collection===c&&!this.job)this.collectLater(tab);}
+    if(c.inFlight)return c.inFlight;
+    if(this.job||tab.busy){this.collectLater(tab);return false;}
+    const current=()=>this.collection===c&&!this.job&&!c.navigating&&this.generation===generation&&this.active(tab)&&this.host.group()===c.group&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href;
+    const work=(async()=>{
+      try{
+        const result=await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:IMAGE_SCRIPT}]);
+        if(!current())return false;
+        if(['sensitive','size','page'].includes(result?.error)){this.stopCollection();this.notice(result.error);return false;}
+        const count=c.images.size,limited=c.limited;
+        if(!c.ingest(result,url)){this.stopCollection();this.notice('page');return false;}
+        if(count!==c.images.size||limited!==c.limited)this.host.send();return true;
+      }catch{if(current()){this.stopCollection();this.notice('failed');}return false;}
+    })();
+    c.inFlight=work;
+    try{return await work;}
+    finally{if(c.inFlight===work)c.inFlight=null;if(this.collection===c&&!this.job&&!c.navigating&&!c.flushing)this.collectLater(tab);}
   }
   navigation(tab,target,sameDocument){
     const c=this.collection;
-    this.cancel(!!(sameDocument&&c&&c.tab===tab&&c.permits(target)));
+    const keep=!!(c&&c.tab===tab&&c.permitsNavigation(target,sameDocument));
+    this.cancel(keep);
+    if(keep){clearTimeout(this.collectionTimer);this.collectionTimer=null;c.navigating=true;}
+  }
+  navigationCommitted(tab,target){
+    const c=this.collection;if(!c||c.tab!==tab)return;
+    if(!c.permits(target)){this.cancel();this.host.send();return;}
+    c.navigating=false;this.collectLater(tab,75);this.host.send();
   }
   notice(message,http=0){this.message=message;this.http=http;this.host.send();}
   cancel(keepCollection=false){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;if(!keepCollection)this.stopCollection();}
   reset(){this.cancel();this.origins.clear();this.last=new WeakMap();this.transport.reset();}
   schedule(tab){
     if (!this.active(tab)) return;
-    if(this.collection){this.collectLater(tab,200);return;}
+    if(this.collection){this.collectLater(tab,75);return;}
     clearTimeout(this.timer);this.timer=null;
     const url=this.context(tab),epoch=tab?.scrapeEpoch;
     if(!url || !this.origins.has(url.origin) || tab.busy || this.last.get(tab)===epoch)return;
@@ -101,7 +112,16 @@ class Scraper {
   async send(tab,automatic=false,visual=false,collected=false){
     const url=this.context(tab),group=this.host.group(),epoch=tab?.scrapeEpoch,c=this.collection;
     if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!this.origins.has(url.origin)||this.last.get(tab)===epoch))return false;
-    if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||automatic||visual):!!c)return false;
+    if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||c.navigating||c.flushing||automatic||visual):!!c)return false;
+    // Finish the active observation window (or take one final window) before
+    // the compact snapshot. A send racing a scan must not lose its last images.
+    if(collected){
+      const before=this.generation;c.flushing=true;
+      clearTimeout(this.collectionTimer);this.collectionTimer=null;this.host.send();
+      try{await this.captureCollection(tab);}
+      finally{c.flushing=false;}
+      if(this.collection!==c||this.generation!==before||this.job||c.navigating||tab.busy||tab.scrapeEpoch!==epoch||this.context(tab)?.href!==url.href){if(this.collection===c)this.collectLater(tab);this.host.send();return false;}
+    }
     const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.visual=visual;this.notice('sending');
     const current=()=>this.active(tab)&&this.host.group()===group&&this.generation===generation&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href&&!controller.signal.aborted;
     const timeout=setTimeout(()=>controller.abort(),20000);

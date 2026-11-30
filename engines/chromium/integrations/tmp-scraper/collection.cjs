@@ -1,11 +1,11 @@
 'use strict';
 const {webURL}=require('../../network.cjs');
-const MAX_AGE=10*60*1000,MAX_IMAGES=1024,MAX_BYTES=1024*1024,MAX_POSTS=1024;
+const MAX_AGE=20*60*1000,MAX_IMAGES=2048,MAX_BYTES=2*1024*1024,MAX_POSTS=2048;
 const PRIVATE=/(?:passw(?:or)?d|token|secret|session|authorization|signature|authcode|^code$|^state$|^key$|api.?key|^sig$|^auth$|^jwt$|^credentials?$|^policy$|^key-pair-id$|^x-amz-|^x-goog-)/i;
 const postPath=/^\/p\/[A-Za-z0-9_-]{1,64}$/;
 const instagram=u=>u.protocol==='https:'&&['instagram.com','www.instagram.com'].includes(u.hostname)&&!u.port;
 const pathKey=u=>u.pathname.replace(/\/$/,'')||'/';
-const profilePath=u=>instagram(u)&&/^\/[A-Za-z0-9_.]{1,30}$/.test(pathKey(u))&&!/^\/(?:accounts|explore|direct|reels|reel|p|stories|about|legal|challenge|privacy|settings)$/i.test(pathKey(u));
+const profilePath=u=>instagram(u)&&/^\/[A-Za-z0-9_.]{1,30}$/.test(pathKey(u))&&!/^\/(?:accounts|explore|direct|reels|reel|p|stories|about|legal|challenge|privacy|settings|developer|developers|api|oauth|graphql|web|directory|create|notifications|help|terms|login|signup)$/i.test(pathKey(u));
 function urlKey(u){return instagram(u)?u.origin+pathKey(u):u.origin+u.pathname+u.search;}
 function imageURL(raw){
   if(typeof raw!=='string'||raw.length>8192)return '';
@@ -24,13 +24,14 @@ class ImageCollection {
   constructor(tab,group,raw){
     const u=webURL(String(raw));if(!u)throw Error('invalid collection origin');
     this.tab=tab;this.group=group;this.origin=u.origin;this.home=urlKey(u);this.profile=profilePath(u);
-    this.images=new Set();this.posts=new Set();this.bytes=0;this.limited=false;this.inFlight=false;
+    this.images=new Set();this.posts=new Set();this.bytes=0;this.limited=false;this.inFlight=null;this.navigating=false;this.flushing=false;
   }
   atHome(raw){const u=webURL(String(raw));return !!u&&urlKey(u)===this.home;}
   permits(raw){
     const u=webURL(String(raw));
-    return !!u&&u.origin===this.origin&&(this.atHome(u)||this.profile&&instagram(u)&&this.posts.has(pathKey(u)));
+    return !!u&&u.origin===this.origin&&![...u.searchParams.keys()].some(k=>PRIVATE.test(k))&&(this.atHome(u)||this.profile&&instagram(u)&&this.posts.has(pathKey(u)));
   }
+  permitsNavigation(raw,sameDocument){return this.permits(raw)&&(sameDocument||this.profile);}
   ingest(result,raw){
     const u=webURL(String(raw));
     if(!u||!this.permits(u)||result?.documentURL!==u.href||!Array.isArray(result.image_urls)||result.image_urls.length>MAX_IMAGES||!Array.isArray(result.post_paths)||result.post_paths.length>MAX_POSTS)return false;
