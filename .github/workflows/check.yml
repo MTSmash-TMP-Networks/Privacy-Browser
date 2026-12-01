@@ -12,6 +12,11 @@ on:
         options:
           - macos-26
           - macos-15
+      local_arm64:
+        description: "Optional local ARM64 draft ID:receipt SHA256:installer SHA256"
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -23,11 +28,11 @@ jobs:
         include:
           - {os: ubuntu-24.04, target: linux-x64, binary: engine/electron}
           - {os: windows-2025, target: win32-x64, binary: engine/electron.exe}
-          - {os: "${{ inputs.macos_arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}", target: darwin-arm64, binary: engine/Electron.app/Contents/MacOS/Electron}
+          - {os: "${{ inputs.local_arm64 != '' && inputs.local_arm64 != null && 'ubuntu-24.04' || (inputs.macos_arm_runner == 'macos-15' && 'macos-15' || 'macos-26') }}", target: darwin-arm64, binary: engine/Electron.app/Contents/MacOS/Electron}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Identify native macOS runner and check architecture
-        if: runner.os == 'macOS'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'macOS')
         timeout-minutes: 2
         shell: bash
         run: |
@@ -42,45 +47,64 @@ jobs:
             *) exit 1 ;;
           esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - name: Verify operator-built Apple Silicon package
+        if: matrix.target == 'darwin-arm64' && inputs.local_arm64 != '' && inputs.local_arm64 != null
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PB_LOCAL_ARM64: ${{ inputs.local_arm64 }}
+        run: python3 tools/local_arm64.py import-ci --output dist
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
         with: {python-version: '3.12'}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
         with: {node-version: '24.22.3'}
-      - if: runner.os == 'Windows'
+      - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Windows')
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
       - run: python tools/build.py --engine gecko --test
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: python tools/build.py --engine chromium --out out-chromium
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: npm ci --prefix packaging --ignore-scripts --no-fund
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: npm audit --prefix packaging --audit-level=high
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: npm ci --prefix packaging/media --ignore-scripts --no-fund
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: npm audit --prefix packaging/media --audit-level=high
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: node packaging/media/build.cjs
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
       - run: git diff --exit-code -- engines/chromium/vendor
-      - if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
+      - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: python tools/build.py --engine chromium --sanitize --test --out out-sanitize
       - name: Fetch and verify pinned Electron runtime
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
         timeout-minutes: 10
         run: python -u tools/ci_runtime.py ${{ matrix.target }} vendor.zip --unpack engine
       - name: Configure verified Linux sandbox helper
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           test -f engine/chrome-sandbox && test ! -L engine/chrome-sandbox
           sudo chown root:root engine/chrome-sandbox
           sudo chmod 4755 engine/chrome-sandbox
           test "$(stat -c '%u:%g:%a' engine/chrome-sandbox)" = "0:0:4755"
       - name: Install virtual desktop for Linux UI tests
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth dbus-x11
       - name: Chromium end-to-end test (Linux virtual desktop)
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
       - name: Chromium end-to-end test (native desktop)
-        if: runner.os != 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os != 'Linux')
         timeout-minutes: 5
         run: python -u tools/e2e_desktop.py chromium "${{ matrix.binary }}"
-      - if: runner.os == 'Linux'
+      - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           python tools/ci_runtime.py gecko-linux-x64 vendor-gecko.tar.xz --unpack vendor-gecko
           python tools/e2e_desktop.py gecko vendor-gecko/firefox
@@ -91,25 +115,26 @@ jobs:
           sudo apt-get install -y ffmpeg libnss3-tools
           python packaging/gecko_deb.py
       - name: Chromium login, profile and media integration
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_browser_tools.py engine/electron
       - name: Chromium social media downloads
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_meta_videos.py engine/electron
       - name: Chromium SOCKS proxy integration
-        if: runner.os == 'Linux'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/test_proxy.py engine/electron
       - name: Install and verify NSIS (retry on feed errors)
-        if: runner.os == 'Windows'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Windows')
         shell: pwsh
         run: ./tools/install_nsis.ps1
       - name: Build native installer
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null)
         timeout-minutes: 12
         run: python -u packaging/release.py ${{ matrix.target }} vendor.zip --output dist
-      - if: runner.os == 'Linux'
+      - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Linux')
         run: |
           dpkg-deb -x dist/Privacy-Browser-*-Linux-amd64.deb unpacked
           # dpkg-deb -x as a non-root user cannot restore root ownership.
@@ -117,10 +142,10 @@ jobs:
           sudo chmod 4755 unpacked/opt/privacy-browser/chrome-sandbox
           test "$(stat -c '%u:%g:%a' unpacked/opt/privacy-browser/chrome-sandbox)" = "0:0:4755"
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
-      - if: runner.os == 'macOS'
+      - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'macOS')
         run: pkgutil --expand dist/Privacy-Browser-*-macOS-Apple-Silicon.pkg expanded
       - name: Test installed Windows browser and native cleanup helper
-        if: runner.os == 'Windows'
+        if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Windows')
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

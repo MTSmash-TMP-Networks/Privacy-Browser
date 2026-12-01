@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 import github_release as gr
+import local_arm64 as local
 
 ENVIRONMENT = 'production-release'
 # The existing trusted RSA public key (SHA-256 of SubjectPublicKeyInfo DER).
@@ -189,6 +190,7 @@ def require_inventory(paths):
 def verify(sha,run,v,mode):
     preflight(sha,run,v,mode)
     paths=download_artifacts(sha,run,v,stage())
+    local.verify_inventory(paths,sha,v,os.environ.get('PB_LOCAL_ARM64',''))
     verified=inventory(paths)
     with open(os.environ['GITHUB_OUTPUT'],'a') as f:
         f.write('inventory='+verified+'\n')
@@ -197,6 +199,8 @@ def verify(sha,run,v,mode):
         for p in paths:
             f.write('- '+p.name+': SHA-256 '+gr.digest(p)+'\n')
         f.write('\nMode: '+mode+'\n')
+        if os.environ.get('PB_LOCAL_ARM64'):
+            f.write('\nApple Silicon: operator-built, locally tested package. Review the local build log and pinned receipt before approving.\n\n'+local.summary(sha,v,os.environ['PB_LOCAL_ARM64']))
     print('All four artifact archives and installers verified.',flush=True)
 
 
@@ -205,6 +209,7 @@ def prepare(sha,run,v,mode):
     preflight(sha,run,v,mode)
     require_approval(run)
     paths=download_artifacts(sha,run,v,stage())
+    local.verify_inventory(paths,sha,v,os.environ.get('PB_LOCAL_ARM64',''))
     require_inventory(paths)
 
 
@@ -251,7 +256,7 @@ def publish(sha,run,v,mode):
     assets=gr.verify_signed_assets(folder,v,paths,public)
     tag='v'+v
     gr.gh('release','create',tag,'--draft','--target',sha,'--title','Privacy Browser '+v,
-          '--notes','Signed update manifest; four tested installers. OS code signing/notarization is separate.',
+          '--notes',('Signed update manifest; Apple Silicon built and tested on the operator Mac, other installers built in CI. ' if os.environ.get('PB_LOCAL_ARM64') else 'Signed update manifest; four CI-tested installers. ')+'OS code signing/notarization is separate.',
           *map(str,assets))
     draft=gr.draft_for(tag,sha)
     gr.verify_remote_assets(draft,assets)

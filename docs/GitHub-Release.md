@@ -39,3 +39,7 @@ Der Befehl liest die Datei direkt; der Schlüssel erscheint nicht in der Kommand
 5. Bei Fehlern: keine automatische Löschung oder Überschreibung eines Entwurfs. Fehlgeschlagene Signierungs-/Publish-Jobs nicht erneut ausführen; neuen Workflow starten, nachdem vorhandene Entwürfe kontrolliert wurden. Das lokale Skript bleibt als Rückfalloption.
 
 Das Environment-Secret darf ausschließlich in der genehmigten Signierungsphase verfügbar sein. Die Build- und Verify-Jobs besitzen keine Schreibrechte am Repository und erhalten keinen privaten Schlüssel. Der Signierungsjob führt keine heruntergeladenen Installer aus. Normale Pushes und Pull Requests veröffentlichen nichts. Die Signatur schützt das Update-Manifest und die Installer-Hashes; sie ersetzt keine Betriebssystemsignatur/Notarisierung.
+
+## Alternative bei blockiertem Apple-Silicon-Runner
+
+Siehe [lokaler ARM64-Build](Lokaler-ARM64-Build.md). Die vier Artefakte des aktuellen Release-Runs, die Versionsprüfung, die manuelle Produktionsfreigabe und der ursprüngliche Manifest-Schlüssel bleiben verpflichtend. Der lokale Betreiber-Build ersetzt ausschließlich die native ARM64-Jobausführung; er ist kein unabhängiger GitHub-Build-Nachweis.

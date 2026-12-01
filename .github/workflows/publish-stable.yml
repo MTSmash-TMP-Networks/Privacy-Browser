@@ -23,6 +23,11 @@ on:
         options:
           - macos-26
           - macos-15
+      local_arm64:
+        description: "Optional local ARM64 draft ID:receipt SHA256:installer SHA256"
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -32,6 +37,7 @@ concurrency:
 env:
   PB_RELEASE_VERSION: ${{ inputs.version }}
   PB_RELEASE_MODE: ${{ inputs.mode }}
+  PB_LOCAL_ARM64: ${{ inputs.local_arm64 }}
 jobs:
   preflight:
     runs-on: ubuntu-24.04
@@ -50,6 +56,7 @@ jobs:
     uses: ./.github/workflows/build-release.yml
     with:
       macos_arm_runner: ${{ inputs.macos_arm_runner }}
+      local_arm64: ${{ inputs.local_arm64 }}
   verify:
     needs: build
     runs-on: ubuntu-24.04
