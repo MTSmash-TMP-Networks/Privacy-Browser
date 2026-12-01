@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=window.browserUI, keys=['tracker','script','image','cookie','validator','ping'], metrics=new Map();
-let labels={}, open=false, last='', lastTab=null, words=[],homeSignature='',addressBox=null;
+let labels={}, open=false, last='', lastTab=null, words=[],homeSignature='',addressBox=null,findTimer=null,findVisible=false,findTab=null;
 const controls={
 de:['Webadresse in die Adressleiste eingeben.','Zurück','Vor','Neu laden','Öffnen','Seite konnte nicht geladen werden.'],
 en:['Enter a website address in the address bar.','Back','Forward','Reload','Open','Page could not be loaded.'],
@@ -42,6 +42,7 @@ function draw(s){
   window.pbChrome.draw(s,labels,words);
   if(s.url!==last || s.selected!==lastTab){addressBox?.close();$('address').value=s.url;last=s.url;lastTab=s.selected;$('address').setCustomValidity('');}
   addressBox?.state(s);
+  drawFind(s);
   $('exit').textContent=s.route||labels.systemRoute||'';
   $('back').disabled=!s.back;$('next').disabled=!s.next;$('reload').disabled=!s.url;
   $('panel').setAttribute('aria-expanded',String(s.panel&&!s.tools?.section));
@@ -52,6 +53,21 @@ function draw(s){
   window.pbTools.draw(s);
   for(const [k,n] of metrics)n.textContent=String(s.counts[k]||0);
   $('status').textContent=s.busy?'…':s.sessionError?(document.documentElement.lang.startsWith('de')?'Website-Anmeldungen konnten nicht gespeichert oder geladen werden.':'Website sessions could not be saved or restored.'):s.status?(words[5]+(s.downloadIssue?.reason?' ('+s.downloadIssue.reason+')':s.downloadIssue?.code?' ('+s.downloadIssue.code+')':'')):s.chipTrace?.length?(document.documentElement.lang.startsWith('de')?'CHIP-Download: Details im Download-Manager':'CHIP download: see download manager'):'';
+}
+function drawFind(s){
+  const visible=s.find?.open===true&&!s.panel;
+  if(!visible||s.selected!==findTab){
+    clearTimeout(findTimer);findTimer=null;
+    $('pageFindInput').value='';$('pageFindCase').checked=false;
+  }
+  findVisible=visible;findTab=s.selected;$('findBar').hidden=!visible;
+  const count=$('pageFindCount'),de=document.documentElement.lang.startsWith('de');
+  count.textContent=!$('pageFindInput').value?'':s.find?.pending?'…':s.find?.matches?String(s.find.ordinal)+' / '+String(s.find.matches):(de?'Keine Treffer':'No matches');
+}
+function findQuery(direction=1){
+  clearTimeout(findTimer);findTimer=null;
+  if(!findVisible)return;
+  void api.run('findQuery',{query:$('pageFindInput').value,matchCase:$('pageFindCase').checked,direction});
 }
 (async()=>{
   const s=await api.run('init');labels=s.language.labels;
@@ -65,9 +81,17 @@ function draw(s){
   $('applyReset').onclick=()=>{if(confirm(labels.resetText)){api.run('rotate');$('reset').open=false;}};
   $('find').placeholder=labels.find;
   $('findForm').onsubmit=e=>{e.preventDefault();api.run('find',$('find').value);};
-  api.find(()=>$('find').focus());
+  api.find(()=>{addressBox?.close();$('findBar').hidden=false;$('pageFindInput').focus();$('pageFindInput').select();});
+  $('pageFindInput').oninput=()=>{clearTimeout(findTimer);$('pageFindCount').textContent='…';findTimer=setTimeout(()=>findQuery(),120);};
+  $('pageFindForm').onsubmit=e=>{e.preventDefault();findQuery(1);};
+  $('pageFindPrev').onclick=()=>findQuery(-1);$('pageFindCase').onchange=()=>findQuery();
+  $('pageFindClose').onclick=()=>api.run('findClose');
+  $('pageFindInput').onkeydown=e=>{if(e.key==='Enter'&&e.shiftKey&&!e.isComposing){e.preventDefault();findQuery(-1);}};
   $('intro').textContent=words[0];
   const de=code.startsWith('de'),homeText=(d,e)=>de?d:e;
+  $('pageFindInput').placeholder=homeText('Auf Seite suchen','Find in page');$('pageFindInput').setAttribute('aria-label',$('pageFindInput').placeholder);
+  for(const [id,d,e] of [['pageFindPrev','Vorheriger Treffer','Previous match'],['pageFindNext','Nächster Treffer','Next match'],['pageFindClose','Suche schließen (Esc)','Close find (Esc)']]){$(id).title=homeText(d,e);$(id).setAttribute('aria-label',$(id).title);}
+  $('pageFindCaseLabel').querySelector('span').textContent=homeText('Groß-/Kleinschreibung','Match case');
   $('homeSearch').placeholder=homeText('Suchen oder Webadresse eingeben','Search or enter a web address');$('homeSearch').setAttribute('aria-label',$('homeSearch').placeholder);
   $('homeSearchButton').textContent=homeText('Öffnen','Go');$('favoriteTitle').textContent=homeText('Meine Lesezeichen','My bookmarks');
   $('homeSettings').textContent=homeText('Startseite einrichten','Home settings');$('homeUnlock').textContent=homeText('Persönliches Profil öffnen','Open personal profile');

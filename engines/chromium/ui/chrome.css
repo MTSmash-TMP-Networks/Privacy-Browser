@@ -33,3 +33,13 @@
 #addressSuggestions strong{font-weight:550;font-size:13px}
 #addressSuggestions small{color:var(--muted);font-size:11.5px}
 @media(max-width:650px){#addressSuggestions{margin-inline:8px}}
+
+
+#findBar{display:flex;justify-content:flex-end;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--bar);color:var(--ink);app-region:no-drag}
+#pageFindForm{display:flex;align-items:center;gap:6px;max-width:100%;margin:0}
+#pageFindInput{width:clamp(110px,22vw,260px);min-width:0;height:29px;background:var(--url);border:1px solid var(--line);border-radius:5px;padding:3px 8px;outline-offset:0}
+#pageFindCount{font-size:12px;min-width:66px;color:var(--muted);white-space:nowrap}
+#findBar button{width:26px;height:28px;font-size:17px}
+#pageFindCaseLabel{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px}
+#pageFindCaseLabel span{margin:0}
+@media(max-width:680px){#pageFindForm{gap:3px}#pageFindCaseLabel span{font-size:10px}#pageFindCount{min-width:42px}}

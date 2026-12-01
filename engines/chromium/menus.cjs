@@ -10,6 +10,8 @@ function showMenu(id,pos,h){
   const item=(label,click,enabled=true)=>({label,click,enabled});
   const run=(label,cmd,arg,enabled=true)=>item(label,()=>h.run(cmd,arg),enabled);
   const section=(label,id)=>run(label,'tool.open',id);
+  const mod=process.platform==='darwin'?'⌘':de?'Strg':'Ctrl',shift=de?'Umschalt':'Shift';
+  const key=(label,keys)=>label+' ('+keys+')',modKey=(label,k)=>key(label,mod+'+'+k);
   const focusAddress=()=>{win.webContents.focus();win.webContents.send('address-focus');};
   const bm=h.bookmarks,sc=scraper.summary();
   const popup=()=>h.run('menu.scraper');
@@ -98,14 +100,14 @@ function showMenu(id,pos,h){
     if(result.response===1&&current()&&tab.scrapeEpoch===audio.epoch)h.run('audioSite',{...audio,enabled:!audio.enabled});
   },!!audio);
   const groups={
-    file:[run(l.newTab,'new'),run(de?'Startseite':'Home page','home'),item(de?'Adresse öffnen…':'Open address…',focusAddress),run(l.closeTab,'close'),sep,run(de?'Drucken…':'Print…','print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],
-    edit:['undo','redo','cut','copy','paste','selectAll'].map(k=>item(w[k],()=>{const target=(pos?.editing||h.panel||!tab?.url)?win.webContents:tab.contents;if(!target.isDestroyed())target[k]();})),
-    view:[{label:w.bookmarksBar,type:'checkbox',checked:h.bar,click:h.toggleBar},sep,run('Zoom +','zoomIn'),run('Zoom −','zoomOut'),run('100 %','zoomReset'),sep,item(w.fullScreen,()=>win.setFullScreen(!win.isFullScreen()))],
+    file:[run(modKey(l.newTab,'T'),'new'),run(de?'Startseite':'Home page','home'),item(modKey(de?'Adresse öffnen…':'Open address…','L'),focusAddress),run(modKey(l.closeTab,'W'),'close'),run(modKey(de?'Geschlossenen Tab wieder öffnen':'Reopen closed tab',shift+'+T'),'reopenTab',null,!!h.canReopen),sep,run(modKey(de?'Webseite speichern …':'Save page …','S'),'savePage',null,!!tab?.url&&!h.panel),run(modKey(de?'Drucken…':'Print…','P'),'print',null,!!tab?.url),sep,item(w.closeWindow,()=>win.close())],
+    edit:[...['undo','redo','cut','copy','paste','selectAll'].map(k=>item(w[k],()=>{const target=(pos?.editing||h.panel||!tab?.url)?win.webContents:tab.contents;if(!target.isDestroyed())target[k]();})),sep,run(modKey(de?'Auf Seite suchen':'Find in page','F'),'findOpen',null,!!tab?.url),run(key(de?'Nächster Treffer':'Find next','F3'),'findStep',1,!!tab?.url),run(key(de?'Vorheriger Treffer':'Find previous',shift+'+F3'),'findStep',-1,!!tab?.url)],
+    view:[run(key(de?'Neu laden':'Reload','F5'),'reload',null,!!tab?.url),run(modKey(de?'Ohne Cache neu laden':'Reload without cache',shift+'+R'),'hardReload',null,!!tab?.url),run(key(de?'Ladevorgang stoppen':'Stop loading','Esc'),'stop',null,!!tab?.busy),sep,{label:modKey(w.bookmarksBar,shift+'+B'),type:'checkbox',checked:h.bar,click:h.toggleBar},sep,run(modKey('Zoom +','+'),'zoomIn'),run(modKey('Zoom −','−'),'zoomOut'),run(modKey('100 %','0'),'zoomReset'),sep,item(key(w.fullScreen,'F11'),()=>win.setFullScreen(!win.isFullScreen()))],
     history:[section(w.history,'history'),...tools.history.slice(0,8).map(b=>run((b.title||b.url).slice(0,85).replaceAll('&','&&'),'go',b.url))],
     bookmarks:[item(w.importBookmarks,imp),item(h.bookmarkLabel,star,!!tab?.url),section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])],
     profile:[section(w.profile,'profile'),section(h.passwordLabel,'passwords'),run(l.rotate,'confirmRotate')],
     tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
-    help:[item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
+    help:[run(de?'Tastenkürzel …':'Keyboard shortcuts …','shortcutHelp'),sep,item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
     scraper:scr, bookmarkMore:[section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])]
   };
   groups.more=menuKeys.map(k=>({label:w[k],submenu:groups[k]}));
