@@ -13,6 +13,8 @@ test('recognize actual inline PDF MIME, not a file extension, redirect, error or
     {...request,responseHeaders:{'content-type':['application/pdf'],'content-disposition':['attachment; filename="test.pdf"']}}
   ])assert.equal(inlinePdf(d),false);
   assert.equal(notePdf({...tab(),pending:'https://elsewhere.test/',contents:{getURL:()=> 'https://elsewhere.test/'}},request),false);
+  assert.equal(notePdf({...tab(),pending:'https://elsewhere.test/'},request),false,'stale response from previous document');
+  assert.equal(notePdf({...tab(),pending:'https://elsewhere.test/'},{...request,resourceType:'subFrame'}),false,'stale embedded response');
 });
 test('PDF component resources are scoped to a verified PDF tab and not usable as arbitrary internal navigation',()=>{
   const t=tab(),index={url:PDF_INDEX,method:'GET',resourceType:'subFrame'},css={url:PDF_STYLE,method:'GET',resourceType:'stylesheet'};
@@ -39,4 +41,34 @@ test('PDF viewer blob downloads do not grant other extension blobs or non-PDF fi
   assert.equal(pdfBlob(t,item('blob:'+PDF_ORIGIN+'/'+uuid,'text/html')),false);
   assert.equal(pdfBlob(t,item('blob:chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/'+uuid,'application/pdf')),false);
   assert.equal(pdfBlob(t,item('blob:'+PDF_ORIGIN+'/unrelated','application/pdf')),false);
+});
+
+test('native PDF response integrates with normal filtering and preserves server CSP',async()=>{
+  const {EventEmitter}=require('node:events');
+  const {bindNetwork}=require('../engines/chromium/network.cjs');
+  require('../engines/gecko/extension/policy-data.js');require('../engines/gecko/extension/reviewed.js');require('../engines/gecko/extension/adapter.js');
+  const adapter=makePrivacyAdapter(policyData);
+  const s=new EventEmitter();
+  for(const name of ['setSpellCheckerEnabled','setSpellCheckerLanguages','setPermissionCheckHandler','setPermissionRequestHandler','setDevicePermissionHandler','setDisplayMediaRequestHandler'])s[name]=()=>{};
+  s.webRequest={onBeforeRequest(_f,fn){s.before=fn;},onBeforeSendHeaders(_f,fn){s.request=fn;},onHeadersReceived(_f,fn){s.response=fn;}};
+  const t={...tab(),contents:{id:1,getURL:()=>url}},owner={live:true,tabs:new Map([[1,t]]),origins:new Set()};
+  const cfg=adapter.parseConfig({mode:'strict',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''});
+  bindNetwork(s,owner,adapter,()=>cfg,()=>{});
+  const run=(method,d)=>new Promise(resolve=>s[method](d,resolve));
+  const d={...request,id:1,method:'GET',webContentsId:1,responseHeaders:{...request.responseHeaders,'Content-Security-Policy':["default-src 'self'"]}};
+  const viewer={url:PDF_INDEX,method:'GET',resourceType:'subFrame',webContentsId:1};
+  assert.deepEqual(await run('before',viewer),{cancel:true});
+  assert.deepEqual(await run('before',d),{cancel:false});
+  const result=await run('response',d);
+  assert.ok(result.responseHeaders['content-security-policy'].includes("default-src 'self'"));
+  assert.ok(result.responseHeaders['content-security-policy'].some(v=>v.includes("frame-src 'self' "+PDF_ORIGIN)));
+  assert.equal(t.inlinePdf,true);
+  assert.deepEqual(await run('before',viewer),{});
+  assert.deepEqual(await run('request',viewer),{});
+  assert.deepEqual(await run('response',viewer),{});
+  t.inlinePdf=false;
+  const html=await run('response',{...d,responseHeaders:{'content-type':['text/html']}});
+  assert.ok(html.responseHeaders['content-security-policy'].every(v=>!v.includes(PDF_ORIGIN)));
+  assert.equal(t.inlinePdf,false);
+  assert.deepEqual(await run('before',viewer),{cancel:true});
 });

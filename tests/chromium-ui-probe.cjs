@@ -283,7 +283,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       assert.equal(await cmd('go',pdfURL),true);
       const viewer=await until(()=>{try{return frames().find(f=>f.url===PDF_INDEX);}catch{return null;}},'native PDF viewer frame');
       const loaded=await until(async()=>{
-        try{return await viewer.executeJavaScript("(()=>{const v=document.querySelector('pdf-viewer');if(!v)return false;const toolbar=v.shadowRoot?.querySelector('viewer-pdf-toolbar');return !!(v.loadState_==='success'||v.loadState==='success'||v.loadProgress_===100||toolbar?.loadProgress===100)})()");}catch{return false;}
+        try{return await viewer.executeJavaScript("(()=>{const v=document.querySelector('pdf-viewer');if(!v)return false;return typeof v.getLoadSucceededForTesting==='function'?v.getLoadSucceededForTesting()===true:v.loadState_==='success'})()");}catch{return false;}
       },'native PDF document rendered');
       assert.equal(loaded,true);
       assert.equal(first.getURL(),pdfURL,'PDF retains original address');
@@ -291,6 +291,23 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       assert.equal(await cmd('go',url+'fresh'),true);
       await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'return after PDF');
       assert.ok(!frames().some(f=>f.url===PDF_INDEX));
+      // Content-Disposition: attachment still uses the normal save flow.
+      const attachmentURL=url+'pdf-attachment',dest=path.join(__dirname,'qa-fixture-attachment.pdf');
+      const onDownload=(_e,item,owner)=>{
+        if(item.getURL()===attachmentURL&&owner?.id===first.id)item.setSavePath(dest);
+      };
+      first.session.on('will-download',onDownload);
+      try{
+        assert.equal(await cmd('go',attachmentURL),true);
+        const saved=await until(async()=>{
+          const r=await cmd('tool.fileJobs');return r.value?.files.find(f=>f.name==='fixture.pdf'&&f.status==='saved')||false;
+        },'explicit PDF attachment download');
+        assert.equal(fs.readFileSync(dest).subarray(0,8).toString('ascii'),'%PDF-1.4');
+        assert.ok(!frames().some(f=>f.url===PDF_INDEX));
+        assert.equal((await cmd('tool.fileControl',{id:saved.id,action:'remove'})).ok,true);
+      }finally{first.session.off('will-download',onDownload);fs.rmSync(dest,{force:true});}
+      assert.equal(await cmd('go',url+'fresh'),true);
+      await until(async()=>{const s=await cmd('snapshot');return s.url===url+'fresh'&&!s.busy&&first.getURL()===s.url&&!first.isLoading();},'return after PDF attachment');
     }catch(e){console.error('PDF viewer diagnostics:',JSON.stringify(diagnostics));throw e;}
     finally{first.debugger.off('message',onMessage);}
     console.log('PASS built-in PDF viewer renders inline PDF and retains original address');

@@ -30,8 +30,13 @@ function notePdf(tab,d){
   const u=parsed(d.url);
   // A stale main-frame response must not authorize another navigation.
   if(d.resourceType==='mainFrame'){
-    const candidates=[tab.pending,tab.contents.getURL()].map(parsed).filter(Boolean);
-    if(!candidates.some(v=>v.origin===u.origin&&v.pathname===u.pathname&&v.search===u.search))return false;
+    const v=parsed(tab.pending||tab.contents.getURL());
+    if(!v||v.origin!==u.origin||v.pathname!==u.pathname||v.search!==u.search)return false;
+  }else{
+    // Embedded responses must belong to a live, already committed web page,
+    // not to a subframe from a tab which is navigating away.
+    const committed=parsed(tab.contents.getURL()),pending=parsed(tab.pending||tab.contents.getURL());
+    if(!committed||!pending||!['https:','http:'].includes(committed.protocol)||committed.origin!==pending.origin||committed.pathname!==pending.pathname||committed.search!==pending.search)return false;
   }
   tab.inlinePdf=true;return true;
 }
