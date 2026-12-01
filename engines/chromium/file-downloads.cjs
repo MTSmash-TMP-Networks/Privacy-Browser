@@ -66,6 +66,16 @@ class FileDownloads{
     });
     this.notify();return true;
   }
+  recordSaved(group,wc,file,bytes){
+    if(!group?.live||!wc||!group.tabs?.has(wc.id)||!path.isAbsolute(file)||!Number.isSafeInteger(bytes)||bytes<=0)return false;
+    while(this.entries.size>=100){
+      const old=[...this.entries.values()].find(e=>!e.item);
+      if(!old)return false;this.entries.delete(old.id);
+    }
+    const id=randomUUID(),now=this.clock();
+    this.entries.set(id,{id,group,item:null,name:safeName(path.basename(file)),host:host(wc.getURL()),status:'saved',bytes,total:bytes,speed:0,sampleAt:now,sampleBytes:bytes,resume:false,savePath:file});
+    this.notify();return true;
+  }
   control(id,action){
     if(typeof id!=='string'||id.length>64||!['pause','resume','cancel','reveal','remove'].includes(action))return false;
     const e=this.entries.get(id);if(!e)return false;

@@ -112,6 +112,38 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     await first.executeJavaScript("if(document.pointerLockElement)document.exitPointerLock();document.querySelector('#qa-game')?.remove()");
   }
   console.log('PASS native game canvas pointer lock and Escape release');
+  // Save actual embedded/visible graphics without reading or changing the
+  // system clipboard. Only the dialog path is supplied by the test.
+  {
+    const {inspectVisual,saveImage,kind}=require('./image-save.cjs');
+    const temp=fs.mkdtempSync(path.join(app.getPath('temp'),'pb-images-'));
+    const imagePage=first.getURL();
+    const active=()=>!first.isDestroyed()&&first.getURL()===imagePage;
+    try{
+      const fixture=await first.executeJavaScript("(async()=>{const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d'),img=ctx.createImageData(128,128);let n=123456;for(let i=0;i<img.data.length;i+=4){n=(Math.imul(n,1664525)+1013904223)|0;img.data[i]=n>>>24;img.data[i+1]=n>>>16;img.data[i+2]=n>>>8;img.data[i+3]=255}ctx.putImageData(img,0,0);const data=c.toDataURL('image/png'),e=new Image();e.id='qa-save-image';e.style.cssText='position:fixed;left:16px;top:16px;width:128px;height:128px;z-index:2147483647';document.body.append(e);e.src=data;await e.decode();const r=e.getBoundingClientRect();return {data,x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
+      assert.ok(fixture.data.length>8192,'large inline image fixture');
+      const params={mediaType:'image',srcURL:fixture.data,pageURL:imagePage,frameURL:imagePage,x:fixture.x,y:fixture.y,hasImageContents:true};
+      const visual=await inspectVisual(first,params,active);
+      assert.equal(visual?.type,'image');
+      const file=path.join(temp,'original.png'),dialog={showSaveDialog:async()=>({filePath:file,canceled:false}),showMessageBox:async()=>({response:1})};
+      const oldClipboard=clipboard.readText();
+      assert.equal(await saveImage({wc:first,params,visual,dialog,current:active,de:true}),true);
+      assert.deepEqual(fs.readFileSync(file),Buffer.from(fixture.data.split(',')[1],'base64'));
+      assert.equal(clipboard.readText(),oldClipboard);
+      await first.executeJavaScript("document.getElementById('qa-save-image').remove();const qaCanvas=document.createElement('canvas');qaCanvas.id='qa-save-canvas';qaCanvas.width=128;qaCanvas.height=96;qaCanvas.style.cssText='position:fixed;left:16px;top:16px;width:128px;height:96px;z-index:2147483647';qaCanvas.getContext('2d').fillStyle='#37a6c8';qaCanvas.getContext('2d').fillRect(0,0,128,96);document.body.append(qaCanvas);true");
+      const canvasParams={mediaType:'canvas',pageURL:imagePage,frameURL:imagePage,x:64,y:64};
+      const canvas=await inspectVisual(first,canvasParams,active);
+      assert.equal(canvas?.type,'canvas');
+      const visibleFile=path.join(temp,'canvas.png');dialog.showSaveDialog=async()=>({filePath:visibleFile,canceled:false});
+      assert.equal(await saveImage({wc:first,params:canvasParams,visual:canvas,dialog,current:active,de:true,visibleOnly:true}),true);
+      assert.equal(kind(fs.readFileSync(visibleFile)),'png');
+      assert.ok(fs.statSync(visibleFile).size>24);
+    }finally{
+      if(active())await first.executeJavaScript("document.querySelector('#qa-save-image')?.remove();document.querySelector('#qa-save-canvas')?.remove()");
+      fs.rmSync(temp,{recursive:true,force:true});
+    }
+    console.log('PASS original large embedded image and rendered canvas PNG save');
+  }
   // Test-only save path override, registered after the real download manager.
   const dest=path.join(__dirname,'qa-file-download.txt');
   first.session.once('will-download',(_e,item,owner)=>{

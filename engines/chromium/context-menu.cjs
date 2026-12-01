@@ -20,15 +20,20 @@ function imageURL(params){
   }catch{}
   return '';
 }
-function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos,savePage}){
+function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos,savePage,saveImage,visual}){
   const item=(ger,eng,fn,enabled=true)=>({label:de?ger:eng,enabled,click:()=>{if(current()&&!wc.isDestroyed())fn();}});
   const rows=editingItems(params,wc,current,de),link=webURL(params.linkURL),image=imageURL(params);
   function group(items){if(!items.length)return;if(rows.length)rows.push({type:'separator'});rows.push(...items);}
   if(link)group([item('Link in neuem Tab öffnen','Open link in new tab',()=>newTab(link.href)),item('Link-Adresse kopieren','Copy link address',()=>clipboard.writeText(link.href))]);
-  if(params.mediaType==='image'){
+  if(params.mediaType==='image'||params.mediaType==='canvas'||visual){
     const images=[];
-    if(image)images.push(item('Bild speichern unter …','Save image as …',()=>wc.downloadURL(image)),item('Bild-Adresse kopieren','Copy image address',()=>clipboard.writeText(image)));
-    if(params.hasImageContents&&Number.isInteger(params.x)&&Number.isInteger(params.y)&&params.x>=0&&params.y>=0)images.push(item('Bild kopieren','Copy image',()=>wc.copyImageAt(params.x,params.y)));
+    // The presence of a decoded image is enough; data URLs and generated
+    // graphics need not satisfy the ordinary web navigation URL policy.
+    if(saveImage&&(params.mediaType==='image'||visual||params.mediaType==='canvas'))
+      images.push(item('Bild speichern unter …','Save image as …',()=>void saveImage(image,false)));
+    if(image)images.push(item('Bild-Adresse kopieren','Copy image address',()=>clipboard.writeText(image)));
+    if(params.mediaType==='image'&&params.hasImageContents&&Number.isInteger(params.x)&&Number.isInteger(params.y)&&params.x>=0&&params.y>=0)images.push(item('Bild kopieren','Copy image',()=>wc.copyImageAt(params.x,params.y)));
+    if(visual&&saveImage)images.push(item('Sichtbaren Bildbereich als PNG speichern …','Save visible image area as PNG …',()=>void saveImage(image,true)));
     group(images);
   }
   group([item('Webseite lokal speichern (MHTML) …','Save page locally (MHTML) …',savePage),

@@ -44,6 +44,7 @@ const {Updater}=require('./updater.cjs');
 const updates=new Updater({app,dialog,shell,window:()=>win,dir:path.join(path.dirname(profileDirectory),'Updates'),de:()=>language().code.startsWith('de')});
 const {showMenu}=require('./menus.cjs');
 const {editingItems,pageItems,saveMhtml}=require('./context-menu.cjs');
+const {inspectVisual,saveImage}=require('./image-save.cjs');
 const {ClipboardWriteGate,mouseActivation,keyActivation}=require('./clipboard-policy.cjs');
 const {PointerLockGate,pointerKey,releasePointerLock}=require('./pointer-lock-policy.cjs');
 const {audioOrigins,audioSite,audioChange}=require('./audio-policy.cjs');
@@ -233,12 +234,19 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
     if(group!==grp)return;if(selected===id)selected=[...grp.tabs.keys()].at(-1)??null;
     if(selected===null&&!rotating&&!win.isDestroyed())win.close();else{layout();send();}
   });
-  wc.on('context-menu',(_event,params)=>{
-    const epoch=t.scrapeEpoch, url=wc.getURL();
+  wc.on('context-menu',async(_event,params)=>{
+    const epoch=t.scrapeEpoch, url=wc.getURL(),sequence=t.contextMenuSequence=(t.contextMenuSequence||0)+1;
     const currentPage=()=>grp===group&&grp.live&&selected===nativeId&&!panel&&!wc.isDestroyed()&&t.scrapeEpoch===epoch&&wc.getURL()===url;
     if(!currentPage()||!webURL(url))return;
     const de=app.getLocale().startsWith('de');
-    const items=pageItems(params,{wc,current:currentPage,de,clipboard,
+    let visual=null;
+    if(!params.isEditable&&!params.selectionText&&['image','canvas','none'].includes(params.mediaType)){
+      // A busy renderer must not keep the context menu waiting indefinitely.
+      let timer;try{visual=await Promise.race([inspectVisual(wc,params,currentPage),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),350);})]);}finally{clearTimeout(timer);}
+    }
+    if(!currentPage()||t.contextMenuSequence!==sequence)return;
+    const items=pageItems(params,{wc,current:currentPage,de,clipboard,visual,
+      saveImage:(originalURL,visibleOnly)=>saveImage({wc,win,dialog,params,visual,current:currentPage,de,originalURL,visibleOnly,onSaved:(file,bytes)=>tools.files.recordSaved(grp,wc,file,bytes)}),
       newTab:link=>void enqueue(()=>currentPage()&&makeTab(link)),
       bookmark:()=>void enqueue(()=>currentPage()&&tools.command('tool.bookmark')),
       source:()=>tools.show('source'),videos:()=>tools.show('videos'),
