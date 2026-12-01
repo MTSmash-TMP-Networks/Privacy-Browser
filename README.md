@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.24
+# Privacy Browser 0.6.25
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
@@ -7,7 +7,9 @@
 
 Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
 
-Neu in 0.6.24: [Browser-Tastenkürzel und Seitensuche](docs/Version-0.6.24.md).
+Neu in 0.6.25: [Tabs in separate Fenster verschieben](docs/Version-0.6.25.md).
+
+Seit 0.6.24: [Browser-Tastenkürzel und Seitensuche](docs/Version-0.6.24.md).
 
 Seit 0.6.23: [Integrierte PDF-Anzeige](docs/Version-0.6.23.md).
 
@@ -94,7 +96,7 @@ Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen 
 Für Linux Mint mit Chromium:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.24-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-0.6.25-Linux-amd64.deb
 privacy-browser
 ```
 

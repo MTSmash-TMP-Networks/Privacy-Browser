@@ -29,7 +29,20 @@ window.pbChrome=(()=>{
     state=s;const active=s.tabs.find(t=>t.id===s.selected);const sig=JSON.stringify([s.selected,s.tabs]);
     if(sig!==tabKey){tabKey=sig;const items=document.createDocumentFragment();for(const tab of s.tabs){const wrap=document.createElement('div');wrap.className='tab';wrap.classList.toggle('active',tab.id===s.selected);
       const target=document.createElement('button');target.type='button';target.className='tabLabel';target.setAttribute('role','tab');target.setAttribute('aria-selected',String(tab.id===s.selected));
-      const title=tab.title||tab.url||l.newTab||'+';const span=document.createElement('span');span.textContent=title;target.append(siteIcon(tab.icon,tab.url?'globe':'page'),span);tip(target,title);target.onclick=()=>api.run('select',tab.id);
+      const title=tab.title||tab.url||l.newTab||'+';const span=document.createElement('span');span.textContent=title;target.append(siteIcon(tab.icon,tab.url?'globe':'page'),span);tip(target,title);target.onclick=()=>{if(!target.dataset.detachedDrag)api.run('select',tab.id);};
+      // A private pointer gesture, not a URL drag payload to other apps.
+      let drag=null;
+      target.addEventListener('dragstart',e=>e.preventDefault());
+      target.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary||!tab.url)return;delete target.dataset.detachedDrag;drag={id:e.pointerId,x:e.clientX,y:e.clientY};try{target.setPointerCapture(e.pointerId);}catch{drag=null;}});
+      target.addEventListener('pointercancel',()=>{drag=null;});
+      target.addEventListener('lostpointercapture',()=>{drag=null;});
+      target.addEventListener('pointerup',e=>{
+        if(!drag||drag.id!==e.pointerId)return;const start=drag;drag=null;
+        const r=$('tabbar').getBoundingClientRect();
+        if(Math.hypot(e.clientX-start.x,e.clientY-start.y)<24||!(e.clientY<r.top-18||e.clientY>r.bottom+18||e.clientX<r.left-18||e.clientX>r.right+18))return;
+        target.dataset.detachedDrag='1';e.preventDefault();void api.run('tab.detach',tab.id);
+      });
+      wrap.oncontextmenu=e=>{e.preventDefault();void api.run('tab.menu',{id:tab.id});};
       const close=document.createElement('button');close.type='button';close.className='tabClose';close.append(icon('close'));tip(close,l.closeTab||'×');close.onclick=()=>api.run('close',tab.id);
       wrap.onauxclick=e=>{if(e.button===1){e.preventDefault();api.run('close',tab.id);}};wrap.append(target,close);items.append(wrap);
     }$('tabs').replaceChildren(items);if(s.selected!==previousActive)$('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});previousActive=s.selected;}

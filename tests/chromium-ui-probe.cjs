@@ -112,6 +112,29 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     assert.equal((await cmd('snapshot')).tabs.length,count);
     console.log('PASS native F5 and Ctrl+F5, page find, F3, Escape, tab cycling, new/close/reopen shortcuts');
   }
+  {
+    const id=first.id,oldSession=first.session,oldURL=first.getURL(),epoch=(await cmd('snapshot')).analysisEpoch;
+    const count=(await cmd('snapshot')).tabs.length;
+    await first.executeJavaScript("window.qaDetachedMarker='same-live-page';true");
+    assert.equal(await cmd('tab.detach',id),true);
+    const child=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'detached native window');
+    const dc=(a,x=null)=>child.webContents.executeJavaScript('window.detachedUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
+    assert.equal((await dc('snapshot')).url,oldURL);
+    assert.equal((await cmd('snapshot')).tabs.length,count-1);
+    assert.equal(first.session,oldSession);assert.equal(first.getURL(),oldURL);assert.equal(await first.executeJavaScript('window.qaDetachedMarker'),'same-live-page');
+    assert.ok(child.contentView.children.some(v=>v.webContents?.id===id));
+    assert.equal(child.webContents.getLastWebPreferences().sandbox,true);
+    assert.equal(await dc('tab.detach',id),false,'detached shell has a limited command set');
+    // Reattach by the real trusted UI button; the same renderer must survive.
+    await child.webContents.executeJavaScript("document.getElementById('reattach').click();true").catch(e=>{if(!child.isDestroyed())throw e;});
+    await until(async()=>child.isDestroyed()&&(await cmd('snapshot')).selected===id,'return detached tab');
+    assert.equal((await cmd('snapshot')).analysisEpoch,epoch);
+    assert.equal((await cmd('snapshot')).tabs.length,count);
+    assert.equal(await first.executeJavaScript('window.qaDetachedMarker'),'same-live-page');
+    await first.executeJavaScript('delete window.qaDetachedMarker');
+    first.focus();
+    console.log('PASS native detached window preserves live WebContents, session and navigation on return');
+  }
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());

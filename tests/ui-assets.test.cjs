@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'../engines/chromium');
 test('every shell HTML script, stylesheet and image is explicitly allowed with the correct MIME type',()=>{
-  const html=fs.readFileSync(path.join(root,'ui/index.html'),'utf8');
+  const html=['index.html','detached.html'].map(name=>fs.readFileSync(path.join(root,'ui',name),'utf8')).join('\n');
   const main=fs.readFileSync(path.join(root,'main.cjs'),'utf8');
   const declaration=main.match(/const assets=new Map\(\[(.*?)\]\);/s);
   assert.ok(declaration,'explicit sealed UI asset list');

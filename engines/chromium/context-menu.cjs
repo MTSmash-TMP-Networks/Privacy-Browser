@@ -37,7 +37,7 @@ function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos
     group(images);
   }
   group([item('Webseite lokal speichern (MHTML) …','Save page locally (MHTML) …',savePage),
-    item('Lesezeichen setzen','Bookmark page',bookmark),item('Seitenquelltext anzeigen','View page source',source),item('Videos herunterladen','Download videos',videos)]);
+    ...(bookmark?[item('Lesezeichen setzen','Bookmark page',bookmark)]:[]),...(source?[item('Seitenquelltext anzeigen','View page source',source)]:[]),...(videos?[item('Videos herunterladen','Download videos',videos)]:[])]);
   return rows;
 }
 async function saveMhtml({wc,win,dialog,current,de}){

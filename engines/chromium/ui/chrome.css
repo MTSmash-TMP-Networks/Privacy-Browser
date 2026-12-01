@@ -43,3 +43,5 @@
 #pageFindCaseLabel{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:12px}
 #pageFindCaseLabel span{margin:0}
 @media(max-width:680px){#pageFindForm{gap:3px}#pageFindCaseLabel span{font-size:10px}#pageFindCount{min-width:42px}}
+
+#tabs .tabLabel{touch-action:none}#tabs .tabLabel img{pointer-events:none;user-select:none;-webkit-user-drag:none}
