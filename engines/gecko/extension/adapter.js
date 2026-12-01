@@ -118,7 +118,7 @@ globalThis.makePrivacyAdapter = function makePrivacyAdapter(tables) {
     if (decision === 'allow' && c.party === 1 && d.type !== 'script') return 'context';
     return decision;
   }
-  function revise(d, direction, cfg) {
+  function revise(d, direction, cfg, options={}) {
     const response = direction === 'response';
     const key = response ? 'responseHeaders' : 'requestHeaders';
     const c = context(d);
@@ -153,8 +153,12 @@ globalThis.makePrivacyAdapter = function makePrivacyAdapter(tables) {
     if (response && ['main_frame','sub_frame'].includes(d.type)) {
       const scopes = c.top ? [...cfg.pairs].filter(pair => pair.startsWith(c.top.origin+' ')).map(pair => pair.split(' ')[1]) : [];
       const scripts = isolateDocument ? "'none'" : ["'self'", "'unsafe-inline'", ...scopes].join(' ');
+      // Only the Chromium host supplies this flag, after verifying the
+      // actual HTTP response is an inline PDF. Website HTML retains the
+      // original policy; the server's CSP is never removed.
+      const pdfFrame = options.nativePDF===true ? " chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai" : "";
       const value = ["script-src "+scripts, "worker-src 'none'", "object-src 'none'", "media-src 'none'", "font-src 'none'",
-        "frame-src 'self'", "connect-src 'self'", "img-src 'self' data:", "frame-ancestors 'self'", "form-action 'self'"].join('; ');
+        "frame-src 'self'"+pdfFrame, "connect-src 'self'", "img-src 'self' data:", "frame-ancestors 'self'", "form-action 'self'"].join('; ');
       if (cfg.mode !== 'balanced' || isIsolated(cfg,c.top)) headers.push({name:'Content-Security-Policy',value});
       else headers.push({name:'Content-Security-Policy',value:"object-src 'none'"});
       headers.push({name:'Permissions-Policy',value:'microphone=(), camera=(), display-capture=(), geolocation=(), midi=(), usb=(), serial=(), local-fonts=(), speaker-selection=()'});

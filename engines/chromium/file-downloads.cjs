@@ -3,6 +3,7 @@
 const {randomUUID}=require('node:crypto');
 const fs=require('node:fs'),path=require('node:path');
 const {performance}=require('node:perf_hooks');
+const {pdfBlob}=require('./pdf-viewer.cjs');
 
 function safeName(raw){
   let name=path.win32.basename(String(raw||'')).replace(/[\x00-\x1f\x7f<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/g,'_').replace(/[. ]+$/,'').trim();
@@ -30,7 +31,7 @@ class FileDownloads{
   track(item,group,wc){
     if(!group?.live||!wc||!group.tabs?.has(wc.id)||this.active()>=24)return false;
     const url=item.getURL();
-    if(!/^(?:https?:|blob:https?:)/i.test(url))return false;
+    if(!/^(?:https?:|blob:https?:)/i.test(url)&&!pdfBlob(group.tabs.get(wc.id),item))return false;
     while(this.entries.size>=100){
       const old=[...this.entries.values()].find(e=>!e.item);
       if(!old)return false;this.entries.delete(old.id);

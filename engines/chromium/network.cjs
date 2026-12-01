@@ -4,6 +4,7 @@ const {randomUUID} = require('node:crypto');
 const {safeName}=require('./file-downloads.cjs');
 const {mayWriteClipboard}=require('./clipboard-policy.cjs');
 const {mayLockPointer}=require('./pointer-lock-policy.cjs');
+const pdf=require('./pdf-viewer.cjs');
 function webURL(raw) {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\u0000-\u0020\\]/.test(raw)) return null;
   try {
@@ -129,7 +130,7 @@ function responseKind(headers){
   const type=value('content-type');
   return /^(?:text\/html|application\/xhtml\+xml)\b/i.test(type)?'html':/^application\/(?:octet-stream|zip|x-msdownload)\b/i.test(type)?'binary':'other';
 }
-function seal(s, owns=()=>false, onDownload=null, rejected=()=>{}) {
+function seal(s, owns=()=>false, onDownload=null, rejected=()=>{}, allowPdfBlob=()=>false) {
   s.setSpellCheckerEnabled(false);
   if(process.platform!=='darwin') s.setSpellCheckerLanguages([]);
   s.setPermissionCheckHandler(()=>false);
@@ -137,7 +138,7 @@ function seal(s, owns=()=>false, onDownload=null, rejected=()=>{}) {
   s.setDevicePermissionHandler(()=>false);
   s.setDisplayMediaRequestHandler((_req,reply)=>reply({}));
   s.on('will-download',(event,item,wc)=>{
-    if(!wc || !owns(wc.id) || !/^(?:https?:|blob:https?:)/i.test(item.getURL())){event.preventDefault();rejected(item,wc);return;}
+    if(!wc || !owns(wc.id) || !(/^(?:https?:|blob:https?:)/i.test(item.getURL())||allowPdfBlob(item,wc))){event.preventDefault();rejected(item,wc);return;}
     item.setSaveDialogOptions({defaultPath:safeName(item.getFilename()),properties:['showOverwriteConfirmation']});
     if(onDownload&&onDownload(item,wc)!==true){event.preventDefault();rejected(item,wc);}
   });
@@ -152,7 +153,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   seal(s,id=>owner.live&&owner.tabs.has(id)&&!owner.tabs.get(id).setupFailed,onDownload,(item,wc)=>{
     const t=wc&&owner.live&&owner.tabs.get(wc.id);
     if(t?.chipWrapper){noteChip(t,'download-denied',item.getURL(),{reason:'context'});signal();}
-  });
+  },(item,wc)=>owner.live&&pdf.pdfBlob(owner.tabs.get(wc.id),item));
   // Only ordinary guest sessions have scoped clipboard-write and pointer
   // lock policies. Requests are answered synchronously; internal UI,
   // downloader, transport and default sessions stay sealed.
@@ -190,7 +191,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   }
   function local(d) {
     const tab=tabFor(d);
-    return owner.live && !!tab && !tab.setupFailed && d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url);
+    return owner.live && !!tab && !tab.setupFailed && (pdf.allowResource(tab,d)||(d.resourceType!=='mainFrame' && /^(?:data:|blob:|about:)/.test(d.url)));
   }
   function issue(d,reason){
     const tab=tabFor(d);
@@ -226,12 +227,14 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     const c=context(d);if(!c){issue(d,'context');return {cancel:true};}
     const response=dir==='response',key=response?'responseHeaders':'requestHeaders';
     c[key]=Object.entries(d[key]||{}).flatMap(([name,v])=>(Array.isArray(v)?v:[v]).map(value=>({name,value})));
-    const result=adapter.revise(c,dir,config());for(const e of result.events)increment(e);
+    const nativePDF=response&&pdf.inlinePdf(d);
+    const result=adapter.revise(c,dir,config(),{nativePDF});for(const e of result.events)increment(e);
     if(result.cancel){issue(d,result.events[0]||'conditional');owners.finish(d);return {cancel:true};}
     const out=Object.create(null);
     for(const {name,value} of result.headers) {
       const k=name.toLowerCase();if(response)(out[k]??=[]).push(value);else out[k]=value;
     }
+    if(nativePDF)pdf.notePdf(tabFor(d),d);
     return {[key]:out};
   }
   s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}});

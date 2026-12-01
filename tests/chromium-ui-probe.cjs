@@ -265,6 +265,36 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('go',url+'fresh'),true);
   await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'restore shop tab');
   console.log('PASS local HTML analysis, selector, form count, secret omission and UI');
+  // Exercise an actual PDF response (no .pdf suffix), using the packaged
+  // Chromium PDF viewer rather than treating successful HTTP as rendering.
+  {
+    const {PDF_INDEX}=require('./pdf-viewer.cjs');
+    const pdfURL=url+'pdf-document';
+    const frames=()=>first.mainFrame.framesInSubtree;
+    const diagnostics=[];
+    const onMessage=(_event,method,d)=>{
+      if(diagnostics.length>=80)return;
+      if(method==='Page.frameNavigated')diagnostics.push({method,url:d.frame?.url});
+      if(method==='Network.loadingFailed')diagnostics.push({method,error:d.errorText,blocked:d.blockedReason});
+      if(method==='Target.attachedToTarget')diagnostics.push({method,type:d.targetInfo?.type,url:d.targetInfo?.url});
+    };
+    first.debugger.on('message',onMessage);
+    try{
+      assert.equal(await cmd('go',pdfURL),true);
+      const viewer=await until(()=>{try{return frames().find(f=>f.url===PDF_INDEX);}catch{return null;}},'native PDF viewer frame');
+      const loaded=await until(async()=>{
+        try{return await viewer.executeJavaScript("(()=>{const v=document.querySelector('pdf-viewer');if(!v)return false;const toolbar=v.shadowRoot?.querySelector('viewer-pdf-toolbar');return !!(v.loadState_==='success'||v.loadState==='success'||v.loadProgress_===100||toolbar?.loadProgress===100)})()");}catch{return false;}
+      },'native PDF document rendered');
+      assert.equal(loaded,true);
+      assert.equal(first.getURL(),pdfURL,'PDF retains original address');
+      assert.equal((await cmd('snapshot')).url,pdfURL);
+      assert.equal(await cmd('go',url+'fresh'),true);
+      await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'return after PDF');
+      assert.ok(!frames().some(f=>f.url===PDF_INDEX));
+    }catch(e){console.error('PDF viewer diagnostics:',JSON.stringify(diagnostics));throw e;}
+    finally{first.debugger.off('message',onMessage);}
+    console.log('PASS built-in PDF viewer renders inline PDF and retains original address');
+  }
   // Exercise the real isolated-world collector and sender against a local
   // gallery with replaced DOM nodes. The receiver is a test-only in-memory
   // transport; no request is sent to the real TMP indexer.

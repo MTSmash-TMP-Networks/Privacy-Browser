@@ -4,6 +4,26 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit
 GIF=base64.b64decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==')
 FONT=base64.b64decode('d09GRgABAAAAAAJAAAoAAAAAAmwAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABZAAAACMAAABgQThBeWNtYXAAAAGQAAAAKQAAADQADACUZ2x5ZgAAAcQAAAAYAAAAGKFvUqdoZWFkAAAA9AAAADYAAAA2Lvm9EGhoZWEAAAEsAAAAIAAAACQEsgGSaG10eAAAAYgAAAAGAAAABgH0AABsb2NhAAABvAAAAAYAAAAGAAwAAG1heHAAAAFMAAAAFgAAACAABAAFbmFtZQAAAdwAAABSAAAAYA0Gh3Zwb3N0AAACMAAAAA8AAAAmACgAAAABAAAAAQAAWnTnQV8PPPUAAwPoAAAAAOcpvNMAAAAA5ym80wAAAAABkAKKAAAAAwACAAAAAAAAeJxjYGRgYFb4b8HAwPiFgYEhhXECA1AEBTACAFO5A0h4nGNgZGBgYGJgZgDRIBYaAAAA+QAKAAB4nGNgZvzCOIGBlYGFgTBgRObYAwGQcgRCXECBgQEAxOEDMgAB9AAAAAAAAHicY2BgYGJgYGAGYhEgyQimWRgUgDQLEIL4jv//Q8j/B8B8BgBSlwadAAAAAAAAAAAMAAAAAQAAAAABkAKKAAIAADETE+aqAor9dgB4nCWIuw3AIBQDD4KE0mSCFEyRAZgAIRagQDRUfPbPIzlL9smA4UGxUdivN1rccqDMKc8l+V2L3cG7VMaMpa6WOwGPI1EYTKJsZdHI9BcmxgsIAAB4nGNgYsAPQPIqAACeACkA')
+# Small valid, self-contained PDF fixture; no third-party content.
+def pdf_fixture():
+    stream=b'BT /F1 24 Tf 35 120 Td (Privacy Browser PDF fixture) Tj ET\n'
+    objects=[b'<< /Type /Catalog /Pages 2 0 R >>',
+             b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+             b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+             b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+             b'<< /Length '+str(len(stream)).encode()+b' >>\nstream\n'+stream+b'endstream']
+    pdf=bytearray(b'%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')
+    offsets=[0]
+    for i,obj in enumerate(objects,1):
+        offsets.append(len(pdf))
+        pdf.extend(str(i).encode()+b' 0 obj\n'+obj+b'\nendobj\n')
+    xref=len(pdf)
+    pdf.extend(b'xref\n0 6\n0000000000 65535 f \n')
+    for offset in offsets[1:]:
+        pdf.extend(f'{offset:010d} 00000 n \n'.encode())
+    pdf.extend(b'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+str(xref).encode()+b'\n%%EOF\n')
+    return bytes(pdf)
+
 @contextlib.contextmanager
 def shop():
     hits=[];result=[];cv=threading.Condition()
@@ -56,6 +76,8 @@ def shop():
             elif p=='/popup':self.reply('<title>Payment return</title><script>if(opener)opener.postMessage("payment-complete","'+a+'")</script>')
             elif p=='/end':self.reply('<title>Order complete</title><p>Order complete</p>')
             elif p=='/fresh':self.reply('<title>New identity</title><link rel="icon" type="image/gif" href="/site-icon.gif">')
+            elif p=='/pdf-document':self.reply(pdf_fixture(),'application/pdf',[('Content-Disposition','inline; filename="fixture.pdf"')])
+            elif p=='/pdf-attachment':self.reply(pdf_fixture(),'application/pdf',[('Content-Disposition','attachment; filename="fixture.pdf"')])
             # Model a first-use external Verify link with a process boundary,
             # no opener and a redirect before the destination document.
             elif p=='/verify-start':self.reply('<!doctype html><title>Verify start</title><a id="verify" target="_blank" rel="noopener" href="'+b+'/verify-hop">Verify</a><a id="verify-download" target="_blank" rel="noopener noreferrer" href="'+b+'/verify-download-hop">Download</a>')
