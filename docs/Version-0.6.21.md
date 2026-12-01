@@ -9,3 +9,7 @@
 - Die Domain-Sonderliste aus 0.6.20 entfällt. Auf allen exakt passenden HTTPS-Ursprüngen erkennt der Passwortmanager eindeutig gekennzeichnete wiederverwendbare Anmelde-/Banking-PINs oder maskierte PIN-Felder mit current-password-Hinweis, einem erkannten Anmeldebutton und eindeutig zugeordnetem Konto. Eine nur als PIN bezeichnete Eingabe ohne weiteren Anmeldehinweis bleibt gesperrt.
 - TAN, OTP, Karten-, Transaktions- und temporäre PINs, Änderungen, fremde Formularziele, mehrdeutige Konten und Zertifikatsausnahmen bleiben ausgeschlossen. Autofill nur bei übereinstimmendem Konto; kein automatisches Absenden. Speicherung nach Bestätigung im verschlüsselten lokalen Profil.
 - Tests: lokale Rangfolge, URL-Filter, native Chrome-Oberfläche, Profil-Lock/History-Clear, synthetische Login-PIN-Formulare verschiedener Anbieter. Keine Prüfung realer Bankkonten. Plattform-CI und praktische Bedienung stehen aus.
+
+## CI-Korrektur vor der Veröffentlichung
+
+Das neue interne Skript `address.js` muss auch in der expliziten Ressourcenliste des isolierten `privacy-ui`-Protokolls stehen. Die Freigabe wurde ergänzt; alle übrigen Netzwerk- und CSP-Sperren bleiben unverändert. Ein neuer Regressionstest prüft die in `index.html` eingebundenen Dateien gegen die Ressourcenliste. Der Desktop-Test prüft zusätzlich schon beim Start, dass die Adressleisten-Komponente geladen wurde.

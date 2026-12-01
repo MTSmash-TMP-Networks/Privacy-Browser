@@ -19,6 +19,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await app.whenReady();report('Electron ready');
   const win=await until(()=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('index.html')&&!w.webContents.isLoading()),'shell');
   report('Browser shell ready');
+  // Fail immediately if a required internal UI script is absent or blocked.
+  assert.equal(await win.webContents.executeJavaScript("typeof window.pbAddress?.init"),'function','Internal address.js must load through the sealed UI protocol');
   const cmd=(a,x=null)=>win.webContents.executeJavaScript('window.browserUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
   await until(async()=>(await cmd('snapshot')).tabs.length,'first tab');
   fs.writeFileSync(path.join(__dirname,'qa-session.txt'),app.getPath('sessionData'));
