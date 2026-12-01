@@ -42,8 +42,8 @@ function shortcut(input,platform,{busy=false,findOpen=false}={}){
     else if(shift&&key==='h'){action='tool.open';arg='history';}
     else if(!shift){
       if(/^[1-9]$/.test(key)){action='tabNumber';arg=Number(key);}
-      else if(mac&&['[','arrowleft'].includes(key))action='back';
-      else if(mac&&[']','arrowright'].includes(key))action='next';
+      else if(mac&&key==='[')action='back';
+      else if(mac&&key===']')action='next';
       else if(mac&&key==='.')action='stop';
       else {
         const actions={w:'close',l:'addressFocus',f:'findOpen',p:'print',s:'savePage',d:'tool.bookmark','+':'zoomIn','=':'zoomIn','-':'zoomOut','0':'zoomReset'};
@@ -69,11 +69,11 @@ function shortcutRows(de,platform){
   const mac=platform==='darwin',mod=mac?'⌘':de?'Strg':'Ctrl',shift=de?'Umschalt':'Shift',k=(x)=>mod+'+'+x;
   return [
     [de?'Neu laden':'Reload','F5 / '+k('R')],
-    [de?'Neu laden ohne Cache':'Reload without cache','Strg+F5 / '+k(shift+'+R')],
+    [de?'Neu laden ohne Cache':'Reload without cache',(de?'Strg':'Ctrl')+'+F5 / '+k(shift+'+R')],
     [de?'Zurück / vor':'Back / forward',mac?'⌘+[ / ⌘+]':'Alt+← / Alt+→'],
     [de?'Adressleiste':'Address bar','F6 / '+k('L')],
     [de?'Ladevorgang stoppen':'Stop loading','Esc'],
-    [de?'Neuer / Tab schließen':'New / close tab',k('T')+' / '+k('W')],
+    [de?'Neuer Tab / Tab schließen':'New / close tab',k('T')+' / '+k('W')],
     [de?'Geschlossenen Tab öffnen':'Reopen closed tab',k(shift+'+T')],
     [de?'Nächster / vorheriger Tab':'Next / previous tab',(de?'Strg':'Ctrl')+'+Tab / '+(de?'Strg':'Ctrl')+'+'+shift+'+Tab'],
     [de?'Tab auswählen (9 = letzter)':'Select tab (9 = last)',k('1–9')],

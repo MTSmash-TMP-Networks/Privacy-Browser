@@ -80,7 +80,7 @@ function findQuery(direction=1){
   $('new').onclick=()=>api.run('new');
   $('applyReset').onclick=()=>{if(confirm(labels.resetText)){api.run('rotate');$('reset').open=false;}};
   $('find').placeholder=labels.find;
-  $('findForm').onsubmit=e=>{e.preventDefault();api.run('find',$('find').value);};
+  $('findForm').onsubmit=async e=>{e.preventDefault();const query=$('find').value;if(query.trim()&&await api.run('findOpen')){$('pageFindInput').value=query;findQuery();}};
   api.find(()=>{addressBox?.close();$('findBar').hidden=false;$('pageFindInput').focus();$('pageFindInput').select();});
   $('pageFindInput').oninput=()=>{clearTimeout(findTimer);$('pageFindCount').textContent='…';findTimer=setTimeout(()=>findQuery(),120);};
   $('pageFindForm').onsubmit=e=>{e.preventDefault();findQuery(1);};

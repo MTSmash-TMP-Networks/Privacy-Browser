@@ -63,6 +63,55 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await win.webContents.executeJavaScript("document.getElementById('address').value="+JSON.stringify(url+'fresh'));
   first.focus();
   console.log('PASS history-based address completion, selection and dismissal');
+  // Exercise native key events in the guest and the browser shell. Sending a
+  // DOM KeyboardEvent alone would not exercise the before-input-event handler.
+  {
+    const mod=process.platform==='darwin'?'meta':'control';
+    async function press(target,keyCode,modifiers=[]){
+      await target.sendInputEvent({type:'keyDown',keyCode,modifiers});
+      if(!target.isDestroyed())await target.sendInputEvent({type:'keyUp',keyCode,modifiers});
+    }
+    win.focus();first.focus();
+    await until(()=>win.isFocused()&&first.isFocused(),'shortcut guest focus');
+    for(const modifiers of [[],['control']]){
+      const epoch=(await cmd('snapshot')).analysisEpoch;
+      await press(first,'F5',modifiers);
+      await until(async()=>{const s=await cmd('snapshot');return s.analysisEpoch>epoch&&s.url===url+'fresh'&&!s.busy&&first.getURL()===s.url&&!first.isLoading();},modifiers.length?'Ctrl+F5 hard reload':'F5 reload');
+    }
+    await first.executeJavaScript("(()=>{const e=document.createElement('p');e.id='qa-find-text';e.textContent='fixturekeyword first fixturekeyword second';document.body.append(e);return true})()");
+    first.focus();await press(first,'F',[mod]);
+    await until(async()=>{const s=await cmd('snapshot');return s.find?.open&&!s.panel&&await win.webContents.executeJavaScript("!document.getElementById('findBar').hidden&&document.activeElement?.id==='pageFindInput'");},'Ctrl/Cmd+F visible search bar');
+    await win.webContents.executeJavaScript("(()=>{const e=document.getElementById('pageFindInput');e.value='fixturekeyword';e.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    const match=await until(async()=>{const s=await cmd('snapshot');return s.find?.matches===2&&!s.find.pending&&s.find.ordinal>0?s.find:false;},'native find results');
+    await until(()=>win.webContents.executeJavaScript("document.getElementById('pageFindCount').textContent.endsWith(' / 2')"),'search count visible');
+    await press(win.webContents,'F3');
+    await until(async()=>{const s=await cmd('snapshot');return s.find?.matches===2&&!s.find.pending&&s.find.ordinal>0&&s.find.ordinal!==match.ordinal;},'F3 next match');
+    await press(win.webContents,'Escape');
+    await until(async()=>!(await cmd('snapshot')).find?.open&&await win.webContents.executeJavaScript("document.getElementById('findBar').hidden"),'Escape closes find bar');
+    await first.executeJavaScript("document.getElementById('qa-find-text')?.remove()");
+    // Use an ordinary existing tab for Ctrl+Tab, and return without creating
+    // extra tabs before the subsequent original regression tests.
+    const original=(await cmd('snapshot')).selected;
+    first.focus();await press(first,'Tab',['control']);
+    const next=await until(async()=>{const s=await cmd('snapshot');return s.selected!==original?s.selected:false;},'Ctrl+Tab selects next tab');
+    const other=webContents.fromId(next);assert.ok(other&&!other.isDestroyed());
+    other.focus();await press(other,'Tab',['control','shift']);
+    await until(async()=>(await cmd('snapshot')).selected===original,'Ctrl+Shift+Tab selects previous tab');
+    const count=(await cmd('snapshot')).tabs.length;
+    first.focus();await press(first,'T',[mod]);
+    const newId=await until(async()=>{const s=await cmd('snapshot');return s.tabs.length===count+1&&s.selected!==original?s.selected:false;},'Ctrl/Cmd+T new tab');
+    const reopenURL=url+'fresh?shortcut=restore';
+    assert.equal(await cmd('go',reopenURL),true);
+    const extra=webContents.fromId(newId);
+    await until(async()=>{const s=await cmd('snapshot');return s.url===reopenURL&&!s.busy&&extra.getURL()===reopenURL&&!extra.isLoading();},'temporary tab for reopen');
+    extra.focus();await press(extra,'W',[mod]);
+    await until(async()=>{const s=await cmd('snapshot');return s.tabs.length===count&&s.selected===original&&s.canReopen;},'Ctrl/Cmd+W closes tab');
+    first.focus();await press(first,'T',[mod,'shift']);
+    const restored=await until(async()=>{const s=await cmd('snapshot');return s.tabs.length===count+1&&s.selected!==newId&&s.url===reopenURL&&!s.busy?s.selected:false;},'Ctrl/Cmd+Shift+T reopens tab');
+    await cmd('close',restored);await cmd('select',original);
+    assert.equal((await cmd('snapshot')).tabs.length,count);
+    console.log('PASS native F5 and Ctrl+F5, page find, F3, Escape, tab cycling, new/close/reopen shortcuts');
+  }
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());
@@ -364,7 +413,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const pop=await first.executeJavaScript("new Promise(resolve=>{const t=setTimeout(()=>resolve(false),4000);addEventListener('message',e=>{if(e.data==='payment-complete'){clearTimeout(t);resolve(true)}},{once:true});window.open("+JSON.stringify(url.replace('127.0.0.1','localhost')+'popup')+",'_blank')})",true);
   assert.ok(pop,'payment popup and opener');assert.equal((await cmd('snapshot')).tabs.length,3);
   console.log('PASS payment popup');
-  await cmd('rotate');assert.equal((await cmd('snapshot')).tabs.length,1);assert.equal((await cmd('snapshot')).url,'');
+  await cmd('rotate');assert.equal((await cmd('snapshot')).tabs.length,1);assert.equal((await cmd('snapshot')).url,'');assert.equal((await cmd('snapshot')).canReopen,false,'closed tabs must not cross identity rotation');
   await cmd('go',url+'fresh');await until(()=>webContents.getAllWebContents().some(w=>w.getURL()===url+'fresh'&&!w.isLoading()),'new identity');
   const fresh=webContents.getAllWebContents().find(w=>w.getURL()===url+'fresh');
   assert.equal(await fresh.executeJavaScript("localStorage.getItem('cart')"),null);

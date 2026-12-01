@@ -19,6 +19,7 @@ test('standard browser keyboard commands including hard reload and tab selection
 test('macOS uses Command while preserving Ctrl+Tab, IME, AltGr and native editing',()=>{
   assert.equal(key('r',{meta:true},'darwin').action,'reload');
   assert.equal(key('h',{meta:true},'darwin'),null);
+  assert.equal(key('ArrowLeft',{meta:true},'darwin'),null,'preserve native text caret movement');
   assert.equal(key('h',{meta:true,shift:true},'darwin').arg,'history');
   assert.equal(key('ArrowRight',{meta:true,alt:true},'darwin').arg,1);
   assert.equal(key('Tab',{control:true},'darwin').action,'tabCycle');
@@ -47,4 +48,14 @@ test('find session isolates current tab and epoch, filters stale results, clears
   assert.equal(f.result(t,{requestId:2,finalUpdate:true,matches:3,activeMatchOrdinal:3}),true);
   t.scrapeEpoch++;assert.equal(f.valid(t),false);assert.equal(await f.search(t,'other'),false);
   f.close();assert.equal(calls.at(-1),'clearSelection');assert.equal(f.state(t).open,false);
+});
+
+test('native final result delivered before the asynchronous request ID is not lost',async()=>{
+  let resolve;const f=new PageFind(),calls=[];
+  const t={url:'https://example.test/',scrapeEpoch:1,contents:{isDestroyed:()=>false,findInPage:()=>new Promise(r=>resolve=r),stopFindInPage:()=>calls.push('stop')}};
+  f.open(t);const running=f.search(t,'fixture');
+  assert.equal(f.result(t,{requestId:11,finalUpdate:true,matches:2,activeMatchOrdinal:1}),false);
+  resolve(11);assert.equal(await running,true);
+  assert.deepEqual(f.state(t),{open:true,matches:2,ordinal:1,pending:false});
+  f.close();assert.equal(f.state(t).open,false);assert.deepEqual(calls,['stop']);
 });

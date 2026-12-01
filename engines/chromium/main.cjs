@@ -124,8 +124,8 @@ function toolbarKeys(wc){
   wc.on('before-input-event',(event,input)=>{
     if(!win||win.isDestroyed()||!group?.live||rotating)return;
     const tab=current(),owner=group;
-    if(wc!==win.webContents&&wc!==tab?.contents)return;
-    const binding=shortcut(input,process.platform,{busy:!!tab?.busy,findOpen:pageFind.valid(tab)});
+    if(wc!==win.webContents&&(wc!==tab?.contents||panel))return;
+    const binding=shortcut(input,process.platform,{busy:wc!==win.webContents&&!!tab?.busy,findOpen:pageFind.valid(tab)});
     if(!binding)return;
     event.preventDefault();
     if(!binding.execute)return;
