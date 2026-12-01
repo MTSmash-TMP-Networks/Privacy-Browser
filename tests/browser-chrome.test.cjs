@@ -44,13 +44,24 @@ test('native TMP menu discloses receiver and cleartext before sending and ignore
   const electron={Menu:{buildFromTemplate(items){template=items;return {popup(pos){coords=pos;}};}},dialog:{}};
   const scoped=createRequire(file);
   vm.runInNewContext('(function(require,module){'+fs.readFileSync(file,'utf8')+'\n})')(name=>name==='electron'?electron:scoped(name),module);
-  const host={win:{getContentSize:()=>[800,500]},code:'de',labels:extraWords('de'),words:chromeWords('de'),tab:f.tab,current:()=>f.tab,epoch:1,tools:{history:[]},bookmarks:[],scraper:f.scraper};
+  const host={win:{getContentSize:()=>[800,500]},platform:'linux',code:'de',labels:extraWords('de'),words:chromeWords('de'),tab:f.tab,current:()=>f.tab,epoch:1,tools:{history:[]},bookmarks:[],scraper:f.scraper};
   assert.equal(module.exports.showMenu('scraper',{x:-5,y:82},host),true);
   assert.ok(template.some(x=>x.label===ENDPOINT));assert.ok(template.some(x=>x.label?.includes('Unverschlüsseltes HTTP')));
   assert.equal(coords.x,0);assert.equal(coords.y,82);
   const auto=template.find(x=>x.type==='checkbox');assert.equal(auto.checked,false);assert.match(auto.label,/news\.example/);
   assert.equal(template.some(x=>x.label==='Kompakt senden'),false);
   f.tab.scrapeEpoch++;template.find(x=>x.label==='Seite jetzt senden …').click();assert.equal(f.scraper.job,null);
+  // The menu is intentionally evaluated in an isolated VM without a
+  // global process object. The trusted host supplies the OS explicitly.
+  const calls=[];host.run=(...args)=>calls.push(args);
+  for(const [platform,modifier] of [['linux','Strg'],['win32','Strg'],['darwin','⌘']]){
+    host.platform=platform;
+    assert.equal(module.exports.showMenu('view',{},host),true);
+    const reload=template.find(x=>x.label==='Neu laden (F5)');
+    const hard=template.find(x=>x.label==='Ohne Cache neu laden ('+modifier+'+Umschalt+R)');
+    assert.ok(reload);assert.ok(hard);reload.click();hard.click();
+    assert.deepEqual(calls.splice(0),[['reload',null],['hardReload',null]]);
+  }
 });
 
 test('one selected tab sends the expected five fields only on demand and reports server errors',async()=>{

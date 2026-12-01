@@ -10,7 +10,7 @@ function showMenu(id,pos,h){
   const item=(label,click,enabled=true)=>({label,click,enabled});
   const run=(label,cmd,arg,enabled=true)=>item(label,()=>h.run(cmd,arg),enabled);
   const section=(label,id)=>run(label,'tool.open',id);
-  const mod=process.platform==='darwin'?'⌘':de?'Strg':'Ctrl',shift=de?'Umschalt':'Shift';
+  const mod=h.platform==='darwin'?'⌘':de?'Strg':'Ctrl',shift=de?'Umschalt':'Shift';
   const key=(label,keys)=>label+' ('+keys+')',modKey=(label,k)=>key(label,mod+'+'+k);
   const focusAddress=()=>{win.webContents.focus();win.webContents.send('address-focus');};
   const bm=h.bookmarks,sc=scraper.summary();

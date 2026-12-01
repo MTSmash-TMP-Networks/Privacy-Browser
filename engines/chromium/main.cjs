@@ -382,7 +382,7 @@ async function command(action,arg){
   if(action==='confirmRotate'){win.webContents.send('rotate-confirm');return true;}
   if(typeof action==='string'&&action.startsWith('menu.')){
     const lang=language(), words=chromeWords(lang.code), extra=lang.labels;
-    return showMenu(action.slice(5),arg,{win,code:lang.code,words,labels:extra,tools,tab:t,current,
+    return showMenu(action.slice(5),arg,{win,platform:process.platform,code:lang.code,words,labels:extra,tools,tab:t,current,
       epoch:t?.scrapeEpoch,canReopen:!!group?.closedTabs.length,audioSite:audioSite(t),scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
       bookmarkLabel:extra.bookmarkMenu||words.bookmarks,passwordLabel:extra.passwordMenu||words.profile,videosLabel:extra.videoMenu||'Videos',
       toggleBar(){bookmarkBar=!bookmarkBar;send();},run:(a,b)=>void enqueue(()=>command(a,b))});
