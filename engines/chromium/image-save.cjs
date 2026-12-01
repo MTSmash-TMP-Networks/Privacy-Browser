@@ -164,6 +164,42 @@ async function loadedImage(wc,params,raw,current){
     return current()&&answer?.base64Encoded?fromBase64(answer.content,r.mimeType):null;
   }catch{return null;}
 }
+// Read a live blob from the same document without sending a network request.
+// A blob cannot authorize an arbitrary external URL or another frame.
+async function blobBytes(url,max){
+  try{
+    const u=new URL(url);
+    if(u.protocol!=='blob:'||u.origin!==location.origin)return '';
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+    try{
+      const response=await fetch(url,{signal:controller.signal});
+      if(!response.ok||!response.body)return '';
+      const mime=(response.headers.get('content-type')||'').split(';')[0].trim();
+      if(!/^image\//i.test(mime))return '';
+      const length=Number(response.headers.get('content-length'));if(length>max)return '';
+      const chunks=[],reader=response.body.getReader();let size=0;
+      try{
+        while(true){
+          const {value,done}=await reader.read();if(done)break;
+          if(!value||size+value.byteLength>max){await reader.cancel();return '';}
+          size+=value.byteLength;chunks.push(value);
+        }
+      }finally{reader.releaseLock();}
+      if(!size)return '';
+      const b=new Blob(chunks,{type:mime});
+      return await new Promise(resolve=>{const r=new FileReader();r.onload=()=>resolve(typeof r.result==='string'?r.result:'');r.onerror=()=>resolve('');r.readAsDataURL(b);});
+    }finally{clearTimeout(timer);}
+  }catch{return '';}
+}
+async function liveBlob(wc,params,url,current,visual){
+  if(!current()||!mainFrame(wc,params)||visual?.type!=='image'||typeof url!=='string'||url.length>8192)return null;
+  try{
+    const parsed=new URL(url);
+    if(parsed.protocol!=='blob:'||parsed.origin!==new URL(wc.getURL()).origin||!sameVisual(visual,await inspectVisual(wc,params,current))||!current())return null;
+    const data=await wc.executeJavaScriptInIsolatedWorld(1627,[{code:'('+blobBytes.toString()+')('+JSON.stringify(url)+','+MAX_BYTES+')'}]);
+    return current()?embeddedImage(data):null;
+  }catch{return null;}
+}
 async function writeImage({wc,win,dialog,current,de,data,raw='',visible=false,onSaved,write=fs.writeFile}){
   if(!data||!current()||wc.isDestroyed())return false;
   const name=visible?'image-visible.png':imageName(raw,data.ext);
@@ -182,6 +218,7 @@ async function saveImage(options){
       const raw=params.srcURL;
       let data=embeddedImage(raw);
       if(!data&&originalURL)data=await loadedImage(wc,params,originalURL,current);
+      if(!data&&originalURL.startsWith('blob:'))data=await liveBlob(wc,params,originalURL,current,visual);
       if(!current())return false;
       if(data)return await writeImage({...options,data,raw});
       // Try the decoded image at its native pixel dimensions before using
@@ -204,7 +241,8 @@ async function saveImage(options){
     const now=await inspectVisual(wc,params,current);
     if(!sameVisual(visual,now)||!current())throw Error('image changed');
     const capture=await wc.capturePage(now.rect,{stayHidden:true});
-    if(!current()||capture.isEmpty())return false;
+    if(!current())return false;
+    if(capture.isEmpty())throw Error('empty capture');
     const data=checked(capture.toPNG(),'image/png');
     if(!data)throw Error('image unavailable');
     return await writeImage({...options,data,visible:true});

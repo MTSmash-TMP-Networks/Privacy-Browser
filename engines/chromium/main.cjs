@@ -236,7 +236,7 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
   });
   wc.on('context-menu',async(_event,params)=>{
     const epoch=t.scrapeEpoch, url=wc.getURL(),sequence=t.contextMenuSequence=(t.contextMenuSequence||0)+1;
-    const currentPage=()=>grp===group&&grp.live&&selected===nativeId&&!panel&&!wc.isDestroyed()&&t.scrapeEpoch===epoch&&wc.getURL()===url;
+    const currentPage=()=>grp===group&&grp.live&&selected===nativeId&&!panel&&!wc.isDestroyed()&&t.scrapeEpoch===epoch&&wc.getURL()===url&&t.contextMenuSequence===sequence;
     if(!currentPage()||!webURL(url))return;
     const de=app.getLocale().startsWith('de');
     let visual=null;

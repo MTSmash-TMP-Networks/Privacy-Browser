@@ -130,6 +130,14 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       assert.equal(await saveImage({wc:first,params,visual,dialog,current:active,de:true}),true);
       assert.deepEqual(fs.readFileSync(file),Buffer.from(fixture.data.split(',')[1],'base64'));
       assert.equal(clipboard.readText(),oldClipboard);
+      const blob=await first.executeJavaScript("(async()=>{const e=document.getElementById('qa-save-image'),binary=atob(e.src.split(',')[1]),bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0)),u=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));e.src=u;await e.decode();return u})()");
+      const blobParams={...params,srcURL:blob};
+      const blobVisual=await inspectVisual(first,blobParams,active);
+      assert.equal(blobVisual?.type,'image');
+      const blobFile=path.join(temp,'blob.png');dialog.showSaveDialog=async()=>({filePath:blobFile,canceled:false});
+      assert.equal(await saveImage({wc:first,params:blobParams,visual:blobVisual,dialog,current:active,de:true,originalURL:blob}),true);
+      assert.deepEqual(fs.readFileSync(blobFile),Buffer.from(fixture.data.split(',')[1],'base64'));
+      await first.executeJavaScript("URL.revokeObjectURL("+JSON.stringify(blob)+")");
       await first.executeJavaScript("document.getElementById('qa-save-image').remove();const qaCanvas=document.createElement('canvas');qaCanvas.id='qa-save-canvas';qaCanvas.width=128;qaCanvas.height=96;qaCanvas.style.cssText='position:fixed;left:16px;top:16px;width:128px;height:96px;z-index:2147483647';qaCanvas.getContext('2d').fillStyle='#37a6c8';qaCanvas.getContext('2d').fillRect(0,0,128,96);document.body.append(qaCanvas);true");
       const canvasParams={mediaType:'canvas',pageURL:imagePage,frameURL:imagePage,x:64,y:64};
       const canvas=await inspectVisual(first,canvasParams,active);
