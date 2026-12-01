@@ -41,8 +41,8 @@ test('autofill is exact-origin, selected-tab, visible, unlocked, opt-out and sin
 
 // Minimal DOM doubles exercise the same self-contained helper in an isolated context.
 const {loginForm}=require('../engines/chromium/forms.cjs');
-function dom({action='/account',password='',username='',autocomplete='current-password',hidden=false,form=true,buttonText='Sign in',extraPassword=false}={}){
-  const origin='https://login.example.test',events=[];
+function dom({action='/account',password='',username='',autocomplete='current-password',hidden=false,form=true,buttonText='Sign in',extraPassword=false,origin='https://login.example.test'}={}){
+  const events=[];
   class Input {
     constructor(type,name,value,auto=''){Object.assign(this,{type,name,id:name,autocomplete:auto,disabled:false,readOnly:false,_value:value,form:null});}
     get value(){return this._value;} set value(v){this._value=v;}
@@ -124,8 +124,7 @@ test('opaque password-only form needs prior identifier, explicit password-only l
 });
 
 const {captureLogin}=require('../engines/chromium/forms.cjs');
-function captureDOM({username='alice',password='secret',userType='text',userName='accountId',userAuto='',userLabel='',passName='secret',passAuto='',action='/login',form=true,btnText='Anmelden',extra=[],hiddenPass=false,omitUser=false,omitPass=false,page='/login',readOnly=false}={}){
-  const origin='https://local.test';
+function captureDOM({username='alice',password='secret',userType='text',userName='accountId',userAuto='',userLabel='',passName='secret',passAuto='',action='/login',form=true,btnText='Anmelden',extra=[],hiddenPass=false,omitUser=false,omitPass=false,page='/login',readOnly=false,origin='https://local.test'}={}){
   class Input{
     constructor(type,name,value,auto='',label=''){Object.assign(this,{type,name,id:name,value,autocomplete:auto,placeholder:label,disabled:false,readOnly:false,isConnected:true});}
     getClientRects(){return this.hidden?[]:[{}];} checkVisibility(){return !this.hidden;} closest(){return null;} compareDocumentPosition(){return 4;} hasAttribute(){return false;} getAttribute(){return '';}
@@ -267,4 +266,57 @@ test('multiple saved accounts require a unique prefilled identifier, and send on
   const f=fixture();f.data.logins.push({id:'b',origin:f.origin,username:'bob',password:'other-secret'});await f.tools.autoFill(f.event);assert.equal(f.calls.length,1);assert.doesNotMatch(f.calls[0][1][0].code,/fixture-pass|other-secret/);
   const g=fixture();g.data.logins.push({id:'b',origin:g.origin,username:'bob',password:'other-secret'});g.tab.contents.executeJavaScriptInIsolatedWorld=async(world,code)=>{g.calls.push([world,code]);const opts=JSON.parse(code[0].code.match(/,(\{"auto":.*\})\)$/)[1]);return opts.accountProbe?'bob':opts.prepare?'password-ready':opts.deferCommit?'password-written':true;};await g.tools.autoFill(g.event);assert.equal(g.calls.length,4);assert.doesNotMatch(JSON.stringify(g.calls),/fixture-pass/);assert.match(g.calls[2][1][0].code,/other-secret/);
   const d=dom({username:'bob'});assert.equal(d.run(d.origin,{}, {accountProbe:true}),'bob');assert.equal(d.run(d.origin,{username:'alice',password:'dummy'},{auto:true,requireAccount:true}),null);
+});
+
+
+// Synthetic local form fixtures only: no real bank requests or credentials.
+function bankFixture(d,account='fixture-account'){
+  const p=d.pass||d.p,f=d.f,b=d.btn,u=d.name||d.u;
+  p.name=p.id='pin';p.placeholder='Online-Banking-PIN';p.autocomplete='';
+  b.textContent='Anmelden';b.getClientRects=()=>[{}];b.checkVisibility=()=>true;b.closest=sel=>sel==='form'?f:null;
+  const live={getClientRects:()=>[{}],checkVisibility:()=>true,closest:()=>null};
+  const value={...live,textContent:account,innerText:account};
+  const tag={...live,textContent:'Anmeldename',nextElementSibling:value};
+  const fields=(f.elements||[]).filter(x=>x!==u&&x!==b);
+  f.elements=[...fields,b];
+  f.querySelectorAll=sel=>sel==='input'?fields:sel.startsWith('button')?[b]:sel.startsWith('label,dt')?[tag]:[];
+  p.parentElement=f;f.parentElement=null;
+  d.ctx.document.querySelectorAll=sel=>sel==='input'||sel==='input[type=password]'?fields:sel==='*'?fields:[];
+  if(d.fields)d.fields.splice(0,d.fields.length,...fields);
+  return {p,f,b,tag,value,fields};
+}
+test('SPK HEF displayed account and PIN: capture and exact-account autofill',()=>{
+  const origin='https://www.spk-hef.de';
+  const d=dom({origin,buttonText:'Anmelden',autocomplete:''}),b=bankFixture(d);
+  assert.equal(d.run(origin,{}, {accountProbe:true}),'fixture-account','account probe');
+  assert.equal(d.fill({username:'wrong-account',password:'fake-password'}),null,'wrong account');
+  assert.equal(b.p.value,'');
+  assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),true,'matching account');
+  assert.equal(b.p.value,'fake-password');
+  const c=captureDOM({origin,passName:'pin',password:'fake-password',omitUser:true}),q=bankFixture(c);
+  assert.equal(c.click()?.username,'fixture-account','click capture');
+  assert.equal(c.click()?.password,'fake-password');
+  assert.equal(c.enter()?.username,'fixture-account','enter capture');
+  assert.equal(c.run(origin,{kind:'observe',target:q.p})?.username,'fixture-account','observation');
+});
+test('bank PIN exception rejects foreign hosts, unknown accounts, TAN, PIN change, new-password and foreign destinations',()=>{
+  const origin='https://www.spk-hef.de';
+  for(const opts of [{origin:'https://spk-hef.de.example.test'},{origin,action:'/pin-aendern'},{origin,action:'https://elsewhere.test/'}]){
+    const d=dom({...opts,autocomplete:''}),b=bankFixture(d);assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),null,JSON.stringify(opts));assert.equal(b.p.value,'');
+    const c=captureDOM({...opts,omitUser:true,passName:'pin'});bankFixture(c);assert.equal(c.click(),null,JSON.stringify(opts));
+  }
+  for(const [name,modify] of [['one-time',b=>{b.p.autocomplete='one-time-code';}],['new password',b=>{b.p.autocomplete='new-password';}],['TAN',b=>{b.p.name=b.p.id='tan';b.p.placeholder='TAN';}],['new PIN',b=>{b.p.name=b.p.id='newPin';b.p.placeholder='Neue PIN';}],['approval',b=>{b.b.textContent='Freigeben';}],['missing account',b=>{b.tag.nextElementSibling=null;}]]) {
+    const d=dom({origin,autocomplete:''}),b=bankFixture(d);modify(b);
+    assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),null,name);assert.equal(b.p.value,'');
+    const c=captureDOM({origin,omitUser:true,passName:'pin'}),q=bankFixture(c);modify(q);assert.equal(c.click(),null,name);
+  }
+  const x=captureDOM({origin,omitUser:true,passName:'pin',extra:[{type:'text',name:'tan',auto:'one-time-code'}]});bankFixture(x);assert.equal(x.click(),null);
+});
+test('changed banking account cannot receive the PIN in the second autofill phase',()=>{
+  const origin='https://www.spk-hef.de',d=dom({origin,autocomplete:''}),b=bankFixture(d);
+  const login={username:'fixture-account',password:'fake-password'};
+  assert.equal(d.run(origin,{...login,password:''},{auto:true,prepare:true,deferPassword:true}),'password-ready');
+  b.value.textContent=b.value.innerText='other-account';
+  assert.equal(d.run(origin,login,{auto:true,passwordPhase:true,deferCommit:true}),null);
+  assert.equal(b.p.value,'');
 });

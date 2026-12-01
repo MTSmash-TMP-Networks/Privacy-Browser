@@ -16,15 +16,69 @@ function restrictSurface(approved,cores) {
 function loginForm(expected, values, options = {}) {
   if (location.protocol !== 'https:' || location.origin !== expected || window !== top) return null;
   const attr=(e,k)=>e?.getAttribute?.(k)||'';
-  const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2');
+  const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   const label=e=>[e?.textContent,e?.value,text(e)].filter(Boolean).join(' ');
   const login=/\b(?:log[\s_-]*in|logon|sign[\s_-]*in|anmeld(?:en|ung)|einloggen|connexion|authentica(?:te|tion)|iniciar sesi[oó]n)\b/i;
   const next=/\b(?:weiter|fortfahren|continue|next|suivant|siguiente)\b/i;
   const reject=/\b(?:register|registration|registrieren|registrierung|sign[\s_-]*up|create[\s_-]*(?:an[\s_-]*)?account|konto[\s_-]*erstellen|reset[\s_-]*(?:your[\s_-]*)?password|change[\s_-]*(?:your[\s_-]*)?password|passwort[\s_-]*(?:ändern|zurücksetzen))\b/i;
-  const badPassword=e=>/new-password|one-time-code/i.test(e.autocomplete)||/(?:confirm|repeat|verify|new|wiederhol|bestätig|neu)[\s_-]*(?:password|passwd|passwort)|(?:password|passwd|passwort)[\s_-]*(?:confirm|repeat|new|2|wiederhol|bestätig|neu)|\b(?:otp|pin|captcha|passcode|verification[\s_-]*code|security[\s_-]*code|einmalcode)\b/i.test(text(e));
+  const badPassword=e=>/new-password|one-time-code/i.test(e.autocomplete)||/(?:confirm|repeat|verify|new|wiederhol|bestätig|neu)[\s_-]*(?:password|passwd|passwort)|(?:password|passwd|passwort)[\s_-]*(?:confirm|repeat|new|2|wiederhol|bestätig|neu)|\b(?:otp|tan|pushtan|chiptan|smstan|captcha|passcode|verification[\s_-]*code|security[\s_-]*code|einmalcode)\b/i.test(text(e).replace(/[_-]/g,' '))||(pinLike(e)&&!bankPIN(e));
   const visible=e=>e instanceof HTMLInputElement&&!e.disabled&&e.isConnected!==false&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'&&getComputedStyle(e).display!=='none'&&(!e.checkVisibility||e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))&&!e.closest?.('[hidden],[inert],[aria-hidden="true"]');
   const safeAction=raw=>{try{return new URL(raw||location.href,location.href).origin===expected;}catch{return false;}};
   const query=(root,sel)=>Array.from(root?.querySelectorAll?.(sel)||[]);
+  // A reusable banking PIN differs from a TAN. Only the exact SPK HEF
+  // HTTPS origins receive this exception. No hidden state or storage reads.
+  const pinLike=e=>/\b(?:pin|bankingpin|onlinebankingpin|pin[0-9]+|newpin|oldpin|confirmpin|repeatpin|neuepin|pinchange|pinreset)\b/i.test(text(e).replace(/[_-]/g,' '));
+  function bankPIN(e){
+    if(!['https://www.spk-hef.de','https://spk-hef.de'].includes(expected)||!(e instanceof HTMLInputElement)||e.type!=='password'||!visible(e)||e.readOnly)return null;
+    const norm=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ');
+    const descriptor=norm(text(e));
+    const oneTime=/\b(?:tan|pushtan|chiptan|smstan|push\s+tan|chip\s+tan|sms\s+tan|otp|captcha|passcode|einmalcode|verification\s*code|security\s*code|freigabecode|bestätigungscode|karten\s*pin|card\s*pin)\b/i;
+    const change=/\b(?:new|old|repeat|confirm|verify|change|reset|neu(?:e[nrms]?)?|alte[rn]?|wiederhol(?:en|ung)?|bestätig(?:en|ung)?|(?:änder|aender)(?:n|ung)?|zurücksetzen|vergessen)[\s_-]*pin\b|\bpin[\s_-]*(?:new|old|repeat|confirm|verify|change|reset|neu|alt|wiederhol(?:en|ung)?|bestätig(?:en|ung)?|(?:änder|aender)(?:n|ung)?|zurücksetzen|vergessen|[23])\b/i;
+    const forbidden=s=>oneTime.test(s)||change.test(s)||reject.test(s);
+    if(forbidden(descriptor)||/new-password|one-time-code/i.test(e.autocomplete))return null;
+    if(!/\bonline\s*banking\s*pin\b/i.test(descriptor)&&![e.name,e.id].some(x=>typeof x==='string'&&/^(?:pin|bankingpin|onlinebankingpin)$/i.test(x)))return null;
+    const form=e.form||e.closest?.('form')||null;
+    const route=s=>{try{return norm(decodeURIComponent(new URL(s||location.href,location.href).pathname));}catch{return 'reset pin';}};
+    const unsafeRoute=s=>forbidden(s)||/\b(?:freigabe|entsperren|recovery|recover|reset|transaction|transfer|ueberweisung|überweisung|zugangsdaten vergessen)\b/i.test(s);
+    if(unsafeRoute(route(location.href))||form&&(!safeAction(form.action)||unsafeRoute(route(form.action))||forbidden(norm([form.id,attr(form,'name'),attr(form,'aria-label')].join(' ')))))return null;
+    const show=n=>!!n&&n.isConnected!==false&&!n.disabled&&!!n.getClientRects?.().length&&(!n.checkVisibility||n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))&&!n.closest?.('[hidden],[inert],[aria-hidden="true"]');
+    const loginButton=b=>show(b)&&/^(?:anmelden|einloggen|login|log in|sign in)$/i.test(String(b.textContent||b.value||attr(b,'aria-label')).trim())&&(!b.hasAttribute?.('formaction')||safeAction(attr(b,'formaction')))&&(!b.form||b.form===form);
+    if(options.submitter&&!loginButton(options.submitter))return null;
+    if(options.kind==='click'&&options.target&&!loginButton(options.target))return null;
+    const accountLabel=/^(?:anmeldename|legitimations[\s_-]*id)\s*:?\s*$/i;
+    const clean=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=128&&!/[\r\n\x00-\x1f]/.test(v.trim())&&!/^(?:ändern|bearbeiten|anzeigen|anmelden|weiter|anmeldename|legitimations-id)$/i.test(v.trim())?v.trim():'';
+    function shownAccount(n){
+      if(!show(n)||n.matches?.('button,a,input,select,textarea,[role=button]')||n.querySelector?.('button,a,input,select,textarea,[role=button]'))return '';
+      return clean(n.innerText??n.textContent);
+    }
+    for(let n=e.parentElement||form,i=0;n&&n!==document.body&&n!==document.documentElement&&i<12;n=n.parentElement,i++){
+      const fields=[...new Set([...query(n,'input'),...(n===form?Array.from(form.elements||[]):[])])].filter(x=>x instanceof HTMLInputElement);
+      if(!fields.includes(e))continue;
+      if(fields.some(x=>x!==e&&(x.type==='password'||visible(x)&&(oneTime.test(norm(text(x)))||change.test(norm(text(x)))||/one-time-code|new-password/i.test(x.autocomplete)))))return null;
+      const buttons=[...new Set([...query(n,'button,input[type=submit],input[type=button],[role=button]'),...(n===form?Array.from(form.elements||[]).filter(x=>['submit','button','image'].includes(x.type)):[])])];
+      if(!buttons.some(loginButton))continue;
+      if(form&&Array.from(form.elements||[]).some(x=>x.hasAttribute?.('formaction')&&!safeAction(attr(x,'formaction'))))return null;
+      const accounts=new Set();
+      for(const field of fields){
+        if(field===e||field.disabled||field.form&&field.form!==form||!['text','email','tel','number','hidden'].includes(field.type))continue;
+        if(!/\b(?:anmelde[\s_-]*name|legitimations[\s_-]*id|login[\s_-]*name|user[\s_-]*name)\b/i.test(text(field))&&!field.autocomplete?.split(/\s+/).includes('username'))continue;
+        if(field.type==='hidden'&&!field.autocomplete?.split(/\s+/).includes('username')&&!/^(?:loginname|anmeldename|legitimationsid|username)$/i.test(field.name||''))continue;
+        if(field.type!=='hidden'&&!visible(field))continue;
+        const v=clean(field.value);if(v)accounts.add(v);
+      }
+      // Only a value adjacent to a visible exact account label in the local
+      // login container is eligible, not general page text or web storage.
+      for(const tag of query(n,'label,dt,span,div,p,strong').slice(0,300)){
+        if(!show(tag)||!accountLabel.test(String(tag.textContent||'').trim()))continue;
+        const v=shownAccount(tag.nextElementSibling)||
+          (tag.parentElement&&accountLabel.test(String(tag.parentElement.textContent||'').trim())?shownAccount(tag.parentElement.nextElementSibling):'');
+        if(v)accounts.add(v);
+      }
+      if(accounts.size>1)return null;
+      if(accounts.size===1)return {account:[...accounts][0]};
+    }
+    return null;
+  }
   const roots=[document];
   // Traverse open component roots only; never pierce a closed shadow root or frame.
   for(let i=0;i<roots.length&&i<128;i++)for(const el of query(roots[i],'*'))if(el.shadowRoot&&!roots.includes(el.shadowRoot)&&roots.length<128)roots.push(el.shadowRoot);
@@ -57,7 +111,7 @@ function loginForm(expected, values, options = {}) {
   const userScore=e=>{
     if(!visible(e)||!['text','email','tel','number'].includes(e.type)||/one-time-code|new-password|cc-|address|postal-code|given-name|family-name/i.test(e.autocomplete)||/\b(?:captcha|search|otp|verification|first[\s_-]*name|last[\s_-]*name|vorname|nachname)\b/i.test(text(e)))return 0;
     if(e.autocomplete?.split(/\s+/).includes('username'))return 5;
-    if(e.autocomplete?.split(/\s+/).includes('email')||/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|identifier|identifiant|telefon(?:nummer)?|phone|mobile|matrikelnummer)\b/i.test(text(e)))return 4;
+    if(e.autocomplete?.split(/\s+/).includes('email')||/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|identifier|identifiant|telefon(?:nummer)?|phone|mobile|matrikelnummer)\b/i.test(text(e)))return 4;
     if(['email','tel'].includes(e.type))return 3;
     return e.type==='text'?1:0;
   };
@@ -77,6 +131,13 @@ function loginForm(expected, values, options = {}) {
     const hints=fields.filter(e=>e instanceof HTMLInputElement&&e.type==='hidden'&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value);
     if(hints.length>1)return null;
     identityHint=hints[0]||null;
+    const bank=bankPIN(password);
+    if(bank){
+      // Never fill a PIN for another account, even if it is the only saved login.
+      if(username?.value&&username.value!==bank.account||identityHint&&identityHint.value!==bank.account)return null;
+      identityHint={value:bank.account};
+      username=null; // Do not write to an identifier on the PIN step.
+    }
     const current=password.autocomplete?.split(/\s+/).includes('current-password');
     if(!username&&!identityHint&&!current)return null;
     if(options.kind==='click'){
@@ -174,13 +235,13 @@ function captureLogin(expected, options = {}) {
   if(location.protocol!=='https:' || location.origin!==expected || window!==top)return null;
   const attr=(e,k)=>e?.getAttribute?.(k)||'';
   const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),
-    ...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').slice(0,2048);
+    ...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').slice(0,2048);
   const label=e=>[e?.textContent,e?.value,text(e),...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||'')].filter(Boolean).join(' ').slice(0,2048);
   const login=/\b(?:log[\s_-]*in|sign[\s_-]*in|anmeld(?:en|ung)|einloggen|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|inloggen|authentica(?:te|tion)|logon)\b|登录|登入|ログイン|로그인/i;
   const next=/\b(?:weiter|fortfahren|continue|next|suivant|continuer|siguiente|continuar|avanti|volgende)\b|下一步|次へ/i;
   const reject=/\b(?:sign[\s_-]*up|register|registration|registrieren|registrierung|create[\s_-]*(?:an[\s_-]*)?account|konto[\s_-]*erstellen|reset[\s_-]*(?:your[\s_-]*)?password|change[\s_-]*(?:your[\s_-]*)?password|passwort[\s_-]*(?:ändern|zurücksetzen|vergessen)|forgot[\s_-]*(?:your[\s_-]*)?password|logout|log[\s_-]*out|sign[\s_-]*out)\b/i;
   const badPassword=e=>/new-password|one-time-code/i.test(e.autocomplete)||
-    /(?:confirm|repeat|verify|new|wiederhol|bestätig|neu)[\s_-]*(?:password|passwd|passwort)|(?:password|passwd|passwort)[\s_-]*(?:confirm|repeat|new|2|wiederhol|bestätig|neu)|\b(?:otp|pin|captcha|verification[\s_-]*code|security[\s_-]*code|einmalcode|passcode)\b/i.test(text(e));
+    /(?:confirm|repeat|verify|new|wiederhol|bestätig|neu)[\s_-]*(?:password|passwd|passwort)|(?:password|passwd|passwort)[\s_-]*(?:confirm|repeat|new|2|wiederhol|bestätig|neu)|\b(?:otp|tan|pushtan|chiptan|smstan|captcha|verification[\s_-]*code|security[\s_-]*code|einmalcode|passcode)\b/i.test(text(e).replace(/[_-]/g,' '))||(pinLike(e)&&!bankPIN(e));
   const badUser=e=>/one-time-code|new-password|cc-|street-address|address-line|address-level|postal-code|given-name|family-name/i.test(e.autocomplete)||
     /\b(?:captcha|search|otp|verification|first[\s_-]*name|last[\s_-]*name|vorname|nachname|postal|zip|security[\s_-]*code)\b/i.test(text(e));
   const visible=e=>e instanceof HTMLInputElement&&!e.disabled&&e.isConnected!==false&&e.getClientRects().length>0&&
@@ -188,6 +249,60 @@ function captureLogin(expected, options = {}) {
     (!e.checkVisibility||e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))&&!e.closest?.('[hidden],[inert],[aria-hidden="true"]');
   const safeAction=raw=>{try{return new URL(raw||location.href,location.href).origin===expected;}catch{return false;}};
   const query=(root,s)=>Array.from(root?.querySelectorAll?.(s)||[]);
+  // A reusable banking PIN differs from a TAN. Only the exact SPK HEF
+  // HTTPS origins receive this exception. No hidden state or storage reads.
+  const pinLike=e=>/\b(?:pin|bankingpin|onlinebankingpin|pin[0-9]+|newpin|oldpin|confirmpin|repeatpin|neuepin|pinchange|pinreset)\b/i.test(text(e).replace(/[_-]/g,' '));
+  function bankPIN(e){
+    if(!['https://www.spk-hef.de','https://spk-hef.de'].includes(expected)||!(e instanceof HTMLInputElement)||e.type!=='password'||!visible(e)||e.readOnly)return null;
+    const norm=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ');
+    const descriptor=norm(text(e));
+    const oneTime=/\b(?:tan|pushtan|chiptan|smstan|push\s+tan|chip\s+tan|sms\s+tan|otp|captcha|passcode|einmalcode|verification\s*code|security\s*code|freigabecode|bestätigungscode|karten\s*pin|card\s*pin)\b/i;
+    const change=/\b(?:new|old|repeat|confirm|verify|change|reset|neu(?:e[nrms]?)?|alte[rn]?|wiederhol(?:en|ung)?|bestätig(?:en|ung)?|(?:änder|aender)(?:n|ung)?|zurücksetzen|vergessen)[\s_-]*pin\b|\bpin[\s_-]*(?:new|old|repeat|confirm|verify|change|reset|neu|alt|wiederhol(?:en|ung)?|bestätig(?:en|ung)?|(?:änder|aender)(?:n|ung)?|zurücksetzen|vergessen|[23])\b/i;
+    const forbidden=s=>oneTime.test(s)||change.test(s)||reject.test(s);
+    if(forbidden(descriptor)||/new-password|one-time-code/i.test(e.autocomplete))return null;
+    if(!/\bonline\s*banking\s*pin\b/i.test(descriptor)&&![e.name,e.id].some(x=>typeof x==='string'&&/^(?:pin|bankingpin|onlinebankingpin)$/i.test(x)))return null;
+    const form=e.form||e.closest?.('form')||null;
+    const route=s=>{try{return norm(decodeURIComponent(new URL(s||location.href,location.href).pathname));}catch{return 'reset pin';}};
+    const unsafeRoute=s=>forbidden(s)||/\b(?:freigabe|entsperren|recovery|recover|reset|transaction|transfer|ueberweisung|überweisung|zugangsdaten vergessen)\b/i.test(s);
+    if(unsafeRoute(route(location.href))||form&&(!safeAction(form.action)||unsafeRoute(route(form.action))||forbidden(norm([form.id,attr(form,'name'),attr(form,'aria-label')].join(' ')))))return null;
+    const show=n=>!!n&&n.isConnected!==false&&!n.disabled&&!!n.getClientRects?.().length&&(!n.checkVisibility||n.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))&&!n.closest?.('[hidden],[inert],[aria-hidden="true"]');
+    const loginButton=b=>show(b)&&/^(?:anmelden|einloggen|login|log in|sign in)$/i.test(String(b.textContent||b.value||attr(b,'aria-label')).trim())&&(!b.hasAttribute?.('formaction')||safeAction(attr(b,'formaction')))&&(!b.form||b.form===form);
+    if(options.submitter&&!loginButton(options.submitter))return null;
+    if(options.kind==='click'&&options.target&&!loginButton(options.target))return null;
+    const accountLabel=/^(?:anmeldename|legitimations[\s_-]*id)\s*:?\s*$/i;
+    const clean=v=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=128&&!/[\r\n\x00-\x1f]/.test(v.trim())&&!/^(?:ändern|bearbeiten|anzeigen|anmelden|weiter|anmeldename|legitimations-id)$/i.test(v.trim())?v.trim():'';
+    function shownAccount(n){
+      if(!show(n)||n.matches?.('button,a,input,select,textarea,[role=button]')||n.querySelector?.('button,a,input,select,textarea,[role=button]'))return '';
+      return clean(n.innerText??n.textContent);
+    }
+    for(let n=e.parentElement||form,i=0;n&&n!==document.body&&n!==document.documentElement&&i<12;n=n.parentElement,i++){
+      const fields=[...new Set([...query(n,'input'),...(n===form?Array.from(form.elements||[]):[])])].filter(x=>x instanceof HTMLInputElement);
+      if(!fields.includes(e))continue;
+      if(fields.some(x=>x!==e&&(x.type==='password'||visible(x)&&(oneTime.test(norm(text(x)))||change.test(norm(text(x)))||/one-time-code|new-password/i.test(x.autocomplete)))))return null;
+      const buttons=[...new Set([...query(n,'button,input[type=submit],input[type=button],[role=button]'),...(n===form?Array.from(form.elements||[]).filter(x=>['submit','button','image'].includes(x.type)):[])])];
+      if(!buttons.some(loginButton))continue;
+      if(form&&Array.from(form.elements||[]).some(x=>x.hasAttribute?.('formaction')&&!safeAction(attr(x,'formaction'))))return null;
+      const accounts=new Set();
+      for(const field of fields){
+        if(field===e||field.disabled||field.form&&field.form!==form||!['text','email','tel','number','hidden'].includes(field.type))continue;
+        if(!/\b(?:anmelde[\s_-]*name|legitimations[\s_-]*id|login[\s_-]*name|user[\s_-]*name)\b/i.test(text(field))&&!field.autocomplete?.split(/\s+/).includes('username'))continue;
+        if(field.type==='hidden'&&!field.autocomplete?.split(/\s+/).includes('username')&&!/^(?:loginname|anmeldename|legitimationsid|username)$/i.test(field.name||''))continue;
+        if(field.type!=='hidden'&&!visible(field))continue;
+        const v=clean(field.value);if(v)accounts.add(v);
+      }
+      // Only a value adjacent to a visible exact account label in the local
+      // login container is eligible, not general page text or web storage.
+      for(const tag of query(n,'label,dt,span,div,p,strong').slice(0,300)){
+        if(!show(tag)||!accountLabel.test(String(tag.textContent||'').trim()))continue;
+        const v=shownAccount(tag.nextElementSibling)||
+          (tag.parentElement&&accountLabel.test(String(tag.parentElement.textContent||'').trim())?shownAccount(tag.parentElement.nextElementSibling):'');
+        if(v)accounts.add(v);
+      }
+      if(accounts.size>1)return null;
+      if(accounts.size===1)return {account:[...accounts][0]};
+    }
+    return null;
+  }
   const active=options.kind==='manual'?document.activeElement:null;
   const anchor=options.target||(active instanceof HTMLInputElement&&active.type==='password'?active:null);
   const observing=options.kind==='observe';
@@ -200,7 +315,7 @@ function captureLogin(expected, options = {}) {
     const t=text(e);
     if(/(?:^|\s)username(?:\s|$)/i.test(e.autocomplete))return 5;
     if(/(?:^|\s)email(?:\s|$)/i.test(e.autocomplete))return 4;
-    if(/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|mitarbeiter(?:nummer|kennung)|identifier|identifiant|telefon(?:nummer)?|phone(?:[\s_-]*number)?|mobile|matrikelnummer|usuario|utilisateur)\b|用户|用户名|邮箱/i.test(t))return 4;
+    if(/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|mitarbeiter(?:nummer|kennung)|identifier|identifiant|telefon(?:nummer)?|phone(?:[\s_-]*number)?|mobile|matrikelnummer|usuario|utilisateur)\b|用户|用户名|邮箱/i.test(t))return 4;
     if(e.type==='email'||e.type==='tel')return 3;
     return e.type==='text'?1:0;
   };
@@ -290,6 +405,11 @@ function captureLogin(expected, options = {}) {
   if(!username&&owner&&password){
     const hints=fields.filter(e=>e instanceof HTMLInputElement&&e.type==='hidden'&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
     if(hints.length===1)username=hints[0];
+  }
+  const bank=password?bankPIN(password):null;
+  if(bank){
+    if(username?.value&&username.value!==bank.account)return null;
+    if(!username?.value)username={value:bank.account};
   }
   if(!password){
     // Username-first flow: save no password here. Require a single explicit
