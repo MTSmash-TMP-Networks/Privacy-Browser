@@ -116,7 +116,13 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     const id=first.id,oldSession=first.session,oldURL=first.getURL(),epoch=(await cmd('snapshot')).analysisEpoch;
     const count=(await cmd('snapshot')).tabs.length;
     await first.executeJavaScript("window.qaDetachedMarker='same-live-page';true");
-    assert.equal(await cmd('tab.detach',id),true);
+    // Send a real mouse gesture from the selected tab to a point below
+    // the tab strip, in the trusted chrome. No renderer-synthetic click.
+    win.focus();win.webContents.focus();
+    const drag=await win.webContents.executeJavaScript("(()=>{const t=document.querySelector('#tabs .tab.active .tabLabel').getBoundingClientRect(),b=document.getElementById('tabbar').getBoundingClientRect();return {x:Math.round(t.left+t.width/2),y:Math.round(t.top+t.height/2),dropY:Math.round(b.bottom+26)}})()");
+    await win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:drag.x,y:drag.y});
+    await win.webContents.sendInputEvent({type:'mouseMove',modifiers:['leftButtonDown'],x:drag.x,y:drag.dropY});
+    await win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:drag.x,y:drag.dropY});
     const child=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'detached native window');
     const dc=(a,x=null)=>child.webContents.executeJavaScript('window.detachedUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
     assert.equal((await dc('snapshot')).url,oldURL);
@@ -132,6 +138,18 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     assert.equal((await cmd('snapshot')).tabs.length,count);
     assert.equal(await first.executeJavaScript('window.qaDetachedMarker'),'same-live-page');
     await first.executeJavaScript('delete window.qaDetachedMarker');
+    // Also cover direct menu action and closing a secondary window.
+    assert.equal(await cmd('new'),true);
+    const disposable=(await cmd('snapshot')).selected;
+    assert.equal(await cmd('go',url+'fresh?detached=close'),true);
+    const dw=webContents.fromId(disposable);
+    await until(()=>dw.getURL()===url+'fresh?detached=close'&&!dw.isLoading(),'disposable tab');
+    assert.equal(await cmd('tab.detach',disposable),true);
+    const closingChild=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'second detached window');
+    closingChild.close();
+    await until(()=>closingChild.isDestroyed()&&dw.isDestroyed(),'close only detached tab');
+    assert.ok(!win.isDestroyed()&&!first.isDestroyed());
+    await cmd('select',id);assert.equal((await cmd('snapshot')).tabs.length,count);
     first.focus();
     console.log('PASS native detached window preserves live WebContents, session and navigation on return');
   }

@@ -29,7 +29,7 @@ window.pbChrome=(()=>{
     state=s;const active=s.tabs.find(t=>t.id===s.selected);const sig=JSON.stringify([s.selected,s.tabs]);
     if(sig!==tabKey){tabKey=sig;const items=document.createDocumentFragment();for(const tab of s.tabs){const wrap=document.createElement('div');wrap.className='tab';wrap.classList.toggle('active',tab.id===s.selected);
       const target=document.createElement('button');target.type='button';target.className='tabLabel';target.setAttribute('role','tab');target.setAttribute('aria-selected',String(tab.id===s.selected));
-      const title=tab.title||tab.url||l.newTab||'+';const span=document.createElement('span');span.textContent=title;target.append(siteIcon(tab.icon,tab.url?'globe':'page'),span);tip(target,title);target.onclick=()=>{if(!target.dataset.detachedDrag)api.run('select',tab.id);};
+      const title=tab.title||tab.url||l.newTab||'+';const span=document.createElement('span');span.textContent=title;target.append(siteIcon(tab.icon,tab.url?'globe':'page'),span);tip(target,title);target.onclick=()=>{if(target.dataset.detachedDrag){delete target.dataset.detachedDrag;return;}api.run('select',tab.id);};
       // A private pointer gesture, not a URL drag payload to other apps.
       let drag=null;
       target.addEventListener('dragstart',e=>e.preventDefault());

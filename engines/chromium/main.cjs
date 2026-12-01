@@ -131,7 +131,7 @@ function detachedState(e){
   return {ready:e.ready,url:t.url||'',title:t.title||'',busy:!!t.busy,back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,warning:t.certWarning||'',failed:t.status==='failed',find:e.find.state(t),de:language().code==='de',platform:process.platform};
 }
 function sendDetached(e){
-  if(e.closing||e.window.isDestroyed()||e.tab.contents.isDestroyed())return;
+  if(e.closing||e.window.isDestroyed()||e.window.webContents.isDestroyed()||e.tab.contents.isDestroyed())return;
   e.window.setTitle((e.tab.title||'Privacy Browser').slice(0,180)+' — Privacy Browser');
   e.window.webContents.send('detached-state',detachedState(e));
 }
@@ -470,8 +470,8 @@ async function command(action,arg){
     const entry=grp.closedTabs.pop();
     try{
       if(!await makeTab(entry.url)){grp.closedTabs.push(entry);return false;}
-      const id=selected,rest=[...grp.tabs].filter(([key])=>key!==id);
-      rest.splice(Math.min(entry.index,rest.length),0,[id,grp.tabs.get(id)]);
+      const id=selected,rest=mainEntries(grp).filter(([key])=>key!==id);
+      rest.splice(Math.min(entry.index,rest.length),0,[id,grp.tabs.get(id)]);rest.push(...[...grp.tabs].filter(([,tab])=>tab.detached));
       grp.tabs.clear();for(const [key,value] of rest)grp.tabs.set(key,value);
       send();return true;
     }catch{if(grp===group&&grp.live)grp.closedTabs.push(entry);return false;}
