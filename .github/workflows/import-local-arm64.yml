@@ -1,0 +1,39 @@
+name: Import local ARM64 handoff
+run-name: Local ARM64 import ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "Unpublished staging draft ID:receipt SHA256:installer SHA256"
+        required: true
+        type: string
+      request_id:
+        description: Unique import request ID
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false, ref: "${{ github.sha }}"}
+      - name: Read unpublished operator draft, verify exact receipt and installer
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PB_LOCAL_ARM64_DRAFT: ${{ inputs.draft }}
+        run: python3 tools/local_arm64.py import-draft --output handoff
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        timeout-minutes: 5
+        with:
+          name: local-arm64-handoff
+          path: handoff/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

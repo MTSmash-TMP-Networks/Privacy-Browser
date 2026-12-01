@@ -9,7 +9,7 @@ on:
         type: string
         default: macos-26
       local_arm64:
-        description: "Optional local ARM64 draft ID:receipt SHA256:installer SHA256"
+        description: "Optional local ARM64 import run ID:receipt SHA256:installer SHA256"
         required: false
         type: string
         default: ''
@@ -28,12 +28,13 @@ on:
           - macos-26
           - macos-15
       local_arm64:
-        description: "Optional local ARM64 draft ID:receipt SHA256:installer SHA256"
+        description: "Optional local ARM64 import run ID:receipt SHA256:installer SHA256"
         required: false
         type: string
         default: ''
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     if: github.ref == 'refs/heads/main'

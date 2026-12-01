@@ -11,7 +11,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
+import zipfile
+import stat
 
 import github_release as gr
 
@@ -20,6 +23,9 @@ RECEIPT = 'local-arm64-receipt.json'
 MIN_SIZE = 20 * 1024 * 1024
 MAX_RECEIPT = 16384
 MAX_SIZE = gr.publisher.MAX
+IMPORT_WORKFLOW = '.github/workflows/import-local-arm64.yml'
+IMPORT_ARTIFACT = 'local-arm64-handoff'
+MAX_ARCHIVE = MAX_SIZE + 4*1024*1024
 CHECKS = [
     'gecko-policy-and-unit-tests', 'chromium-source-build',
     'packaging-dependencies-and-audit', 'media-dependencies-and-audit',
@@ -36,7 +42,7 @@ def require(ok, message):
 
 def parse_reference(raw):
     m = re.fullmatch(r'([1-9][0-9]{0,18}):([0-9a-f]{64}):([0-9a-f]{64})', raw or '')
-    require(m is not None, 'Expected local ARM64 reference: draft ID:receipt SHA256:installer SHA256')
+    require(m is not None, 'Expected local ARM64 reference: numeric ID:receipt SHA256:installer SHA256')
     return int(m[1]), m[2], m[3]
 
 
@@ -145,12 +151,12 @@ def verify_package(path, size, digest):
 
 def summary(sha,version,reference):
     ident,rh,ph=parse_reference(reference)
-    return ('- Operator staging draft ID: '+str(ident)+'\n- Commit: '+sha+
+    return ('- Operator handoff import run ID: '+str(ident)+'\n- Commit: '+sha+
             '\n- Version: '+version+'\n- Receipt SHA-256: '+rh+
             '\n- Apple Silicon installer SHA-256: '+ph+'\n')
 
 
-def import_ci(destination):
+def ci_source():
     e=os.environ
     require(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_EVENT_NAME')=='workflow_dispatch'
             and e.get('GITHUB_REPOSITORY','').lower()==gr.REPO.lower()
@@ -159,22 +165,120 @@ def import_ci(destination):
     sha=e.get('GITHUB_SHA','')
     require(re.fullmatch(r'[0-9a-f]{40}',sha) and gr.output('git','rev-parse','HEAD',cwd=gr.ROOT)==sha,
             'Local handoff checkout mismatch')
-    version=gr.version()
-    reference=e.get('PB_LOCAL_ARM64','')
-    ident,assets,value=load_receipt(sha,version,reference)
-    p=value['package']
+    return sha,gr.version()
+
+
+def import_draft(destination):
+    # This separate manual workflow alone receives a short-lived contents
+    # write token to access unpublished drafts. It never writes releases,
+    # executes package contents, or receives the production signing secret.
+    sha,version=ci_source()
+    require(os.environ.get('GITHUB_WORKFLOW_REF')==gr.REPO+'/'+IMPORT_WORKFLOW+'@refs/heads/main',
+            'Draft handoff restricted to the dedicated import workflow')
+    require(gr.api_json('branches/main').get('commit',{}).get('sha')==sha,'Main changed before import')
+    reference=os.environ.get('PB_LOCAL_ARM64_DRAFT','')
+    ident,rh,ph=parse_reference(reference)
+    release=gr.api_json('releases/'+str(ident))
+    assets=stage_assets(release,ident,sha,version,rh,ph)
+    destination.mkdir(parents=True,exist_ok=False)
+    receipt=destination/RECEIPT
+    fetch_asset(assets[RECEIPT],receipt)
+    value=json.loads(receipt.read_text(encoding='utf-8'))
+    p=validate_receipt(value,sha,version,ph,runtime_hash(gr.ROOT))
+    require(p['size']==assets[p['name']]['size'],'Receipt and GitHub asset size differ')
+    package=destination/p['name']
+    fetch_asset(assets[p['name']],package)
+    verify_package(package,p['size'],ph)
+    print('Draft imported and verified. Only these two files will be archived.',flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+            out.write('## Operator-built Apple Silicon handoff\n\n- Draft ID: '+str(ident)+
+                      '\n- Commit: '+sha+'\n- Version: '+version+
+                      '\n- Receipt SHA-256: '+rh+'\n- Installer SHA-256: '+ph+
+                      '\n- Local test log SHA-256: '+value['log_sha256']+
+                      '\n\nLocal test results are operator-attested. No package code was executed in this job.\n')
+
+
+def import_artifact_record(run,sha):
+    record=gr.api_json('actions/runs/'+str(run))
+    require(record.get('id')==run and record.get('repository',{}).get('full_name','').lower()==gr.REPO.lower()
+            and record.get('path')==IMPORT_WORKFLOW and record.get('event')=='workflow_dispatch'
+            and record.get('head_branch')=='main' and record.get('head_sha')==sha
+            and record.get('status')=='completed' and record.get('conclusion')=='success',
+            'Expected successful dedicated local import for this exact main commit')
+    data=gr.api_json('actions/runs/'+str(run)+'/artifacts?per_page=100')
+    rows=data.get('artifacts',[])
+    require(data.get('total_count')==1 and len(rows)==1,'Expected exactly one local handoff artifact')
+    a=rows[0];source=a.get('workflow_run') or {}
+    require(a.get('name')==IMPORT_ARTIFACT and not a.get('expired')
+            and type(a.get('id')) is int and a['id']>0
+            and type(a.get('size_in_bytes')) is int and 0<a['size_in_bytes']<=MAX_ARCHIVE
+            and isinstance(a.get('digest'),str) and re.fullmatch(r'sha256:[0-9a-f]{64}',a['digest'])
+            and source.get('id')==run and source.get('head_sha')==sha and source.get('head_branch')=='main',
+            'Local handoff artifact provenance or digest differs')
+    return a
+
+
+def extract_handoff(archive,destination,version,rh,ph,sha,expected_runtime):
+    # Both files are explicitly named; never extract arbitrary paths, links,
+    # extra members or an executable from a user-controlled ZIP.
+    pkg=name(version)
+    with zipfile.ZipFile(archive) as z:
+        entries=z.infolist()
+        require(len(entries)==2 and {i.filename for i in entries}=={RECEIPT,pkg},
+                'Expected exactly the local receipt and installer in the handoff archive')
+        for i in entries:
+            minimum,maximum=(1,MAX_RECEIPT) if i.filename==RECEIPT else (MIN_SIZE,MAX_SIZE)
+            require(not i.is_dir() and stat.S_IFMT((i.external_attr>>16)&0xffff) in (0,stat.S_IFREG)
+                    and not i.flag_bits&1 and minimum<=i.file_size<=maximum,
+                    'Unsafe or oversized local handoff archive member')
+        receipt_bytes=z.read(RECEIPT)
+        require(hashlib.sha256(receipt_bytes).hexdigest()==rh,'Imported receipt SHA-256 differs')
+        value=json.loads(receipt_bytes.decode('utf-8'))
+        p=validate_receipt(value,sha,version,ph,expected_runtime)
+        require(z.getinfo(pkg).file_size==p['size'],'Imported package size differs from receipt')
+        with z.open(pkg) as inp,destination.open('xb') as out:
+            count=0;h=hashlib.sha256()
+            while block:=inp.read(1024*1024):
+                count+=len(block)
+                require(count<=p['size'],'Imported package exceeds declared size')
+                h.update(block);out.write(block)
+            require(count==p['size'] and h.hexdigest()==ph,'Imported package bytes differ')
+        verify_package(destination,p['size'],ph)
+    return value
+
+
+def import_ci(destination):
+    sha,version=ci_source()
+    reference=os.environ.get('PB_LOCAL_ARM64','')
+    run,rh,ph=parse_reference(reference)
+    a=import_artifact_record(run,sha)
     destination.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory(dir=destination.parent,prefix='pb-local-package-') as tmp:
-        package=Path(tmp)/p['name']
-        fetch_asset(assets[p['name']],package)
-        verify_package(package,p['size'],p['sha256'])
-        package.replace(destination/p['name'])
+        archive=Path(tmp)/'handoff.zip'
+        with archive.open('xb') as out:
+            # The pinned GitHub artifact ID belongs to the validated run.
+            proc=subprocess.Popen(['gh','api','repos/'+gr.REPO+'/actions/artifacts/'+str(a['id'])+'/zip'],
+                                  stdout=subprocess.PIPE)
+            try:
+                count=0;h=hashlib.sha256()
+                while block:=proc.stdout.read(1024*1024):
+                    count+=len(block)
+                    require(count<=a['size_in_bytes'],'Local artifact exceeds its GitHub size')
+                    h.update(block);out.write(block)
+                require(proc.wait()==0 and count==a['size_in_bytes'] and 'sha256:'+h.hexdigest()==a['digest'],
+                        'Local handoff archive digest differs')
+            finally:
+                proc.stdout.close()
+                if proc.poll() is None:proc.kill();proc.wait()
+        package=Path(tmp)/name(version)
+        value=extract_handoff(archive,package,version,rh,ph,sha,runtime_hash(gr.ROOT))
+        package.replace(destination/package.name)
     msg=summary(sha,version,reference)
     print('Local operator package verified; native tests are operator-attested, not run on this hosted runner.\n'+msg,flush=True)
-    if e.get('GITHUB_STEP_SUMMARY'):
-        with open(e['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
             f.write('## Operator-built Apple Silicon package\n\n'+msg+'\nLocal test receipt: '+', '.join(CHECKS)+'\n\nLocal log SHA-256: '+value['log_sha256']+'\n')
-
 
 def verify_inventory(paths,sha,version,reference):
     if not reference:
@@ -281,20 +385,53 @@ def upload(output):
     ident=release['id']
     stage_assets(release,ident,sha,version,rh,ph)
     reference=str(ident)+':'+rh+':'+ph
-    with (output/'handoff.txt').open('x',encoding='utf-8') as out:
+    with (output/'draft-handoff.txt').open('x',encoding='utf-8') as out:
         out.write(reference+'\n')
-    print('\nLocal handoff reference (keep the draft unpublished):\n'+reference,flush=True)
+    print('\nDraft handoff reference (keep the draft unpublished):\n'+reference,flush=True)
+
+
+def import_run(output):
+    # Dispatch a distinct, narrowly scoped manual import job and save its
+    # immutable artifact reference. No runner installation or new secrets.
+    reference=(output/'draft-handoff.txt').read_text(encoding='utf-8').strip()
+    ident,rh,ph=parse_reference(reference)
+    sha=gr.output('git','rev-parse','HEAD',cwd=gr.ROOT)
+    version=gr.version()
+    value=json.loads((output/RECEIPT).read_text(encoding='utf-8'))
+    require(gr.digest(output/RECEIPT)==rh,'Local receipt changed')
+    p=validate_receipt(value,sha,version,ph,runtime_hash(gr.ROOT))
+    verify_package(output/p['name'],p['size'],ph)
+    require(gr.api_json('branches/main').get('commit',{}).get('sha')==sha,'Main changed; rebuild first')
+    require(not (output/'handoff.txt').exists(),'Import reference already saved; use that handoff.txt')
+    request=uuid.uuid4().hex
+    gr.gh('workflow','run','import-local-arm64.yml','--ref','main',
+          '-f','draft='+reference,'-f','request_id='+request)
+    for _ in range(90):
+        rows=json.loads(gr.gh('run','list','--workflow','import-local-arm64.yml','--commit',sha,
+                             '--event','workflow_dispatch','--limit','30',
+                             '--json','databaseId,displayTitle,headSha',capture=True))
+        matches=[r for r in rows if r['headSha']==sha and r['displayTitle']=='Local ARM64 import '+request]
+        if len(matches)==1:break
+        time.sleep(2)
+    else:raise ValueError('Import run not found; inspect GitHub Actions')
+    run=matches[0]['databaseId']
+    print('Import run: https://github.com/'+gr.REPO+'/actions/runs/'+str(run),flush=True)
+    gr.gh('run','watch',str(run),'--exit-status')
+    import_artifact_record(run,sha)
+    with (output/'handoff.txt').open('x',encoding='utf-8') as out:
+        out.write(str(run)+':'+rh+':'+ph+'\n')
+    print('Verified local import reference saved to '+str(output/'handoff.txt'),flush=True)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action',choices=['build','upload','import-ci'])
+    parser.add_argument('action',choices=['build','upload','import-run','import-draft','import-ci'])
     parser.add_argument('--output',type=Path,required=True)
     a=parser.parse_args()
     try:
         output=a.output.expanduser().resolve()
-        {'build':build_local,'upload':upload,'import-ci':import_ci}[a.action](output)
-    except (ValueError,OSError,KeyError,TypeError,subprocess.CalledProcessError) as e:
+        {'build':build_local,'upload':upload,'import-run':import_run,'import-draft':import_draft,'import-ci':import_ci}[a.action](output)
+    except (ValueError,OSError,KeyError,TypeError,subprocess.CalledProcessError,zipfile.BadZipFile) as e:
         parser.exit(1,'Local ARM64 handoff stopped: '+str(e)+'\n')
 
 

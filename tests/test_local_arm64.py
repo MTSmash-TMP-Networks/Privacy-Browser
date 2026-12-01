@@ -64,3 +64,38 @@ class LocalArmTests(unittest.TestCase):
         with patch.object(m,'fetch_asset') as fetch:
             m.verify_inventory([],self.sha,self.v,'')
             fetch.assert_not_called()
+
+    def test_import_artifact_pinned_to_successful_dedicated_run(self):
+        run={'id':123,'repository':{'full_name':m.gr.REPO},'path':m.IMPORT_WORKFLOW,
+             'event':'workflow_dispatch','head_branch':'main','head_sha':self.sha,'status':'completed','conclusion':'success'}
+        a={'name':m.IMPORT_ARTIFACT,'id':5,'expired':False,'size_in_bytes':1234,'digest':'sha256:'+self.rh,
+           'workflow_run':{'id':123,'head_sha':self.sha,'head_branch':'main'}}
+        with patch.object(m.gr,'api_json',side_effect=[run,{'total_count':1,'artifacts':[a]}]):
+            self.assertEqual(m.import_artifact_record(123,self.sha),a)
+        for changed in ({'path':'.github/workflows/check.yml'},{'head_sha':'f'*40},{'conclusion':'cancelled'},{'event':'pull_request'}):
+            with patch.object(m.gr,'api_json',return_value={**run,**changed}):
+                with self.assertRaises(ValueError): m.import_artifact_record(123,self.sha)
+        for changed in ({'expired':True},{'name':'other'},{'workflow_run':{**a['workflow_run'],'id':124}}):
+            with patch.object(m.gr,'api_json',side_effect=[run,{'total_count':1,'artifacts':[{**a,**changed}]}]):
+                with self.assertRaises(ValueError): m.import_artifact_record(123,self.sha)
+
+    def test_archive_has_exact_files_pinned_bytes_and_receipt(self):
+        import hashlib,zipfile
+        package=b'xar!fixture'
+        ph=hashlib.sha256(package).hexdigest()
+        receipt={**self.receipt,'package':{'name':m.name(self.v),'size':len(package),'sha256':ph}}
+        raw=json.dumps(receipt).encode()
+        rh=hashlib.sha256(raw).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp,patch.object(m,'MIN_SIZE',1):
+            d=Path(tmp);archive=d/'handoff.zip'
+            def write(entries):
+                with zipfile.ZipFile(archive,'w') as z:
+                    for n,b in entries:z.writestr(n,b)
+            entries=[(m.RECEIPT,raw),(m.name(self.v),package)]
+            write(entries)
+            self.assertEqual(m.extract_handoff(archive,d/'ok.pkg',self.v,rh,ph,self.sha,self.rt),receipt)
+            for i,bad in enumerate([entries+[('extra',b'x')],[(m.RECEIPT,raw),('../'+m.name(self.v),package)],
+                                    [(m.RECEIPT,raw),(m.name(self.v),b'xar!changed')]]):
+                write(bad)
+                with self.assertRaises(ValueError):
+                    m.extract_handoff(archive,d/(str(i)+'.pkg'),self.v,rh,ph,self.sha,self.rt)

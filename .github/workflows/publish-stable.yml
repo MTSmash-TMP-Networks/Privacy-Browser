@@ -24,7 +24,7 @@ on:
           - macos-26
           - macos-15
       local_arm64:
-        description: "Optional local ARM64 draft ID:receipt SHA256:installer SHA256"
+        description: "Optional local ARM64 import run ID:receipt SHA256:installer SHA256"
         required: false
         type: string
         default: ''
@@ -53,6 +53,7 @@ jobs:
     needs: preflight
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/build-release.yml
     with:
       macos_arm_runner: ${{ inputs.macos_arm_runner }}
