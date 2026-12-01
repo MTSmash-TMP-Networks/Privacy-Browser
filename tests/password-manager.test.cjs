@@ -285,8 +285,8 @@ function bankFixture(d,account='fixture-account'){
   if(d.fields)d.fields.splice(0,d.fields.length,...fields);
   return {p,f,b,tag,value,fields};
 }
-test('SPK HEF displayed account and PIN: capture and exact-account autofill',()=>{
-  const origin='https://www.spk-hef.de';
+test('displayed account and login PIN: capture and exact-account autofill across HTTPS providers',()=>{
+  for(const origin of ['https://www.spk-hef.de','https://bank.example','https://login.bank.example']){
   const d=dom({origin,buttonText:'Anmelden',autocomplete:''}),b=bankFixture(d);
   assert.equal(d.run(origin,{}, {accountProbe:true}),'fixture-account','account probe');
   assert.equal(d.fill({username:'wrong-account',password:'fake-password'}),null,'wrong account');
@@ -298,14 +298,15 @@ test('SPK HEF displayed account and PIN: capture and exact-account autofill',()=
   assert.equal(c.click()?.password,'fake-password');
   assert.equal(c.enter()?.username,'fixture-account','enter capture');
   assert.equal(c.run(origin,{kind:'observe',target:q.p})?.username,'fixture-account','observation');
+  }
 });
-test('bank PIN exception rejects foreign hosts, unknown accounts, TAN, PIN change, new-password and foreign destinations',()=>{
+test('bank PIN recognition rejects unknown accounts, TAN, PIN change, new-password and foreign destinations',()=>{
   const origin='https://www.spk-hef.de';
-  for(const opts of [{origin:'https://spk-hef.de.example.test'},{origin,action:'/pin-aendern'},{origin,action:'https://elsewhere.test/'}]){
+  for(const opts of [{origin,action:'/payment/authorize'},{origin,action:'/pin-aendern'},{origin,action:'https://elsewhere.test/'}]){
     const d=dom({...opts,autocomplete:''}),b=bankFixture(d);assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),null,JSON.stringify(opts));assert.equal(b.p.value,'');
     const c=captureDOM({...opts,omitUser:true,passName:'pin'});bankFixture(c);assert.equal(c.click(),null,JSON.stringify(opts));
   }
-  for(const [name,modify] of [['one-time',b=>{b.p.autocomplete='one-time-code';}],['new password',b=>{b.p.autocomplete='new-password';}],['TAN',b=>{b.p.name=b.p.id='tan';b.p.placeholder='TAN';}],['new PIN',b=>{b.p.name=b.p.id='newPin';b.p.placeholder='Neue PIN';}],['approval',b=>{b.b.textContent='Freigeben';}],['missing account',b=>{b.tag.nextElementSibling=null;}]]) {
+  for(const [name,modify] of [['one-time',b=>{b.p.autocomplete='one-time-code';}],['new password',b=>{b.p.autocomplete='new-password';}],['TAN',b=>{b.p.name=b.p.id='tan';b.p.placeholder='TAN';}],['new PIN',b=>{b.p.name=b.p.id='newPin';b.p.placeholder='Neue PIN';}],['approval',b=>{b.b.textContent='Freigeben';}],['missing account',b=>{b.tag.nextElementSibling=null;}],['bare PIN',b=>{b.p.placeholder='PIN';}],['card PIN',b=>{b.p.placeholder='Online-Banking-PIN Karten-PIN';}],['temporary PIN',b=>{b.p.placeholder='Online-Banking-PIN temporary PIN';}]]) {
     const d=dom({origin,autocomplete:''}),b=bankFixture(d);modify(b);
     assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),null,name);assert.equal(b.p.value,'');
     const c=captureDOM({origin,omitUser:true,passName:'pin'}),q=bankFixture(c);modify(q);assert.equal(c.click(),null,name);
@@ -319,4 +320,13 @@ test('changed banking account cannot receive the PIN in the second autofill phas
   b.value.textContent=b.value.innerText='other-account';
   assert.equal(d.run(origin,login,{auto:true,passwordPhase:true,deferCommit:true}),null);
   assert.equal(b.p.value,'');
+});
+
+test('generic current-password PIN supports matching account, never cross-origin or unlabeled transient PIN',()=>{
+  const origin='https://accounts.example.test',d=dom({origin,autocomplete:''}),b=bankFixture(d);
+  b.p.placeholder='PIN';b.p.autocomplete='current-password';
+  assert.equal(d.run('https://foreign.test',{username:'fixture-account',password:'fake-password'},{auto:true}),null);
+  assert.equal(d.fill({username:'fixture-account',password:'fake-password'}),true);
+  const c=captureDOM({origin,omitUser:true,passName:'pin'}),q=bankFixture(c);
+  q.p.placeholder='PIN';q.p.autocomplete='current-password';assert.equal(c.click()?.username,'fixture-account');
 });

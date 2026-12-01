@@ -8,6 +8,7 @@ const {Profile,addVisit,saveLogin,bookmarkId}=require('./profile.cjs');
 const {loginForm,captureLogin}=require('./forms.cjs');
 const {loginDiagnostics}=require('./login-diagnostics.cjs');
 const {webURL}=require('./network.cjs');
+const {suggestAddresses}=require('./address-suggestions.cjs');
 const {SiteSessions}=require('./site-sessions.cjs');
 const {Downloads,proposedName}=require('./downloads.cjs');
 const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile']);
@@ -20,7 +21,7 @@ function historyURL(raw){
 class BrowserTools{
   constructor(directory, host){
     this.profile=new Profile(directory);this.siteSessions=new SiteSessions(this.profile,()=>{this.sessionError=true;this.host.send();});this.sessionError=false;this.host=host;this.downloads=new Downloads();this.files=new FileDownloads({notify:()=>this.host.send(),reveal:file=>shell.showItemInFolder(file)});
-    this.bar=[];this.homepage=readHome(null);this.history=[];this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
+    this.bar=[];this.homepage=readHome(null);this.history=[];this.addressRevision=0;this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
   }
   summary(){
     const tab=this.host.current(),pending=tab?this.candidates.get(tab.contents.id):null;
@@ -30,7 +31,12 @@ class BrowserTools{
   }
   show(section){if(!sections.has(section))return false;this.section=section;this.host.show();return true;}
   hide(){this.section='';}
-  refreshBar(){const d=this.profile.unlocked?this.profile.read():null;this.bar=(d?.bookmarks||[]).map(({id,title,url,icon})=>({id,title,url,icon}));this.homepage=readHome(d);}
+  refreshBar(){const d=this.profile.unlocked?this.profile.read():null;this.bar=(d?.bookmarks||[]).map(({id,title,url,icon})=>({id,title,url,icon}));this.homepage=readHome(d);this.addressRevision++;}
+  addressSuggestions(raw){
+    const d=this.profile.unlocked?this.profile.read():null;
+    const rows=[...new Map([...(d?.history||[]),...this.history].map(x=>[x.id,x])).values()];
+    return suggestAddresses(raw,rows,d?.bookmarks||[]);
+  }
   secureTab(tab){const u=webURL(tab?.contents.getURL());return !!u&&u.protocol==='https:'&&!this.host.group()?.unsafeHosts?.has(u.hostname)&&!tab.certWarning;}
   configureTab(tab){
     if(!tab||tab.contents.isDestroyed())return;
@@ -90,12 +96,12 @@ class BrowserTools{
     }catch{}finally{request.busy=false;}
   }
   lock(){this.siteSessions.stop();this.profile.lock();this.saveHistory=false;this.candidates.clear();this.loginSteps.clear();this.loginObservations.clear();this.setCapture();}
-  async rotate(previous,{forget=true}={}){this.history=[];this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous){this.files.closeGroup(previous);await this.downloads.closeGroup(previous);}}
+  async rotate(previous,{forget=true}={}){this.history=[];this.addressRevision++;this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous){this.files.closeGroup(previous);await this.downloads.closeGroup(previous);}}
   forget(tab,id){this.loginObservations.delete(id);this.loginSteps.delete(id);this.candidates.delete(id);this.downloads.cancelTab(tab);}
   visit(tab,raw){
     const url=historyURL(raw);if(!url)return;
     const record={id:bookmarkId(),url,title:'',at:Date.now()};
-    addVisit(this.history,record);tab.visitId=this.history[0].id;
+    addVisit(this.history,record);tab.visitId=this.history[0].id;this.addressRevision++;
     if(this.saveHistory&&this.profile.unlocked)try{this.profile.change(d=>{if(d.saveHistory)addVisit(d.history,{...record,id:tab.visitId});});}
       catch{this.saveHistory=false;}
   }
@@ -103,7 +109,7 @@ class BrowserTools{
     if(!tab.visitId||tab.contents.isDestroyed())return;
     const item=this.history.find(i=>i.id===tab.visitId),title=tab.contents.getTitle().slice(0,240);
     if(!item||!title||item.title===title)return;
-    item.title=title;
+    item.title=title;this.addressRevision++;
     if(this.saveHistory && this.profile.unlocked)try{this.profile.change(d=>{const row=d.history.find(i=>i.id===item.id);if(row)row.title=title;});}catch{this.saveHistory=false;}
   }
   candidate(event,obj){
@@ -238,7 +244,7 @@ class BrowserTools{
       else if(action==='tool.historyDelete'||action==='tool.historyClear'){
         const keep=x=>action==='tool.historyDelete'&&x.id!==arg;
         if(profile.unlocked)profile.change(d=>{d.history=d.history.filter(keep);});
-        this.history=this.history.filter(keep);
+        this.history=this.history.filter(keep);this.addressRevision++;
       }else if(action==='tool.bookmark'){
         this.show('bookmarks');
         if(!profile.unlocked)throw Error('locked');

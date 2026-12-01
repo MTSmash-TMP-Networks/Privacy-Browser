@@ -20,3 +20,16 @@
 #scraper[data-collecting=true] #scrapeBadge{background:#087eb7;color:#fff;font-size:9px;max-width:27px;white-space:nowrap;box-shadow:0 0 0 1px var(--bar)}
 
 #scraper[data-result=failed] #scrapeBadge{background:#c34238;color:#fff}#scraper[data-result=sent] #scrapeBadge{background:#258452;color:#fff}#scraper[data-result=sending] #scrapeBadge{background:var(--active);color:#fff}
+
+
+/* The guest view starts below this flow panel, via the chrome ResizeObserver. */
+#addressSuggestions{margin:0 clamp(8px,11vw,155px) 4px clamp(8px,15vw,205px);max-height:min(264px,36vh);overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 3px 9px var(--tab-shadow);padding:3px;app-region:no-drag;direction:ltr}
+#addressSuggestions .addressOption{display:flex;align-items:center;gap:11px;padding:5px 9px;min-height:39px;border-radius:5px;cursor:default;color:var(--ink)}
+#addressSuggestions .addressOption:hover,#addressSuggestions .addressOption[aria-selected=true]{background:var(--hover)}
+#addressSuggestions .addressOption[aria-selected=true]{outline:1px solid var(--active);outline-offset:-1px}
+#addressSuggestions .addressMark{flex:none;width:19px;color:var(--muted);font-size:16px;text-align:center}
+#addressSuggestions .addressWords{display:block;min-width:0;flex:1}
+#addressSuggestions strong,#addressSuggestions small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+#addressSuggestions strong{font-weight:550;font-size:13px}
+#addressSuggestions small{color:var(--muted);font-size:11.5px}
+@media(max-width:650px){#addressSuggestions{margin-inline:8px}}

@@ -76,7 +76,7 @@ function state(){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   const bookmarkURL=historyURL(t?.url);
   return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,protectionPhase:t?.protectionPhase||'',networkGate:!!t?.networkGate,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
-    panel,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
+    panel,addressRevision:tools.addressRevision,source:{...source},counts:{...counts},selected,tabs:[...group?.tabs.values()||[]].map(x=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon})),
     route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,audioSite:audioSite(t),scraper:scraper.summary()};
 }
 function send(){if(win && !win.isDestroyed() && !win.webContents.isDestroyed())win.webContents.send('state',state());}
@@ -313,7 +313,7 @@ async function command(action,arg){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   if(typeof action==='string'&&action.startsWith('tool.'))return tools.command(action,arg);
   if(action==='toolbar.height'){
-    if(!Number.isInteger(arg)||arg<84||arg>180)return false;
+    if(!Number.isInteger(arg)||arg<84||arg>480)return false;
     if(navHeight!==arg){navHeight=arg;layout();}return true;
   }
   if(action==='about')return openAbout();
@@ -444,6 +444,10 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
   ipcMain.handle('command',(event,action,arg)=>{
     if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||event.senderFrame.url!==uiURL)throw Error('Invalid sender');
     if(action==='snapshot')return state();
+    if(action==='address.suggest'){
+      if(rotating||!group?.live||typeof arg!=='string'||arg.length>512)return {revision:tools.addressRevision,rows:[]};
+      try{return {revision:tools.addressRevision,rows:tools.addressSuggestions(arg)};}catch{return {revision:tools.addressRevision,rows:[]};}
+    }
     if(action==='init')return {...state(),language:language()};
     return enqueue(()=>command(action,arg));
   });

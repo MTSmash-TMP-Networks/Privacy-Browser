@@ -124,7 +124,7 @@ if(stage===1){
 }else{
   assert.equal((await cmd('snapshot')).tools.profile,'locked');
   assert.deepEqual((await cmd('snapshot')).tools.homepage,{url:'',auto:false});
-  assert.deepEqual(await tool('list','history'),[]);await tool('unlock',master);
+  assert.deepEqual(await tool('list','history'),[]);assert.deepEqual((await cmd('address.suggest','Saved test bookmark')).rows,[]);await tool('unlock',master);
   assert.deepEqual((await tool('list','profile')).homepage,{url:origin+'/fresh',auto:true});
   await until(async()=>{const s=await cmd('snapshot');return s.url===origin+'/fresh'&&!s.busy&&webContents.getAllWebContents().some(w=>w.id===s.selected&&w.getURL()===s.url&&!w.isLoading());},'automatic home after unlock');
   assert.equal(await cmd('new'),true);
@@ -135,6 +135,8 @@ if(stage===1){
   console.log('PASS encrypted homepage across restart, new tabs and local favorites');
   assert.ok((await tool('list','history')).some(x=>x.url.endsWith('/account')));
   const bookmarks=await tool('list','bookmarks');assert.equal(bookmarks[0].title,'Saved test bookmark');
+  assert.ok((await cmd('address.suggest','Saved test bookmark')).rows.some(x=>x.url===origin+'/'&&x.bookmark));
+  assert.ok((await cmd('address.suggest',origin+'/account')).rows.some(x=>x.url===origin+'/account'));
   const {logins}=await tool('list','passwords');assert.equal(logins[0].username,username);
   const reopened=await page(origin+'/fresh');
   // A second browser process must be able to fill the newly confirmed password.
@@ -143,5 +145,6 @@ if(stage===1){
   console.log('PASS changed password persisted and fills after browser restart');
   await tool('removeLogin',logins[0].id);await tool('removeBookmark',bookmarks[0].id);await tool('historyClear');
   assert.deepEqual(await tool('list','history'),[]);assert.deepEqual(await tool('list','bookmarks'),[]);
+  assert.deepEqual((await cmd('address.suggest',origin)).rows,[]);
   console.log('PASS encrypted profile reopen, lock and deletion');
 }

@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const api=window.browserUI, keys=['tracker','script','image','cookie','validator','ping'], metrics=new Map();
-let labels={}, open=false, last='', lastTab=null, words=[],homeSignature='';
+let labels={}, open=false, last='', lastTab=null, words=[],homeSignature='',addressBox=null;
 const controls={
 de:['Webadresse in die Adressleiste eingeben.','Zurück','Vor','Neu laden','Öffnen','Seite konnte nicht geladen werden.'],
 en:['Enter a website address in the address bar.','Back','Forward','Reload','Open','Page could not be loaded.'],
@@ -40,7 +40,8 @@ function drawHome(s){
 }
 function draw(s){
   window.pbChrome.draw(s,labels,words);
-  if(s.url!==last || s.selected!==lastTab){$('address').value=s.url;last=s.url;lastTab=s.selected;$('address').setCustomValidity('');}
+  if(s.url!==last || s.selected!==lastTab){addressBox?.close();$('address').value=s.url;last=s.url;lastTab=s.selected;$('address').setCustomValidity('');}
+  addressBox?.state(s);
   $('exit').textContent=s.route||labels.systemRoute||'';
   $('back').disabled=!s.back;$('next').disabled=!s.next;$('reload').disabled=!s.url;
   $('panel').setAttribute('aria-expanded',String(s.panel&&!s.tools?.section));
@@ -77,10 +78,10 @@ function draw(s){
   $('homeSettings').onclick=$('homeUnlock').onclick=()=>api.run('tool.open','profile');
   [$('back'),$('next'),$('reload')].forEach((n,i)=>{n.title=words[i+1];n.setAttribute('aria-label',words[i+1]);});
   for(const k of keys){const box=document.createElement('div'),value=document.createElement('strong'),name=document.createElement('span');box.className='metric';name.textContent=labels['count_'+k];box.append(value,name);$('metrics').append(box);metrics.set(k,value);}
-  draw(s);api.state(draw);api.address(()=>{$('address').focus();$('address').select();});$('address').focus();
+  addressBox=window.pbAddress.init({input:$('address'),list:$('addressSuggestions'),api,de,invalid:labels.invalid});
+  draw(s);api.state(draw);api.address(()=>{addressBox.close();$('address').focus();$('address').select();});$('address').focus();
   for(const id of ['back','next','panel'])$(id).onclick=()=>api.run(id);
-  $('addressForm').onsubmit=async e=>{e.preventDefault();if(!await api.run('go',$('address').value)){$('address').setCustomValidity(labels.invalid);$('address').reportValidity();}};
-  $('address').oninput=()=>$('address').setCustomValidity('');
+  $('addressForm').onsubmit=e=>{e.preventDefault();void addressBox.submit();};
   $('settings').onsubmit=async e=>{e.preventDefault();const config=Object.fromEntries(fields.map(k=>[k,k==='minutes'?Number($(k).value):$(k).value]));if(config.proxies!==(await api.run('snapshot')).source.proxies&&!confirm(labels.resetText))return;$('feedback').textContent=labels[await api.run('save',config)?'saved':'invalid'];};
   setInterval(async()=>{if(open)draw(await api.run('snapshot'));},700);
 })().catch(()=>{$('status').textContent='Privacy Browser · UI unavailable';});
