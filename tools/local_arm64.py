@@ -128,19 +128,6 @@ def fetch_asset(asset, destination):
                 proc.wait()
 
 
-def load_receipt(sha, version, reference):
-    ident, rh, ph = parse_reference(reference)
-    release = gr.api_json('releases/'+str(ident))
-    assets = stage_assets(release,ident,sha,version,rh,ph)
-    with tempfile.TemporaryDirectory(prefix='pb-local-receipt-') as tmp:
-        receipt = Path(tmp)/RECEIPT
-        fetch_asset(assets[RECEIPT],receipt)
-        value = json.loads(receipt.read_text(encoding='utf-8'))
-    p = validate_receipt(value,sha,version,ph,runtime_hash(gr.ROOT))
-    require(p['size']==assets[name(version)]['size'],'Receipt and GitHub asset size differ')
-    return ident, assets, value
-
-
 def verify_package(path, size, digest):
     require(path.is_file() and not path.is_symlink() and path.stat().st_size==size
             and MIN_SIZE<=size<=MAX_SIZE,'Unexpected local ARM64 installer size')
@@ -362,6 +349,7 @@ def build_local(output):
 
 
 def upload(output):
+    require(not (output/'draft-handoff.txt').exists(),'Draft already uploaded; use import-run instead')
     receipt=output/RECEIPT
     require(receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size<=MAX_RECEIPT,'Local receipt missing')
     value=json.loads(receipt.read_text(encoding='utf-8'))
@@ -401,6 +389,7 @@ def import_run(output):
     require(gr.digest(output/RECEIPT)==rh,'Local receipt changed')
     p=validate_receipt(value,sha,version,ph,runtime_hash(gr.ROOT))
     verify_package(output/p['name'],p['size'],ph)
+    require(gr.digest(output/'build.log')==value['log_sha256'],'Local build log changed')
     require(gr.api_json('branches/main').get('commit',{}).get('sha')==sha,'Main changed; rebuild first')
     require(not (output/'handoff.txt').exists(),'Import reference already saved; use that handoff.txt')
     request=uuid.uuid4().hex

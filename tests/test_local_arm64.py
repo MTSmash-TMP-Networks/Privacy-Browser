@@ -99,3 +99,11 @@ class LocalArmTests(unittest.TestCase):
                 write(bad)
                 with self.assertRaises(ValueError):
                     m.extract_handoff(archive,d/(str(i)+'.pkg'),self.v,rh,ph,self.sha,self.rt)
+
+    def test_draft_import_is_restricted_to_dedicated_workflow(self):
+        import os
+        with patch.object(m,'ci_source',return_value=(self.sha,self.v)), \
+             patch.dict(os.environ,{'GITHUB_WORKFLOW_REF':m.gr.REPO+'/.github/workflows/check.yml@refs/heads/main'},clear=True), \
+             patch.object(m.gr,'api_json') as api:
+            with self.assertRaises(ValueError): m.import_draft(Path('never-created'))
+            api.assert_not_called()
