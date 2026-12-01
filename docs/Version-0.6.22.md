@@ -6,3 +6,7 @@
 - Der lokale Export schreibt erst nach einer Dateiauswahl und erneuter Tab-/Navigationsprüfung. Der gewählte Ausschnitt muss noch identisch sein. Keine Verwendung der System-Zwischenablage. Gespeicherte Dateien erscheinen in der normalen Downloadliste, solange die Sitzung besteht.
 - Schutzgrenzen: 64 MiB pro lokal exportierter Rasterdatei, 24 Megapixel bei der Bildbereichserkennung bzw. Dekodierung. Kein Zugriff auf blockierte, nicht geladene oder DRM-geschützte Inhalte; Pixel-Fallback nur bei eindeutig erkanntem Element im Hauptdokument. Gewöhnliche Bilddownloads aus Unterframes sind weiterhin möglich. Komplexe Shadow-DOM-, Cross-Origin-Frame- und nicht erkennbare Grafiken können zusätzliche Unterstützung erfordern.
 - Tests: Menü, Data-URI-Formate, Dateiauswahl, Navigation, bereits geladene Bildressourcen, zugeschnittener Pixel-Export und nativer Desktop-Test mit großem eingebettetem PNG, Blob-PNG und Canvas. Die Plattform-CI und Tests auf den realen Webseiten stehen aus.
+
+## CI-Korrektur vor Veröffentlichung
+
+Der erste Desktop-Durchlauf bestand die 165 Unit-Tests und den bytegenauen Export des eingebetteten PNG. Die nachfolgende Prüfung verglich jedoch zwei asynchrone Clipboard-Ergebnisse als Promise-Objekte. Der Test wartet jetzt beide Ergebnisse ab und prüft unveränderten Clipboard-Text zusätzlich nach Blob- und sichtbarem PNG-Export. Keine Änderung der eigentlichen Bildspeicherfunktion oder der Schutzregeln. Die verbleibenden Desktop-Prüfungen müssen erneut ausgeführt werden.
