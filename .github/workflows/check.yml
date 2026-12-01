@@ -1,18 +1,46 @@
 name: Browser checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      macos_arm_runner:
+        description: Apple Silicon hosted runner image
+        required: false
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
 permissions:
   contents: read
 jobs:
   desktop:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - {os: ubuntu-24.04, target: linux-x64, binary: engine/electron}
           - {os: windows-2025, target: win32-x64, binary: engine/electron.exe}
-          - {os: macos-15, target: darwin-arm64, binary: engine/Electron.app/Contents/MacOS/Electron}
+          - {os: "${{ inputs.macos_arm_runner == 'macos-15' && 'macos-15' || 'macos-26' }}", target: darwin-arm64, binary: engine/Electron.app/Contents/MacOS/Electron}
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Identify native macOS runner and check architecture
+        if: runner.os == 'macOS'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          df -h .
+          xcodebuild -version
+          case '${{ matrix.target }}' in
+            darwin-arm64) test "$(uname -m)" = arm64 ;;
+            darwin-x64) test "$(uname -m)" = x86_64 ;;
+            *) exit 1 ;;
+          esac
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with: {python-version: '3.12'}
@@ -30,7 +58,9 @@ jobs:
       - run: git diff --exit-code -- engines/chromium/vendor
       - if: runner.os == 'Linux'
         run: python tools/build.py --engine chromium --sanitize --test --out out-sanitize
-      - run: python tools/ci_runtime.py ${{ matrix.target }} vendor.zip --unpack engine
+      - name: Fetch and verify pinned Electron runtime
+        timeout-minutes: 10
+        run: python -u tools/ci_runtime.py ${{ matrix.target }} vendor.zip --unpack engine
       - name: Configure verified Linux sandbox helper
         if: runner.os == 'Linux'
         run: |
@@ -48,7 +78,8 @@ jobs:
         run: xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
       - name: Chromium end-to-end test (native desktop)
         if: runner.os != 'Linux'
-        run: python tools/e2e_desktop.py chromium "${{ matrix.binary }}"
+        timeout-minutes: 5
+        run: python -u tools/e2e_desktop.py chromium "${{ matrix.binary }}"
       - if: runner.os == 'Linux'
         run: |
           python tools/ci_runtime.py gecko-linux-x64 vendor-gecko.tar.xz --unpack vendor-gecko
@@ -75,7 +106,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tools/install_nsis.ps1
-      - run: python packaging/release.py ${{ matrix.target }} vendor.zip --output dist
+      - name: Build native installer
+        timeout-minutes: 12
+        run: python -u packaging/release.py ${{ matrix.target }} vendor.zip --output dist
       - if: runner.os == 'Linux'
         run: |
           dpkg-deb -x dist/Privacy-Browser-*-Linux-amd64.deb unpacked
@@ -100,6 +133,7 @@ jobs:
           python tools/probe_installed.py (Join-Path $dest 'PrivacyBrowser.exe')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        timeout-minutes: 10
         with:
           name: unsigned-${{ matrix.target }}
           path: dist/*
