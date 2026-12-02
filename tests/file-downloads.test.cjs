@@ -178,3 +178,32 @@ test('first main-frame navigation does not depend on a stale or destroyed frame'
   input.blocked='docs.example';
   assert.deepEqual(await new Promise(resolve=>s.before(details,resolve)),{cancel:true});
 });
+
+test('approved script/XHR header callbacks retain original ownership during a SPA route change only',async()=>{
+  const g=group(),s=fakeSession(),t=g.tabs.get(1);
+  t.documentEpoch=1;t.scrapeEpoch=1;
+  s.webRequest.onBeforeSendHeaders=(_f,cb)=>s.headers=cb;
+  s.webRequest.onHeadersReceived=(_f,cb)=>s.response=cb;
+  s.webRequest.onBeforeRedirect=(_f,cb)=>s.redirect=cb;
+  s.webRequest.onCompleted=(_f,cb)=>s.complete=cb;
+  const cfg=adapter.parseConfig({mode:'balanced',identity:'uniform',blocked:'',trackers:'',pairs:'',isolated:'',active:''});
+  bindNetwork(s,g,adapter,()=>cfg,()=>{});
+  const call=(fn,d)=>new Promise(resolve=>fn(d,resolve));
+  for(const [id,resourceType] of [[81,'script'],[82,'xhr']]){
+    const req={id,url:'https://www.chip.de/app',resourceType,method:'GET',webContentsId:1};
+    const absent={id,url:req.url,resourceType,method:'GET',requestHeaders:{'If-None-Match':'"v1"'}};
+    assert.deepEqual(await call(s.before,req),{cancel:false});
+    t.scrapeEpoch++;
+    assert.equal((await call(s.headers,absent)).requestHeaders['if-none-match'],'"v1"');
+    assert.equal((await call(s.response,{...absent,responseHeaders:{ETag:['"v1"']}})).responseHeaders.etag[0],'"v1"');
+    for(const bad of [{id:999},{url:'https://other.example/app'},{method:'POST'},{webContentsId:999}]){
+      assert.equal((await call(s.headers,{...absent,...bad})).cancel,true);
+    }
+    assert.equal((await call(s.before,absent)).cancel,true,'A header receipt never grants a new ownerless request');
+    // A denied new request invalidates the old record. Register a fresh
+    // native request before checking the full-document navigation boundary.
+    assert.deepEqual(await call(s.before,req),{cancel:false});
+    t.documentEpoch++;
+    assert.equal((await call(s.headers,absent)).cancel,true);
+  }
+});

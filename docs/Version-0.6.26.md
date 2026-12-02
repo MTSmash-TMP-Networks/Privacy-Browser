@@ -1,0 +1,8 @@
+# Privacy Browser 0.6.26
+
+- Ein gemeinsamer nativer Reload-Pfad für Haupt- und Zusatzfenster. F5 und Hard Reload verwenden weiterhin die Chromium-Navigation des aktuellen Dokuments statt die URL erneut als GET abzuspielen. Alte Formular- und Analysevorgänge werden vor Reload ungültig.
+- Bereits ausdrücklich zugelassene native Ressourcen behalten für ihre Header-Callbacks eine begrenzte, exakte Request-Zuordnung (ID, URL, Ressourcentyp, Methode, Tab, Dokument). Keine neue ownerless Request-Freigabe, keine Freigabe fremder Origin und keine Änderung der Filterregeln. SPA-Routenwechsel im selben Dokument ändern die Zuordnung nicht.
+- Dynamische Login-Karten ohne klassisches Formular: verschachtelte Passwort-/Button-Container berücksichtigen das zugehörige Benutzerfeld, insbesondere Maschinenbezeichnungen wie login_name. Neue DOM-Attribute und Textänderungen lösen koaleszierte Erkennung aus. Nach SPA-Navigation und echtem Laden wird der Profilstatus erneut synchronisiert; das Autofill-Limit bleibt dokumentgebunden.
+- HTTPS, gültiges Zertifikat, exakter Origin einschließlich Port, ausgewählter Haupttab, entsperrtes Profil, explizite Save-Bestätigung und alle OTP-/Passwortwechsel-/Mehrdeutigkeitsprüfungen bleiben verpflichtend.
+
+Das Plesk-Beispiel wurde als JavaScript-Bootstrap ohne statische Eingabefelder analysiert. Keine Kundendaten, Tokens oder HTML-Kopie im Repository; die Regressionstests verwenden ausschließlich synthetische Fixtures. Reale Plesk-Installation und konkretes Laufzeit-DOM stehen nicht zur Verfügung. Die Korrektur behandelt nachgewiesene allgemeine Schwachstellen, ohne einen erfolgreichen Login auf dem fremden System zu behaupten.

@@ -330,3 +330,24 @@ test('generic current-password PIN supports matching account, never cross-origin
   const c=captureDOM({origin,omitUser:true,passName:'pin'}),q=bankFixture(c);
   q.p.placeholder='PIN';q.p.autocomplete='current-password';assert.equal(c.click()?.username,'fixture-account');
 });
+
+test('nested JavaScript login card binds login_name to its password rather than saving an empty account',()=>{
+  const d=captureDOM({form:false,userName:'login_name',userType:'number',passName:'passwd',page:'/panel'});
+  const inner={parentElement:null,querySelectorAll:s=>s==='input'?[d.p]:[d.btn]};
+  const card={parentElement:null,matches:s=>s.includes('[role=form]'),querySelectorAll:s=>s==='input'?[d.u,d.p]:[d.btn]};
+  inner.parentElement=card;d.p.parentElement=inner;d.btn.parentElement=inner;d.u.parentElement=card;
+  assert.equal(d.click()?.username,'alice');
+  assert.equal(d.enter()?.username,'alice');
+  assert.equal(d.run(d.origin,{kind:'observe',target:d.p,submitter:d.btn})?.username,'alice');
+  d.btn.textContent='Show password';assert.equal(d.click(),null);
+});
+test('new document in the same tab is not throttled by the preceding autofill request',async()=>{
+  const f=fixture();
+  await f.tools.autoFill(f.event);
+  assert.equal(f.calls.length,3);
+  f.tab.scrapeEpoch++;
+  await f.tools.autoFill(f.event);
+  assert.equal(f.calls.length,6);
+  await f.tools.autoFill(f.event);
+  assert.equal(f.calls.length,6);
+});

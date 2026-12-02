@@ -16,7 +16,7 @@ function restrictSurface(approved,cores) {
 function loginForm(expected, values, options = {}) {
   if (location.protocol !== 'https:' || location.origin !== expected || window !== top) return null;
   const attr=(e,k)=>e?.getAttribute?.(k)||'';
-  const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2');
+  const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').slice(0,2048);
   const label=e=>[e?.textContent,e?.value,text(e)].filter(Boolean).join(' ');
   const login=/\b(?:log[\s_-]*in|logon|sign[\s_-]*in|anmeld(?:en|ung)|einloggen|connexion|authentica(?:te|tion)|iniciar sesi[oó]n)\b/i;
   const next=/\b(?:weiter|fortfahren|continue|next|suivant|siguiente)\b/i;
@@ -95,7 +95,7 @@ function loginForm(expected, values, options = {}) {
     if(owner(e))return owner(e);
     for(let node=e?.parentElement;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
       const list=query(node,'input').filter(f=>f instanceof HTMLInputElement&&sameScope(e,f));
-      if(list.some(f=>f.type==='password'&&visible(f))&&list.some(f=>['text','email','tel','number'].includes(f.type)&&visible(f)))return node;
+      if(list.some(f=>f.type==='password'&&visible(f))&&(list.some(f=>userScore(f)>0)||node.matches?.('[role=form],[role=dialog],dialog')))return node;
     }
     return root(e);
   };
@@ -113,7 +113,7 @@ function loginForm(expected, values, options = {}) {
   const userScore=e=>{
     if(!visible(e)||!['text','email','tel','number'].includes(e.type)||/one-time-code|new-password|cc-|address|postal-code|given-name|family-name/i.test(e.autocomplete)||/\b(?:captcha|search|otp|verification|first[\s_-]*name|last[\s_-]*name|vorname|nachname)\b/i.test(text(e)))return 0;
     if(e.autocomplete?.split(/\s+/).includes('username'))return 5;
-    if(e.autocomplete?.split(/\s+/).includes('email')||/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|identifier|identifiant|telefon(?:nummer)?|phone|mobile|matrikelnummer)\b/i.test(text(e)))return 4;
+    if(e.autocomplete?.split(/\s+/).includes('email')||/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|log(?:in|on)(?:[\s_-]*(?:name|id))?|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|identifier|identifiant|telefon(?:nummer)?|phone|mobile|matrikelnummer)\b/i.test(text(e)))return 4;
     if(['email','tel'].includes(e.type))return 3;
     return e.type==='text'?1:0;
   };
@@ -237,7 +237,7 @@ function captureLogin(expected, options = {}) {
   if(location.protocol!=='https:' || location.origin!==expected || window!==top)return null;
   const attr=(e,k)=>e?.getAttribute?.(k)||'';
   const text=e=>[e?.name,e?.id,e?.autocomplete,e?.placeholder,attr(e,'aria-label'),attr(e,'title'),
-    ...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').slice(0,2048);
+    ...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||''),...Array.from(e?.labels||[],l=>l.textContent)].filter(Boolean).join(' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').slice(0,2048);
   const label=e=>[e?.textContent,e?.value,text(e),...attr(e,'aria-labelledby').split(/\s+/).filter(Boolean).map(id=>e?.getRootNode?.()?.getElementById?.(id)?.textContent||'')].filter(Boolean).join(' ').slice(0,2048);
   const login=/\b(?:log[\s_-]*in|sign[\s_-]*in|anmeld(?:en|ung)|einloggen|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|inloggen|authentica(?:te|tion)|logon)\b|登录|登入|ログイン|로그인/i;
   const next=/\b(?:weiter|fortfahren|continue|next|suivant|continuer|siguiente|continuar|avanti|volgende)\b|下一步|次へ/i;
@@ -319,7 +319,7 @@ function captureLogin(expected, options = {}) {
     const t=text(e);
     if(/(?:^|\s)username(?:\s|$)/i.test(e.autocomplete))return 5;
     if(/(?:^|\s)email(?:\s|$)/i.test(e.autocomplete))return 4;
-    if(/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|login|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|mitarbeiter(?:nummer|kennung)|identifier|identifiant|telefon(?:nummer)?|phone(?:[\s_-]*number)?|mobile|matrikelnummer|usuario|utilisateur)\b|用户|用户名|邮箱/i.test(t))return 4;
+    if(/\b(?:user(?:[\s_-]*name|[\s_-]*id)?|log(?:in|on)(?:[\s_-]*(?:name|id))?|e[\s_-]*mail|anmelde[\s_-]*name|legitimations[\s_-]*id|benutzer(?:name|kennung)?|account(?:[\s_-]*(?:id|name))?|kundennummer|mitarbeiter(?:nummer|kennung)|identifier|identifiant|telefon(?:nummer)?|phone(?:[\s_-]*number)?|mobile|matrikelnummer|usuario|utilisateur)\b|用户|用户名|邮箱/i.test(t))return 4;
     if(e.type==='email'||e.type==='tel')return 3;
     return e.type==='text'?1:0;
   };
@@ -341,13 +341,19 @@ function captureLogin(expected, options = {}) {
   let scope=form;
   if(!scope&&anchor){
     let node=anchor.parentElement,fallback=null;
-    while(node){
+    // A nested password/submit wrapper is not necessarily the login card:
+    // keep looking for its account field, but never merge multiple live
+    // passwords or cross an explicit form/dialog boundary into page content.
+    for(let depth=0;node&&node!==document.body&&node!==document.documentElement&&depth<16;depth++,node=node.parentElement){
       const fields=fieldsIn(node).filter(e=>!e.form);
-      if(fields.some(e=>visible(e)&&e.type==='password')){
+      const live=fields.filter(e=>e.type==='password'&&visible(e)&&!e.readOnly);
+      if(live.length>1)return null;
+      const boundary=node.matches?.('[role=form],[role=dialog],dialog');
+      if(live.length===1){
         fallback ||= node;
-        if(fields.some(e=>userScore(e)>0)||controls(node).some(e=>login.test(label(e)))){scope=node;break;}
-      }
-      node=node.parentElement;
+        if(fields.some(e=>userScore(e)>0)){scope=node;break;}
+        if(boundary){scope=node;break;}
+      }else if(boundary){scope=node;break;}
     }
     scope ||= fallback;
     if(!scope)scope=root;
@@ -531,7 +537,7 @@ if (process.type === 'renderer' && process.isMainFrame) {
     if(!enabled){clearTimeout(timer);timer=null;for(const id of warmup)clearTimeout(id);warmup=[];}
     if(enabled&&!wasEnabled){for(const delay of [1800,4000,8000,14000])warmup.push(setTimeout(notice,delay));}
     if(!enabled&&!save){observer?.disconnect();observer=null;return;}
-    if(!observer&&typeof MutationObserver==='function'){observer=new MutationObserver(()=>{lifecycle.complete('mutation');notice();});observer.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['type','style','class','hidden','inert','disabled','readonly','autocomplete','aria-hidden']});}
+    if(!observer&&typeof MutationObserver==='function'){observer=new MutationObserver(()=>{lifecycle.complete('mutation');notice();});observer.observe(document,{subtree:true,childList:true,attributes:true,characterData:true,attributeFilter:['type','style','class','hidden','inert','disabled','readonly','autocomplete','aria-hidden','aria-disabled','name','id','for','role','aria-label','aria-labelledby','placeholder','form','action','formaction']});}
     notice();
   }
   ipcRenderer.on('profile-active',(_event,value)=>configure(value));
@@ -539,6 +545,7 @@ if (process.type === 'renderer' && process.isMainFrame) {
   document.addEventListener('input',e=>{if(e.isTrusted)notice();},true);
   document.addEventListener('change',e=>{if(e.isTrusted)notice();},true);
   document.addEventListener('visibilitychange',notice,true);
+  window.addEventListener('pageshow',notice,true);
   function capture(event,options){
     if(!save||!event.isTrusted||location.protocol!=='https:')return;
     const target=options.target;

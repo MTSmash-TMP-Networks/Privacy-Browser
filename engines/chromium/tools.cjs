@@ -86,8 +86,8 @@ class BrowserTools{
     if(!this.profile.unlocked||!this.passwordOptions.fill||!this.host.visible())return;
     const target=this.validSender(event);if(!target)return;
     const {tab,origin}=target,now=Date.now(),previous=this.fillRequests.get(tab);
-    if(previous?.busy||now-(previous?.at||0)<750)return;
-    const request={busy:true,at:now};this.fillRequests.set(tab,request);
+    if(previous&&previous.epoch===tab.scrapeEpoch&&previous.frame===tab.contents.mainFrame&&(previous.busy||now-previous.at<750))return;
+    const request={busy:true,at:now,epoch:tab.scrapeEpoch,frame:tab.contents.mainFrame};this.fillRequests.set(tab,request);
     try{
       const matches=this.profile.read().logins.filter(l=>l.origin===origin);
       // Multiple accounts require a matching existing identifier or explicit selection.

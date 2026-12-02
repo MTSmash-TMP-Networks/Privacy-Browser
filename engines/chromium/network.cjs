@@ -89,7 +89,7 @@ function noteChip(tab,stage,raw,extra={}){
 // live tab. Electron exposes optional WebContents fields on every WebRequest
 // stage. A missing field is NOT permission to trust a new anonymous request.
 function requestOwners(owner,now=()=>Date.now()){
-  const records=new Map(),ttl=10*60*1000,max=2048;
+  const records=new Map(),resources=new Map(),ttl=10*60*1000,max=2048;
   const nativeId=d=>{
     const a=d.webContentsId,b=d.webContents?.id;
     const valid=n=>Number.isInteger(n)&&n>0;
@@ -122,7 +122,29 @@ function requestOwners(owner,now=()=>Date.now()){
     const r=record(d),t=tab(d);
     if(r&&t===r.tab&&r.url===d.url&&webURL(d.redirectURL))r.next=d.redirectURL;
   }
-  return {tab,allow,redirect,finish:d=>records.delete(d.id)};
+  // Remember only requests already approved by onBeforeRequest with a
+  // native tab ID. Later header callbacks may omit that ID or lose their
+  // frame during a reload. Never use this index to authorize a new request.
+  function rememberResource(d,t,c){
+    if(d.resourceType==='mainFrame'||!Number.isInteger(d.id)||!t||!c?.top||!c?.doc||
+       !owner.live||nativeId(d)!==t.contents.id||owner.tabs.get(t.contents.id)!==t||t.setupFailed)return;
+    const previous=resources.get(d.id);
+    resources.delete(d.id);
+    if(previous&&previous.tab!==t)return;
+    resources.set(d.id,{tab:t,url:d.url,type:d.resourceType,method:d.method,epoch:t.documentEpoch,time:now(),context:c});
+    while(resources.size>4096)resources.delete(resources.keys().next().value);
+  }
+  function resource(d){
+    if(!Number.isInteger(d.id)||d.resourceType==='mainFrame')return null;
+    const r=resources.get(d.id);if(!r)return null;
+    const id=nativeId(d);
+    if(!owner.live||r.url!==d.url||r.type!==d.resourceType||r.method!==d.method||now()-r.time>ttl||
+       r.tab.setupFailed||r.tab.contents.isDestroyed?.()||r.tab.documentEpoch!==r.epoch||
+       owner.tabs.get(r.tab.contents.id)!==r.tab||(id!==null&&id!==r.tab.contents.id))return false;
+    return r;
+  }
+  const finish=d=>{records.delete(d.id);resources.delete(d.id);};
+  return {tab,allow,redirect,finish,rememberResource,resource,forgetResource:d=>resources.delete(d.id)};
 }
 function responseKind(headers){
   const value=name=>Object.entries(headers||{}).filter(([k])=>k.toLowerCase()===name).flatMap(([,v])=>Array.isArray(v)?v:[v]).join('; ');
@@ -167,12 +189,15 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     }
   };
   function frameURL(d){try{return webURL(d.frame?.url);}catch{return null;}}
-  function context(d) {
+  function context(d,headers=false) {
     const network=d.url.replace(/^ws(s?):/,'http$1:'), target=webURL(network);
     if(!target || !owner.live)return null;
     const tab=tabFor(d);
     if(tab?.setupFailed)return null;
     const resource=types[d.resourceType];if(!resource)return null;
+    const prior=headers?owners.resource(d):null;
+    if(prior===false)return null;
+    if(prior)return {...prior.context};
     // A main-frame request is first-party to its destination in the adapter.
     // Its old frame can be destroyed during a process swap (notably COOP and
     // new external tabs). Do not dereference it to classify a navigation.
@@ -205,6 +230,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
       const tab=tabFor(d);
       if(tab&&d.resourceType==='mainFrame'&&d.method==='GET'&&beginChip(tab,d.url,'wrapper'))signal();
       if(reason!=='allow'){increment(reason);issue(d,reason);owners.finish(d);return done({cancel:true});}
+      if(c.type!=='main_frame')owners.rememberResource(d,tab,c);
       if(c.type==='main_frame'){
         // Follow the original server redirect by default. An explicitly chosen
         // direct URL has already been validated at the browser navigation boundary.
@@ -224,7 +250,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   });
   function revise(d,dir) {
     if(local(d))return {};
-    const c=context(d);if(!c){issue(d,'context');return {cancel:true};}
+    const c=context(d,true);if(!c){issue(d,'context');return {cancel:true};}
     const response=dir==='response',key=response?'responseHeaders':'requestHeaders';
     c[key]=Object.entries(d[key]||{}).flatMap(([name,v])=>(Array.isArray(v)?v:[v]).map(value=>({name,value})));
     const nativePDF=response&&pdf.inlinePdf(d);
@@ -239,9 +265,9 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   }
   s.webRequest.onBeforeSendHeaders(all,(d,cb)=>{try{cb(revise(d,'request'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}});
   s.webRequest.onHeadersReceived(all,(d,cb)=>{
-    try{trace(d,'http',d.url,{http:d.statusCode,content:responseKind(d.responseHeaders)});cb(revise(d,'response'));}catch{issue(d,'context');cb({cancel:true});}
+    try{trace(d,'http',d.url,{http:d.statusCode,content:responseKind(d.responseHeaders)});cb(revise(d,'response'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}
   });
-  s.webRequest.onBeforeRedirect?.(all,d=>{trace(d,'redirect',d.redirectURL,{http:d.statusCode});owners.redirect(d);});
+  s.webRequest.onBeforeRedirect?.(all,d=>{trace(d,'redirect',d.redirectURL,{http:d.statusCode});owners.redirect(d);owners.forgetResource(d);});
   s.webRequest.onCompleted?.(all,d=>{trace(d,'complete',d.url,{http:d.statusCode});owners.finish(d);});
   s.webRequest.onErrorOccurred?.(all,d=>{trace(d,'network-error',d.url,{error:d.error});owners.finish(d);});
 }
