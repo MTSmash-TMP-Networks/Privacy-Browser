@@ -6,3 +6,5 @@
 - HTTPS, gültiges Zertifikat, exakter Origin einschließlich Port, ausgewählter Haupttab, entsperrtes Profil, explizite Save-Bestätigung und alle OTP-/Passwortwechsel-/Mehrdeutigkeitsprüfungen bleiben verpflichtend.
 
 Das Plesk-Beispiel wurde als JavaScript-Bootstrap ohne statische Eingabefelder analysiert. Keine Kundendaten, Tokens oder HTML-Kopie im Repository; die Regressionstests verwenden ausschließlich synthetische Fixtures. Reale Plesk-Installation und konkretes Laufzeit-DOM stehen nicht zur Verfügung. Die Korrektur behandelt nachgewiesene allgemeine Schwachstellen, ohne einen erfolgreichen Login auf dem fremden System zu behaupten.
+
+Native Regressionstests: ein JavaScript-Routenwechsel mit anschließender erneuter Ausführung von Skript und XHR durch F5/Strg+F5, bei unveränderter WebContents-ID und Sitzung; eine verzögert gerenderte HTTPS-Login-Karte mit login_name/passwd, Austausch des Passwortfeldes bei der Benutzernameneingabe, Autofill, realem Klick und kontogebundenem Speichervorschlag. Die Testdaten sind frei erfunden.

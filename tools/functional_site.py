@@ -75,6 +75,14 @@ def shop():
             elif p=='/embed':self.reply('<script>document.cookie="third=plain; SameSite=None; Secure";document.cookie="part=embed; Partitioned; SameSite=None; Secure";parent.postMessage({ok:true,jar:document.cookie},"'+a+'")</script>')
             elif p=='/popup':self.reply('<title>Payment return</title><script>if(opener)opener.postMessage("payment-complete","'+a+'")</script>')
             elif p=='/end':self.reply('<title>Order complete</title><p>Order complete</p>')
+            elif p in ('/spa-reload','/spa-route'):
+                self.reply('''<!doctype html><meta charset=utf-8><title>SPA reload fixture</title><main id="state">starting</main><script>
+                const n=Number(sessionStorage.getItem('pb-spa-loads')||0)+1;
+                sessionStorage.setItem('pb-spa-loads',String(n));
+                fetch('/spa-data').then(r=>r.json()).then(data=>{
+                  document.getElementById('state').textContent=JSON.stringify({n,route:location.pathname+location.search+location.hash,ready:data.ready});
+                });</script>''')
+            elif p=='/spa-data':self.reply('{"ready":true}','application/json')
             elif p=='/fresh':self.reply('<title>New identity</title><link rel="icon" type="image/gif" href="/site-icon.gif">')
             elif p=='/pdf-document':self.reply(pdf_fixture(),'application/pdf',[('Content-Disposition','inline; filename="fixture.pdf"')])
             elif p=='/pdf-attachment':self.reply(pdf_fixture(),'application/pdf',[('Content-Disposition','attachment; filename="fixture.pdf"')])

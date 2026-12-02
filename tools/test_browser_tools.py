@@ -62,6 +62,24 @@ def run(binary,product_asar=None):
                     return self.page(b'''<!doctype html><title>Fixture title</title><video controls src="/play.webm"></video>''')
                 if self.path=='/blob':
                     return self.page(b'''<!doctype html><title>Fixture title</title><video controls></video><script>fetch('/movie.mp4').then(r=>r.blob()).then(b=>document.querySelector('video').src=URL.createObjectURL(b));</script>''')
+                if self.path=='/dynamic-login':
+                    return self.page(b'''<!doctype html><meta charset=utf-8><title>Fixture title</title><div id="app"></div><script>
+                    setTimeout(()=>{
+                      const app=document.getElementById('app');
+                      app.innerHTML='<section role="form" aria-label="Login"><label for="login_name">Username</label><input id="login_name" name="login_name"><div><label for="passwd">Password</label><input id="passwd" name="passwd" type="password"><button id="submit-login" type="button">Anmelden</button></div></section>';
+                      const user=document.getElementById('login_name');
+                      user.addEventListener('input',()=>{
+                        const p=document.getElementById('passwd');
+                        if(!p.value){const next=p.cloneNode();p.replaceWith(next);document.body.dataset.remounted='yes';}
+                      });
+                      document.getElementById('submit-login').addEventListener('click',()=>{
+                        if(!user.value||!document.getElementById('passwd').value)return;
+                        history.pushState({},'', '/dynamic-account');
+                        app.textContent='Logged in (fixture)';
+                      });
+                    },250);
+                    </script>''')
+                if self.path=='/dynamic-account':return self.page(b'<!doctype html><title>Fixture title</title><p>Logged in (fixture)</p>')
                 if self.path in ('/','/account','/fresh'):return self.page(html)
                 if self.path.endswith(('.key','.pem','.csr')):return self.send_error(404)
                 super().do_GET()

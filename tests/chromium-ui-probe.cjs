@@ -153,6 +153,35 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     first.focus();
     console.log('PASS native detached window preserves live WebContents, session and navigation on return');
   }
+  {
+    const id=first.id,session=first.session;
+    const initial=url+'spa-reload',route=url+'spa-route?view=login#account';
+    assert.equal(await cmd('go',initial),true);
+    async function spaState(){
+      if(first.isDestroyed())return null;
+      try{return await first.executeJavaScript("(()=>{try{return JSON.parse(document.getElementById('state')?.textContent||'')}catch{return null}})()");}catch{return null;}
+    }
+    const loaded=await until(async()=>{const s=await spaState();return s?.ready&&s.route==='/spa-reload'?s:null;},'initial JavaScript SPA data');
+    await first.executeJavaScript("history.pushState({},'', '/spa-route?view=login#account');true");
+    await until(async()=>{const s=await cmd('snapshot');return s.url===route&&first.getURL()===route;},'same-document SPA route in chrome');
+    let loads=loaded.n;
+    for(const modifiers of [[],['control']]){
+      win.focus();first.focus();
+      await until(()=>win.isFocused()&&first.isFocused(),'SPA reload guest focus');
+      const epoch=(await cmd('snapshot')).analysisEpoch;
+      await first.sendInputEvent({type:'keyDown',keyCode:'F5',modifiers});
+      await first.sendInputEvent({type:'keyUp',keyCode:'F5',modifiers});
+      const rebuilt=await until(async()=>{
+        const s=await cmd('snapshot'),page=await spaState();
+        return s.analysisEpoch>epoch&&s.url===route&&!s.busy&&first.getURL()===route&&!first.isLoading()&&
+          page?.ready&&page.route==='/spa-route?view=login#account'&&page.n>loads?page:null;
+      },modifiers.length?'SPA hard reload rebuilds script and XHR':'SPA F5 rebuilds script and XHR');
+      assert.equal(first.id,id);assert.equal(first.session,session);loads=rebuilt.n;
+    }
+    assert.equal(await cmd('go',url+'fresh'),true);
+    await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'return after SPA fixture');
+    console.log('PASS native SPA route, F5 and hard reload rebuild application data without losing session');
+  }
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());

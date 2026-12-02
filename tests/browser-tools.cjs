@@ -116,6 +116,26 @@ if(stage===1){
     const job=await until(async()=>{const j=(await tool('jobs')).find(v=>v.id===id);return j&&['error','cancelled','saved'].includes(j.status)?j:null;},kind+' completion');
     assert.equal(job.status,'saved',JSON.stringify(job));console.log('PASS video',kind,job.bytes);
   }
+  {
+    // The form is absent at DOMContentLoaded; a framework-style component
+    // mounts it later and replaces the password input on username change.
+    const dynamic=await page(origin+'/dynamic-login');
+    await until(()=>dynamic.executeJavaScript("document.getElementById('login_name')?.value==="+JSON.stringify(username)+"&&document.getElementById('passwd')?.value==="+JSON.stringify(changedPassword)+"&&document.body.dataset.remounted==='yes'"),'auto-fill delayed nested JS login with remounted password field');
+    win.show();win.focus();dynamic.focus();
+    await until(()=>win.isFocused()&&dynamic.isFocused(),'dynamic login guest focus');
+    assert.equal(await dynamic.executeJavaScript("(()=>{const e=document.getElementById('passwd');e.focus();e.select();return document.activeElement===e})()"),true);
+    const temporaryPassword='Synthetic-Dynamic-Password';
+    await dynamic.debugger.sendCommand('Input.insertText',{text:temporaryPassword});
+    assert.equal(await dynamic.executeJavaScript("document.getElementById('passwd').value"),temporaryPassword);
+    const box=await dynamic.executeJavaScript("(()=>{const r=document.getElementById('submit-login').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()");
+    await dynamic.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...box});
+    await dynamic.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...box});
+    await until(()=>dynamic.getURL()===origin+'/dynamic-account','JS login navigates without a form POST');
+    const proposed=await until(async()=>(await cmd('snapshot')).tools.prompt,'dynamic login save prompt');
+    assert.equal(proposed.origin,origin);assert.equal(proposed.username,username);assert.equal(proposed.update,true);
+    await tool('dismissLogin',proposed.token);
+    console.log('PASS delayed JavaScript login autofill, remount, trusted click and account-bound save proposal');
+  }
   const foreign=await page(origin.replace('127.0.0.1','localhost')+'/');
   assert.equal((await cmd('tool.fill',logins[0].id)).ok,false);
   assert.equal(await foreign.executeJavaScript("document.querySelector('input[type=password]').value"),'');
