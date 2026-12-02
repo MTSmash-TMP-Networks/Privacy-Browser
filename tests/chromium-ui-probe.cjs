@@ -202,7 +202,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       temp=(await cmd('snapshot')).selected;extra=webContents.fromId(temp);
       assert.equal(await cmd('go',url+'loading-fixture?tab'),true);
       const mark='.tab[data-tab-id="'+temp+'"]';
-      const busyMark=()=>win.webContents.executeJavaScript("(()=>{const t=document.querySelector("+JSON.stringify(mark)+"),s=t?.querySelector('.tabSpinner');return !!s&&!s.hidden&&s.getBoundingClientRect().width>0&&getComputedStyle(s).animationName==='pb-tab-loading'&&t.querySelector('.tabLabel').getAttribute('aria-busy')==='true'&&t.querySelector('.tabSiteIcon').hidden})()");
+      const busyMark=()=>win.webContents.executeJavaScript("(()=>{const t=document.querySelector("+JSON.stringify(mark)+"),s=t?.querySelector('.tabSpinner');return !!s&&!s.hidden&&s.getBoundingClientRect().width>0&&getComputedStyle(s).animationName===(matchMedia('(prefers-reduced-motion: reduce)').matches?'none':'pb-tab-loading')&&t.querySelector('.tabLabel').getAttribute('aria-busy')==='true'&&t.querySelector('.tabSiteIcon').hidden})()");
       await until(async()=>{const s=await cmd('snapshot');return s.tabs.find(t=>t.id===temp)?.busy&&extra.getURL()===url+'loading-fixture?tab'&&await busyMark();},'visible native foreground loading indicator');
       await win.webContents.executeJavaScript("window.qaLoadingTab=document.querySelector("+JSON.stringify(mark+" .tabLabel")+");true");
       assert.equal(await cmd('select',original),true);
