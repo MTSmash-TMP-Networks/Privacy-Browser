@@ -21,7 +21,7 @@ function historyURL(raw){
 class BrowserTools{
   constructor(directory, host){
     this.profile=new Profile(directory);this.siteSessions=new SiteSessions(this.profile,()=>{this.sessionError=true;this.host.send();});this.sessionError=false;this.host=host;this.downloads=new Downloads();this.files=new FileDownloads({notify:()=>this.host.send(),reveal:file=>shell.showItemInFolder(file)});
-    this.bar=[];this.homepage=readHome(null);this.history=[];this.addressRevision=0;this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();
+    this.bar=[];this.homepage=readHome(null);this.history=[];this.addressRevision=0;this.candidates=new Map();this.loginSteps=new Map();this.loginObservations=new Map();this.section='';this.saveHistory=false;this.passwordOptions={fill:false,save:false};this.fillRequests=new WeakMap();this.historyWrites=[];this.historyTimer=null;
   }
   summary(){
     const tab=this.host.current(),pending=tab?this.candidates.get(tab.contents.id):null;
@@ -95,22 +95,41 @@ class BrowserTools{
       await this.form(tab,matches.length===1?{username:matches[0].username,password:matches[0].password}:matches,origin,true);
     }catch{}finally{request.busy=false;}
   }
-  lock(){this.siteSessions.stop();this.profile.lock();this.saveHistory=false;this.candidates.clear();this.loginSteps.clear();this.loginObservations.clear();this.setCapture();}
-  async rotate(previous,{forget=true}={}){this.history=[];this.addressRevision++;this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous){this.files.closeGroup(previous);await this.downloads.closeGroup(previous);}}
+  lock(){this.flushHistory();this.siteSessions.stop();this.profile.lock();this.saveHistory=false;this.candidates.clear();this.loginSteps.clear();this.loginObservations.clear();this.setCapture();}
+  async rotate(previous,{forget=true}={}){this.flushHistory();this.history=[];this.addressRevision++;this.hide();try{await this.siteSessions.finish(previous,{forget});this.sessionError=false;}catch{this.sessionError=true;}this.lock();if(previous){this.files.closeGroup(previous);await this.downloads.closeGroup(previous);}}
   forget(tab,id){this.loginObservations.delete(id);this.loginSteps.delete(id);this.candidates.delete(id);this.downloads.cancelTab(tab);}
+  queueHistory(op){
+    if(!this.saveHistory||!this.profile.unlocked)return;
+    this.historyWrites.push(op);
+    if(this.historyWrites.length>=64){this.flushHistory();return;}
+    if(this.historyTimer===null){this.historyTimer=setTimeout(()=>this.flushHistory(),200);this.historyTimer.unref?.();}
+  }
+  flushHistory(){
+    clearTimeout(this.historyTimer);this.historyTimer=null;
+    const batch=this.historyWrites.splice(0);
+    if(!batch.length||!this.profile.unlocked||!this.saveHistory)return;
+    try{
+      this.profile.change(d=>{
+        if(!d.saveHistory)return;
+        for(const op of batch){
+          if(op.visit)addVisit(d.history,op.visit);
+          else{const row=d.history.find(i=>i.id===op.id);if(row)row.title=op.title;}
+        }
+      });
+    }catch{this.saveHistory=false;}
+  }
   visit(tab,raw){
     const url=historyURL(raw);if(!url)return;
     const record={id:bookmarkId(),url,title:'',at:Date.now()};
     addVisit(this.history,record);tab.visitId=this.history[0].id;this.addressRevision++;
-    if(this.saveHistory&&this.profile.unlocked)try{this.profile.change(d=>{if(d.saveHistory)addVisit(d.history,{...record,id:tab.visitId});});}
-      catch{this.saveHistory=false;}
+    this.queueHistory({visit:{...record,id:tab.visitId}});
   }
   title(tab){
     if(!tab.visitId||tab.contents.isDestroyed())return;
     const item=this.history.find(i=>i.id===tab.visitId),title=tab.contents.getTitle().slice(0,240);
     if(!item||!title||item.title===title)return;
     item.title=title;this.addressRevision++;
-    if(this.saveHistory && this.profile.unlocked)try{this.profile.change(d=>{const row=d.history.find(i=>i.id===item.id);if(row)row.title=title;});}catch{this.saveHistory=false;}
+    this.queueHistory({id:item.id,title});
   }
   candidate(event,obj){
     if(!this.profile.unlocked||!this.passwordOptions.save||!obj||typeof obj!=='object')return;
@@ -240,9 +259,9 @@ class BrowserTools{
       else if(action==='tool.homepage'){
         const next=normalizeHome(arg);profile.change(d=>{d.homepage=next;});this.refreshBar();
       }
-      else if(action==='tool.rememberHistory'){profile.change(d=>{d.saveHistory=arg===true;});this.saveHistory=arg===true;}
+      else if(action==='tool.rememberHistory'){this.flushHistory();profile.change(d=>{d.saveHistory=arg===true;});this.saveHistory=arg===true;}
       else if(action==='tool.historyDelete'||action==='tool.historyClear'){
-        const keep=x=>action==='tool.historyDelete'&&x.id!==arg;
+        this.flushHistory();const keep=x=>action==='tool.historyDelete'&&x.id!==arg;
         if(profile.unlocked)profile.change(d=>{d.history=d.history.filter(keep);});
         this.history=this.history.filter(keep);this.addressRevision++;
       }else if(action==='tool.bookmark'){

@@ -45,3 +45,11 @@
 @media(max-width:680px){#pageFindForm{gap:3px}#pageFindCaseLabel span{font-size:10px}#pageFindCount{min-width:42px}}
 
 #tabs .tabLabel{touch-action:none}#tabs .tabLabel img{pointer-events:none;user-select:none;-webkit-user-drag:none}
+
+
+/* The throbber occupies exactly the favicon slot, including background tabs. */
+#tabs .tabMark{display:inline-flex;align-items:center;justify-content:center;flex:0 0 15px;width:15px;height:15px;overflow:visible;pointer-events:none}
+#tabs .tabSiteIcon{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex:none}
+#tabs .tabSpinner{display:block;width:13px;height:13px;flex:none;border:2px solid var(--line);border-inline-start-color:var(--active);border-top-color:var(--active);border-radius:50%;animation:pb-tab-loading .8s linear infinite}
+@keyframes pb-tab-loading{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#tabs .tabSpinner{animation:none}}

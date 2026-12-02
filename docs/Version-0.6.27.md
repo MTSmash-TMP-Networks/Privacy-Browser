@@ -1,0 +1,9 @@
+# Privacy Browser 0.6.27
+
+- Firefox-ähnliches rotierendes Ladesymbol im Favicon-Platz jedes Tabs (auch in Hintergrundtabs). Nach Ende, Abbruch oder Fehler einer tatsächlichen Chromium-Navigation wieder das normale Seitensymbol. Auch in herausgezogenen Fenstern sichtbar. Helle/dunkle Darstellung, barrierefreie Ladeinformation und statisches Symbol bei reduzierter Bewegung.
+- Tab-Elemente anhand der nativen Tab-ID wiederverwenden: Titel, Route, Ladeanzeige und Favicon aktualisieren, ohne die Tab-Leiste neu aufzubauen. Feste Icon-Breite, stabiler Fokus und Drag-Gesten. Browser-Chrome-Zustände in festen kurzen 16-ms-Fenstern bündeln, ohne die autoritative Snapshot-API zu verzögern. Keine periodische JS-Animation oder zusätzlichen Webanfragen.
+- Same-Document-Navigationen verändern nicht mehr die Größe aller WebContentsViews. Identische History-Routen werden nicht erneut als Besuch erfasst. Verborgene Werkzeugansicht wird nicht bei jedem SPA-Routenwechsel neu aufgebaut.
+- Optional gespeicherte Chronik: sofortige Anzeige in RAM; verschlüsselte SQLite-Transaktionen für kurze Bursts bündeln (200 ms, maximal 64 Operationen). Chronik wird bei regulärer Sperre, Identitätswechsel, Beenden, Löschen und Deaktivierung synchron fertiggeschrieben. Ein unerwarteter Prozessabsturz kann die letzten noch nicht gespeicherten Chronikeinträge verlieren. Keine Änderung der Verschlüsselung oder Zugangsdaten.
+- Sicherheits-, Netzwerk- und Sitzungsregeln unverändert. Rein anwendungsinterne AJAX-Arbeit ohne echte Chromium-Ladenavigation löst bewusst keinen permanenten Spinner aus; regelmäßiges Hintergrund-Polling darf keinen scheinbar endlosen Ladevorgang anzeigen.
+
+Die genaue Ursache eines Hängers auf einer realen Webseite kann ohne Performance-Profil nicht bestätigt werden. Die Änderungen beseitigen konkrete browserinterne Mehrarbeit bei JavaScript-Routenwechseln.

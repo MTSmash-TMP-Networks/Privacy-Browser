@@ -6,6 +6,8 @@ function draw(s){
   if(s.url!==last){last=s.url;$('address').value=s.url;$('address').setCustomValidity('');}
   $('back').disabled=!s.ready||!s.back;$('next').disabled=!s.ready||!s.next;$('reload').disabled=!s.ready;
   $('reload').textContent=s.busy?'×':'↻';$('reload').title=s.busy?'Esc':'F5';
+  const spinner=$('loadSpinner');spinner.hidden=!s.busy;spinner.setAttribute('aria-label',s.de?'Seite wird geladen':'Loading page');
+  $('navigation').setAttribute('aria-busy',String(!!s.busy));
   $('reattach').textContent=s.de?'Tab zurückholen':'Return tab';$('reattach').disabled=!s.ready;
   $('go').textContent=s.de?'Öffnen':'Go';
   $('warning').hidden=!s.warning&&!s.failed;$('warning').textContent=s.warning?(s.de?'Zertifikatsfehler – unsicher: ':'Certificate error – unsafe: ')+s.warning:s.failed?(s.de?'Seite konnte nicht geladen werden.':'Page could not be loaded.'):'';

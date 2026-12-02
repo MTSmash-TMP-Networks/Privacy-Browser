@@ -44,7 +44,7 @@ window.pbTools=(()=>{
     }
     const page=s.panel?t.section:'';
     $('toolbox').hidden=!page;document.body.classList.toggle('tmp-tools-open',!!page);if(page)$('dashboard').hidden=true;
-    const sig=JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'?[s.analysisEpoch,s.busy]:null]);
+    const sig=page?JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'?[s.analysisEpoch,s.busy]:null]):'closed';
     if(sig===signature)return;
     signature=sig;waitingVideo=false;if(page!=='bookmarks'){pendingImport=false;pendingBookmark=false;}secretClear();section=page;feedback('');$('filterTools').value='';$('jobList').replaceChildren();$('toolContent').replaceChildren();
     if(page)void render();else{version++;rows=[];}
