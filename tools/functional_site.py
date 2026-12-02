@@ -27,6 +27,7 @@ def pdf_fixture():
 @contextlib.contextmanager
 def shop():
     hits=[];result=[];cv=threading.Condition()
+    loading_gates={key:threading.Event() for key in ('tab','detached')}
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args): pass
         def reply(self,data=b'',mime='text/html',headers=(),status=200):
@@ -52,6 +53,16 @@ def shop():
             elif p=='/app.js':self.reply(SCRIPT.replace('CDN',b), 'text/javascript',cors)
             elif p=='/style.css':self.reply('body { --shop-ready: yes; }','text/css',cors)
             elif p=='/font.woff':self.reply(FONT,'font/woff',cors)
+            elif p=='/loading-fixture' and urlsplit(self.path).query in loading_gates:
+                key=urlsplit(self.path).query
+                self.reply('<!doctype html><title>Loading indicator fixture</title><link rel="icon" type="image/gif" href="/site-icon.gif"><img src="/loading-hold.gif?'+key+'">')
+            elif p=='/loading-hold.gif' and urlsplit(self.path).query in loading_gates:
+                loading_gates[urlsplit(self.path).query].wait(15)
+                try:self.reply(GIF,'image/gif',cors)
+                except (BrokenPipeError,ConnectionResetError):pass
+            elif p=='/loading-release' and urlsplit(self.path).query in loading_gates:
+                loading_gates[urlsplit(self.path).query].set()
+                self.reply(status=204)
             elif p.endswith('.gif'):self.reply(GIF,'image/gif',cors)
             elif p=='/ws' and self.headers.get('Upgrade','').lower()=='websocket':
                 key=hashlib.sha1((self.headers['Sec-WebSocket-Key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()

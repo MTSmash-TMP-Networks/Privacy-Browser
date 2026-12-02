@@ -7,3 +7,5 @@
 - Sicherheits-, Netzwerk- und Sitzungsregeln unverändert. Rein anwendungsinterne AJAX-Arbeit ohne echte Chromium-Ladenavigation löst bewusst keinen permanenten Spinner aus; regelmäßiges Hintergrund-Polling darf keinen scheinbar endlosen Ladevorgang anzeigen.
 
 Die genaue Ursache eines Hängers auf einer realen Webseite kann ohne Performance-Profil nicht bestätigt werden. Die Änderungen beseitigen konkrete browserinterne Mehrarbeit bei JavaScript-Routenwechseln.
+
+Regressionen: realer, kontrolliert verzögerter Loopback-Download mit Ladeindikator im Vorder- und Hintergrundtab, Rückkehr zum Favicon ohne Austausch des Tab-DOM, Ladeabbruch im separaten Fenster; Burst von SPA-Routen ohne erneuten Tab-Aufbau; deterministische Tests für Zustandsbündelung und Chroniktransaktionen einschließlich Sperren, Löschen und Opt-out.

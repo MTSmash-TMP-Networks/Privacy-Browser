@@ -351,3 +351,32 @@ test('new document in the same tab is not throttled by the preceding autofill re
   await f.tools.autoFill(f.event);
   assert.equal(f.calls.length,6);
 });
+
+test('bursts of SPA visits are immediately visible but use one encrypted history transaction',async()=>{
+  const f=fixture();f.data.history=[];f.data.saveHistory=true;f.tools.saveHistory=true;
+  let writes=0;f.tools.profile.change=fn=>{writes++;return fn(f.data);};
+  f.tab.contents.getTitle=()=> 'Last SPA route';
+  for(let i=0;i<12;i++)f.tools.visit(f.tab,f.origin+'/route/'+i);
+  f.tools.title(f.tab);
+  assert.equal(writes,0,'navigation callbacks do not synchronously write SQLite');
+  assert.equal((await f.tools.list('history',f.tab)).length,12,'in-memory visits are immediate');
+  f.tools.flushHistory();
+  assert.equal(writes,1);
+  assert.equal(f.data.history.length,12);
+  assert.equal(f.data.history[0].url,f.origin+'/route/11');
+  assert.equal(f.data.history[0].title,'Last SPA route');
+  f.tools.visit(f.tab,f.origin+'/last');
+  f.tools.lock();
+  assert.equal(f.data.history[0].url,f.origin+'/last','graceful lock flushes pending visits');
+  assert.equal(f.tools.historyWrites.length,0);
+});
+test('pending history cannot reappear after explicit clearing or disabling history',async()=>{
+  const f=fixture();f.data.history=[];f.data.saveHistory=true;f.tools.saveHistory=true;
+  f.tools.visit(f.tab,f.origin+'/remove');
+  assert.equal((await f.tools.command('tool.historyClear')).ok,true);
+  f.tools.flushHistory();assert.deepEqual(f.data.history,[]);assert.deepEqual(f.tools.history,[]);
+  f.tools.visit(f.tab,f.origin+'/before-opt-out');
+  assert.equal((await f.tools.command('tool.rememberHistory',false)).ok,true);
+  f.tools.visit(f.tab,f.origin+'/not-persisted');f.tools.flushHistory();
+  assert.deepEqual(f.data.history.map(x=>x.url),[f.origin+'/before-opt-out']);
+});

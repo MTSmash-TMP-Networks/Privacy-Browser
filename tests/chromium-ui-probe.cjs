@@ -162,8 +162,11 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       try{return await first.executeJavaScript("(()=>{try{return JSON.parse(document.getElementById('state')?.textContent||'')}catch{return null}})()");}catch{return null;}
     }
     const loaded=await until(async()=>{const s=await spaState();return s?.ready&&s.route==='/spa-reload'?s:null;},'initial JavaScript SPA data');
-    await first.executeJavaScript("history.pushState({},'', '/spa-route?view=login#account');true");
-    await until(async()=>{const s=await cmd('snapshot');return s.url===route&&first.getURL()===route;},'same-document SPA route in chrome');
+    await win.webContents.executeJavaScript("window.qaTabNode=document.querySelector('.tab.active .tabLabel');true");
+    await first.executeJavaScript("history.pushState({},'', '/spa-route?view=login#account');for(let i=0;i<12;i++)history.replaceState({},'', '/spa-route?view=login&step='+i+'#account');history.replaceState({},'', '/spa-route?view=login#account');true");
+    await until(async()=>{const s=await cmd('snapshot');return s.url===route&&first.getURL()===route&&!s.busy&&await win.webContents.executeJavaScript("document.getElementById('address').value==="+JSON.stringify(route));},'same-document SPA route in chrome');
+    assert.equal(await win.webContents.executeJavaScript("window.qaTabNode===document.querySelector('.tab.active .tabLabel')&&window.qaTabNode.getAttribute('aria-busy')==='false'"),true,'SPA bursts preserve tab nodes and do not invent a navigation spinner');
+    await win.webContents.executeJavaScript('delete window.qaTabNode');
     let loads=loaded.n;
     for(const modifiers of [[],['control']]){
       win.focus();first.focus();
@@ -188,6 +191,43 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await until(async()=>{const s=await cmd('snapshot');return s.tabs.find(t=>t.id===first.id)?.icon?.startsWith('data:image/');},'site favicon from protected guest');
   await until(()=>win.webContents.executeJavaScript("!!document.querySelector('.tab.active .siteIcon')?.naturalWidth"),'site favicon visible on tab');
   console.log('PASS favicon loaded in guest and displayed in tab');
+  {
+    // A real slow subresource holds Chromium's native loading state until the
+    // loopback fixture is released. No fake UI busy flag or external network.
+    const original=first.id,count=(await cmd('snapshot')).tabs.length;
+    const release=async key=>{const r=await fetch(url+'loading-release?'+key,{signal:AbortSignal.timeout(3000)});assert.equal(r.status,204);};
+    let temp,child,extra;
+    try{
+      assert.equal(await cmd('new'),true);
+      temp=(await cmd('snapshot')).selected;extra=webContents.fromId(temp);
+      assert.equal(await cmd('go',url+'loading-fixture?tab'),true);
+      const mark='.tab[data-tab-id="'+temp+'"]';
+      const busyMark=()=>win.webContents.executeJavaScript("(()=>{const t=document.querySelector("+JSON.stringify(mark)+"),s=t?.querySelector('.tabSpinner');return !!s&&!s.hidden&&s.getBoundingClientRect().width>0&&getComputedStyle(s).animationName==='pb-tab-loading'&&t.querySelector('.tabLabel').getAttribute('aria-busy')==='true'&&t.querySelector('.tabSiteIcon').hidden})()");
+      await until(async()=>{const s=await cmd('snapshot');return s.tabs.find(t=>t.id===temp)?.busy&&extra.getURL()===url+'loading-fixture?tab'&&await busyMark();},'visible native foreground loading indicator');
+      await win.webContents.executeJavaScript("window.qaLoadingTab=document.querySelector("+JSON.stringify(mark+" .tabLabel")+");true");
+      assert.equal(await cmd('select',original),true);
+      await until(async()=>{const s=await cmd('snapshot');return s.selected===original&&!s.busy&&s.tabs.find(t=>t.id===temp)?.busy&&await busyMark();},'background tab retains independent loading indicator');
+      await release('tab');
+      await until(async()=>{const s=await cmd('snapshot');return s.tabs.find(t=>t.id===temp)?.busy===false&&await win.webContents.executeJavaScript("(()=>{const t=document.querySelector("+JSON.stringify(mark)+");return !!t&&t.querySelector('.tabSpinner').hidden&&!t.querySelector('.tabSiteIcon').hidden&&!!t.querySelector('.siteIcon')?.naturalWidth&&t.querySelector('.tabLabel')===window.qaLoadingTab})()");},'favicon returns after real load; same tab node');
+      await win.webContents.executeJavaScript('delete window.qaLoadingTab');
+      assert.equal(await cmd('tab.detach',temp),true);
+      child=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'loading indicator detached window');
+      const dc=(a,x=null)=>child.webContents.executeJavaScript('window.detachedUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
+      assert.equal(await dc('go',url+'loading-fixture?detached'),true);
+      await until(async()=>{const s=await dc('snapshot');return s.busy&&extra.getURL()===url+'loading-fixture?detached'&&await child.webContents.executeJavaScript("(()=>{const e=document.getElementById('loadSpinner');return !e.hidden&&e.getBoundingClientRect().width>0})()");},'detached native loading indicator');
+      assert.equal(await dc('stop'),true);
+      await release('detached');
+      await until(async()=>!(await dc('snapshot')).busy&&await child.webContents.executeJavaScript("document.getElementById('loadSpinner').hidden"),'detached indicator clears on stop');
+      child.close();await until(()=>child.isDestroyed()&&extra.isDestroyed(),'close loading fixture window');
+      await cmd('select',original);
+      assert.equal((await cmd('snapshot')).tabs.length,count);
+      console.log('PASS real foreground/background tab loading indicators, favicon restore, stable nodes, detached stop');
+    }finally{
+      for(const key of ['tab','detached'])await release(key).catch(()=>{});
+      if(child&&!child.isDestroyed())child.close();
+      else if(temp&&extra&&!extra.isDestroyed())await cmd('close',temp).catch(()=>{});
+    }
+  }
   // A loopback fixture is a secure context. Use native mouse events, not
   // a synthetic DOM click or a privileged JS gesture bypass.
   win.focus();first.focus();
