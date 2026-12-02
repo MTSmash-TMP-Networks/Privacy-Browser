@@ -9,3 +9,5 @@
 Die genaue Ursache eines Hängers auf einer realen Webseite kann ohne Performance-Profil nicht bestätigt werden. Die Änderungen beseitigen konkrete browserinterne Mehrarbeit bei JavaScript-Routenwechseln.
 
 Regressionen: realer, kontrolliert verzögerter Loopback-Download mit Ladeindikator im Vorder- und Hintergrundtab, Rückkehr zum Favicon ohne Austausch des Tab-DOM, Ladeabbruch im separaten Fenster; Burst von SPA-Routen ohne erneuten Tab-Aufbau; deterministische Tests für Zustandsbündelung und Chroniktransaktionen einschließlich Sperren, Löschen und Opt-out.
+
+Nachprüfung: native Adressleisten- und Tab-Drag-Tests warten auf die tatsächliche fokussierte Browser-Oberfläche und die richtige native Tab-ID, nicht nur den sofort verfügbaren Snapshot. Ein fehlgeschlagener Drag protokolliert ausschließlich begrenzte Gestenmetadaten. Die echten Maus- und Tastaturinteraktionen und alle bisherigen Assertions bleiben erhalten.

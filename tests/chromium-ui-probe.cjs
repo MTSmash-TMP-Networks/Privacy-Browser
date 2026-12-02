@@ -51,7 +51,13 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const inputPrefix=url+'fr';
   const hints=await cmd('address.suggest',inputPrefix);
   assert.ok(hints.rows.some(r=>r.url===url+'fresh'));
+  // A snapshot is authoritative immediately, while chrome rendering is
+  // intentionally coalesced. Wait for the real address field and native
+  // focus before entering the prefix; a manual click can still interrupt
+  // this interactive regression test.
   win.focus();win.webContents.focus();
+  await win.webContents.executeJavaScript("document.getElementById('address').focus();true");
+  await until(async()=>win.isFocused()&&win.webContents.isFocused()&&await win.webContents.executeJavaScript("document.hasFocus()&&document.activeElement?.id==='address'&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'address shell focused and current');
   await win.webContents.executeJavaScript("(()=>{const e=document.getElementById('address');e.focus();e.value="+JSON.stringify(inputPrefix)+";e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));})()");
   await until(()=>win.webContents.executeJavaScript("!document.getElementById('addressSuggestions').hidden&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'local autocomplete');
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('address').selectionStart"),inputPrefix.length);
@@ -119,11 +125,23 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     // Send a real mouse gesture from the selected tab to a point below
     // the tab strip, in the trusted chrome. No renderer-synthetic click.
     win.focus();win.webContents.focus();
-    const drag=await win.webContents.executeJavaScript("(()=>{const t=document.querySelector('#tabs .tab.active .tabLabel').getBoundingClientRect(),b=document.getElementById('tabbar').getBoundingClientRect();return {x:Math.round(t.left+t.width/2),y:Math.round(t.top+t.height/2),dropY:Math.round(b.bottom+26)}})()");
+    // Closing/reopening tabs changes the authoritative selection before
+    // the next coalesced chrome update. Never grab coordinates from a stale
+    // active tab (or from a label outside the visible hit-test area).
+    const drag=await until(async()=>{
+      if(!win.isFocused()||!win.webContents.isFocused()||(await cmd('snapshot')).selected!==id)return false;
+      return win.webContents.executeJavaScript("(()=>{const row=document.querySelector('#tabs .tab.active'),label=row?.querySelector('.tabLabel');if(row?.dataset.tabId!=="+JSON.stringify(String(id))+"||!label||document.getElementById('tabs').children.length!=="+JSON.stringify(count)+")return null;const t=label.getBoundingClientRect(),b=document.getElementById('tabbar').getBoundingClientRect(),x=Math.round(t.left+t.width/2),y=Math.round(t.top+t.height/2);if(t.width<=0||t.height<=0||document.elementFromPoint(x,y)?.closest('.tabLabel')!==label)return null;return {x,y,dropY:Math.round(b.bottom+26)}})()");
+    },'selected tab shell painted, focused and hit-testable');
+    // Capture only gesture metadata, without changing browser behavior.
+    await win.webContents.executeJavaScript("(()=>{const events=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'];const trace=[];const record=e=>{if(trace.length<24)trace.push({type:e.type,button:e.button,buttons:e.buttons,x:e.clientX,y:e.clientY,tab:e.target?.closest?.('.tab')?.dataset.tabId||null})};for(const event of events)document.addEventListener(event,record,true);window.qaEndDrag=()=>{for(const event of events)document.removeEventListener(event,record,true);delete window.qaEndDrag;return trace};return true})()");
+
     await win.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,x:drag.x,y:drag.y});
     await win.webContents.sendInputEvent({type:'mouseMove',modifiers:['leftButtonDown'],x:drag.x,y:drag.dropY});
     await win.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:drag.x,y:drag.dropY});
-    const child=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'detached native window');
+    let child;
+    try{child=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&w.webContents.getURL()==='privacy-ui://shell/detached.html'),'detached native window');}
+    catch(error){console.error('Native tab drag diagnostics:',JSON.stringify(await win.webContents.executeJavaScript("window.qaEndDrag?.()||[]")));throw error;}
+    await win.webContents.executeJavaScript("window.qaEndDrag?.();true");
     const dc=(a,x=null)=>child.webContents.executeJavaScript('window.detachedUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
     assert.equal((await dc('snapshot')).url,oldURL);
     assert.equal((await cmd('snapshot')).tabs.length,count-1);
