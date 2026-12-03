@@ -95,9 +95,9 @@ def publish_source(root, checkout, v):
 
 
 def require_browser_checks(sha):
-    # Avoid another expensive installer matrix for a known failing commit.
-    # This is an additional release precondition, not a replacement for the
-    # mandatory end-to-end tests in the installer workflow itself.
+    # Full Browser checks is dispatched explicitly before a release. The
+    # separate quick-syntax workflow is never a substitute for this gate.
+    # Older commits may still have a successful full check from a push.
     if not re.fullmatch(r'[0-9a-f]{40}',sha):raise ValueError('Invalid source commit')
     data=api_json('actions/workflows/check.yml/runs?head_sha='+sha+'&branch=main&per_page=30')
     runs=[r for r in data.get('workflow_runs',[]) if r.get('head_sha')==sha
