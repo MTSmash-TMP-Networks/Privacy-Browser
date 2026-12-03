@@ -136,6 +136,41 @@ if(stage===1){
     await tool('dismissLogin',proposed.token);
     console.log('PASS delayed JavaScript login autofill, remount, trusted click and account-bound save proposal');
   }
+  {
+    // All values are synthetic. Disable filling only for these capture cases,
+    // leaving the real save prompt and native input event checks in place.
+    await tool('passwordOption',{key:'autoFill',value:false});
+    const account='staged-fixture@example.test',secret='Synthetic-Staged-Password';
+    async function typeField(w,id,value){
+      win.show();win.focus();w.focus();
+      await until(()=>win.isFocused()&&w.isFocused(),'login guest focused');
+      assert.equal(await w.executeJavaScript("(()=>{const e=document.getElementById("+JSON.stringify(id)+");e.focus();e.select();return document.activeElement===e})()"),true);
+      await w.debugger.sendCommand('Input.insertText',{text:value});
+      assert.equal(await w.executeJavaScript("document.getElementById("+JSON.stringify(id)+").value"),value);
+    }
+    async function next(w){
+      const box=await w.executeJavaScript("(()=>{const r=document.getElementById('next').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()");
+      await w.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...box});
+      await w.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...box});
+    }
+    const staged=await page(origin+'/staged-signin/identifier');
+    await typeField(staged,'identifier',account);await next(staged);
+    await until(()=>staged.getURL()===origin+'/staged-signin/password'&&!staged.isLoading(),'staged identifier advances');
+    assert.equal((await cmd('snapshot')).tools.prompt,null,'identifier alone is not a credential');
+    await typeField(staged,'passwd',secret);await next(staged);
+    await until(()=>staged.getURL()===origin+'/staged-signin/done','staged password advances');
+    const proposed=await until(async()=>(await cmd('snapshot')).tools.prompt,'staged login save proposal');
+    assert.equal(proposed.origin,origin);assert.equal(proposed.username,account);assert.equal(proposed.update,false);
+    await tool('dismissLogin',proposed.token);
+    const simple=await page(origin+'/simple-card');
+    await typeField(simple,'username','simple-fixture');await typeField(simple,'password','Synthetic-Simple-Password');await next(simple);
+    await until(()=>simple.getURL()===origin+'/simple-card/done','simple card advances');
+    const card=await until(async()=>(await cmd('snapshot')).tools.prompt,'simple card save proposal');
+    assert.equal(card.origin,origin);assert.equal(card.username,'simple-fixture');assert.equal(card.update,false);
+    await tool('dismissLogin',card.token);
+    await tool('passwordOption',{key:'autoFill',value:true});
+    console.log('PASS staged sign-in with external Next, account continuity and simple form-free login card');
+  }
   const foreign=await page(origin.replace('127.0.0.1','localhost')+'/');
   assert.equal((await cmd('tool.fill',logins[0].id)).ok,false);
   assert.equal(await foreign.executeJavaScript("document.querySelector('input[type=password]').value"),'');
