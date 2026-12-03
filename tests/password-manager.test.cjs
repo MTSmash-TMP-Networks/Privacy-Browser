@@ -394,8 +394,11 @@ test('external Next resolves a unique local identifier or password form on stage
   assert.equal(external(p,[p.p]).click()?.stage,'password');
   const unrelated=captureDOM({omitUser:true,btnText:'Next',page:'/other',action:'/other'});
   assert.equal(external(unrelated,[unrelated.p]).click(),null);
-  const a=captureDOM({omitPass:true,userAuto:'username',btnText:'Weiter'}),b=captureDOM({omitPass:true,userAuto:'username'});
-  assert.equal(external(a,[a.u,b.u]).click(),null);
+  const a=captureDOM({omitPass:true,userAuto:'username',btnText:'Weiter'});
+  // Both forms belong to the same document/DOM realm, as in a real page.
+  const b=new a.u.constructor('text','identifier','bob','username');
+  b.form=new a.f.constructor();b.form.elements=[b];
+  assert.equal(external(a,[a.u,b]).click(),null);
   const f=captureDOM({omitPass:true,userAuto:'username',btnText:'Next',action:'https://other.test/'});
   assert.equal(external(f,[f.u]).click(),null);
 });
