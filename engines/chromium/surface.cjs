@@ -131,7 +131,7 @@ function loginForm(expected, values, options = {}) {
     const eligible=fields.filter(e=>userScore(e)>0&&(userScore(e)>=4||Boolean(e.compareDocumentPosition(password)&Node.DOCUMENT_POSITION_FOLLOWING)));
     if(eligible.length){const high=Math.max(...eligible.map(userScore)),best=eligible.filter(e=>userScore(e)===high);if(best.length!==1)return null;username=best[0];}
     const hints=fields.filter(e=>e instanceof HTMLInputElement&&['hidden','text','email','tel','number'].includes(e.type)&&
-      !visible(e)&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
+      (e.type==='hidden'||!visible(e))&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
     if(new Set(hints.map(e=>e.value)).size>1||username?.value&&hints.some(e=>e.value!==username.value))return null;
     identityHint=hints[0]||null;
     const bank=bankPIN(password);
@@ -434,7 +434,7 @@ function captureLogin(expected, options = {}) {
   // It is never used for autofill; the save prompt displays it for review.
   if(password){
     const hints=fields.filter(e=>e instanceof HTMLInputElement&&['hidden','text','email','tel','number'].includes(e.type)&&
-      !visible(e)&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
+      (e.type==='hidden'||!visible(e))&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
     if(new Set(hints.map(e=>e.value)).size>1||username?.value&&hints.some(e=>e.value!==username.value))return null;
     if(!username&&hints.length&&(owner||strongLogin||current))username=hints[0];
   }
