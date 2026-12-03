@@ -380,3 +380,45 @@ test('pending history cannot reappear after explicit clearing or disabling histo
   f.tools.visit(f.tab,f.origin+'/not-persisted');f.tools.flushHistory();
   assert.deepEqual(f.data.history.map(x=>x.url),[f.origin+'/before-opt-out']);
 });
+
+
+test('external Next resolves a unique local identifier or password form on staged sign-in',()=>{
+  function external(d,fields){
+    d.btn.form=null;d.btn.closest=()=>null;d.btn.type='button';
+    d.btn.parentElement={querySelectorAll:s=>s==='input'?fields:[d.btn],parentElement:null};
+    return d;
+  }
+  const u=captureDOM({omitPass:true,userName:'identifier',userAuto:'username',btnText:'Weiter',page:'/v3/signin/identifier'});
+  assert.equal(external(u,[u.u]).click()?.stage,'username');
+  const p=captureDOM({omitUser:true,passAuto:'current-password',btnText:'Next',page:'/v3/signin/challenge/pwd'});
+  assert.equal(external(p,[p.p]).click()?.stage,'password');
+  const unrelated=captureDOM({omitUser:true,btnText:'Next',page:'/other',action:'/other'});
+  assert.equal(external(unrelated,[unrelated.p]).click(),null);
+  const a=captureDOM({omitPass:true,userAuto:'username',btnText:'Weiter'});
+  // Both forms belong to the same document/DOM realm, as in a real page.
+  const b=new a.u.constructor('text','identifier','bob','username');
+  b.form=new a.f.constructor();b.form.elements=[b];
+  assert.equal(external(a,[a.u,b]).click(),null);
+  const f=captureDOM({omitPass:true,userAuto:'username',btnText:'Next',action:'https://other.test/'});
+  assert.equal(external(f,[f.u]).click(),null);
+});
+test('CSS-hidden explicit account hints are not overwritten or confused with another account',()=>{
+  const a=dom();a.fields.shift();a.f.elements.shift();a.add('email','identifier','alice','username',true);
+  assert.equal(a.fill(),true);assert.equal(a.pass.value,'dummy');
+  const b=dom();b.fields.shift();b.f.elements.shift();b.add('email','identifier','bob','username',true);
+  assert.equal(b.fill(),null);assert.equal(b.pass.value,'');
+  const c=captureDOM({omitUser:true,passAuto:'current-password',extra:[{type:'email',name:'identifier',value:'alice',auto:'username'}]});
+  c.f.elements.find(e=>e.name==='identifier').hidden=true;
+  assert.equal(c.click()?.username,'alice');
+  const d=captureDOM({userAuto:'username',extra:[{type:'email',name:'identifier',value:'bob',auto:'username'}]});
+  d.f.elements.find(e=>e.name==='identifier').hidden=true;
+  assert.equal(d.click(),null);
+});
+test('same-origin API login action and local login-card markers recognize simple JS submit',()=>{
+  const api=captureDOM({page:'/',action:'/api/auth/login',btnText:'OK'});
+  api.btn.type='button';assert.equal(api.click()?.username,'alice');
+  const card=captureDOM({form:false,page:'/',btnText:'OK'});
+  card.btn.parentElement={id:'login-card',contains:e=>e===card.btn,querySelectorAll:s=>s==='input'?[card.u,card.p]:[card.btn],parentElement:null};
+  assert.equal(card.click()?.username,'alice');
+  card.btn.textContent='Show password';assert.equal(card.click(),null);
+});

@@ -79,6 +79,21 @@ def run(binary,product_asar=None):
                       });
                     },250);
                     </script>''')
+                if self.path=='/staged-signin/identifier':
+                    return self.page(b'''<!doctype html><title>Fixture title</title><section>
+                    <form id="identity"><input id="identifier" name="identifier" type="email" autocomplete="username"></form>
+                    <button id="next" type="button">Next</button></section>
+                    <script>document.getElementById('next').onclick=()=>{if(document.getElementById('identifier').value)location.assign('/staged-signin/password');};</script>''')
+                if self.path=='/staged-signin/password':
+                    return self.page(b'''<!doctype html><title>Fixture title</title><section id="step">
+                    <form><input id="passwd" name="passwd" type="password" autocomplete="current-password"></form>
+                    <button id="next" type="button">Next</button></section>
+                    <script>document.getElementById('next').onclick=()=>{if(document.getElementById('passwd').value){history.pushState({},'', '/staged-signin/done');document.getElementById('step').textContent='Signed in (fixture)';}};</script>''')
+                if self.path=='/simple-card':
+                    return self.page(b'''<!doctype html><title>Fixture title</title><section id="login-card">
+                    <input id="username" name="username"><input id="password" name="password" type="password">
+                    <button id="next" type="button">OK</button></section>
+                    <script>document.getElementById('next').onclick=()=>{if(document.getElementById('username').value&&document.getElementById('password').value){history.pushState({},'', '/simple-card/done');document.getElementById('login-card').textContent='Signed in (fixture)';}};</script>''')
                 if self.path=='/dynamic-account':return self.page(b'<!doctype html><title>Fixture title</title><p>Logged in (fixture)</p>')
                 if self.path in ('/','/account','/fresh'):return self.page(html)
                 if self.path.endswith(('.key','.pem','.csr')):return self.send_error(404)

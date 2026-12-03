@@ -130,8 +130,9 @@ function loginForm(expected, values, options = {}) {
     if(fields.filter(e=>e.type==='password'&&visible(e)&&!e.readOnly).length!==1)return null;
     const eligible=fields.filter(e=>userScore(e)>0&&(userScore(e)>=4||Boolean(e.compareDocumentPosition(password)&Node.DOCUMENT_POSITION_FOLLOWING)));
     if(eligible.length){const high=Math.max(...eligible.map(userScore)),best=eligible.filter(e=>userScore(e)===high);if(best.length!==1)return null;username=best[0];}
-    const hints=fields.filter(e=>e instanceof HTMLInputElement&&e.type==='hidden'&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value);
-    if(hints.length>1)return null;
+    const hints=fields.filter(e=>e instanceof HTMLInputElement&&['hidden','text','email','tel','number'].includes(e.type)&&
+      (e.type==='hidden'||!visible(e))&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
+    if(new Set(hints.map(e=>e.value)).size>1||username?.value&&hints.some(e=>e.value!==username.value))return null;
     identityHint=hints[0]||null;
     const bank=bankPIN(password);
     if(bank){
@@ -152,8 +153,10 @@ function loginForm(expected, values, options = {}) {
     // Username-first flows: fill an explicitly identified account field, only
     // in a recognizable login context. No password is passed to this document.
     if(values===null||options.passwordPhase||options.verify)return null;
-    const users=inputs.filter(e=>userScore(e)>=4&&!e.readOnly&&safeScope(e)&&!fieldsFor(e).some(f=>f.type==='password')&&
-      (login.test(location.pathname||new URL(location.href).pathname)||login.test(owner(e)?.id||'')||controlsFor(e).some(c=>login.test(label(c)))||(e.autocomplete?.split(/\s+/).includes('username')&&controlsFor(e).some(c=>next.test(label(c))))));
+    const users=inputs.filter(e=>userScore(e)>=3&&!e.readOnly&&safeScope(e)&&!fieldsFor(e).some(f=>f.type==='password'&&visible(f))&&
+      (login.test(location.pathname||new URL(location.href).pathname)||login.test(owner(e)?.id||'')||
+       (owner(e)&&login.test(new URL(owner(e).action||location.href,location.href).pathname))||
+       controlsFor(e).some(c=>login.test(label(c)))||(e.autocomplete?.split(/\s+/).includes('username')&&controlsFor(e).some(c=>next.test(label(c))))));
     if(users.length!==1)return null;
     username=users[0];
   }
@@ -324,14 +327,33 @@ function captureLogin(expected, options = {}) {
     return e.type==='text'?1:0;
   };
   const fieldsIn=s=>s instanceof HTMLFormElement?Array.from(s.elements||[]):query(s,'input');
-  // A JS login control may live outside the form it submits. Require an
-  // explicit login label and one visible password form in a local ancestor.
+  // Multi-step sign-in controls often live beside, rather than inside, the
+  // form. Resolve a unique local owner; never search the whole page for a
+  // form to pair with a click. A generic Next needs explicit login evidence.
   let external=false;
-  if(!form&&options.kind==='click'&&anchor&&login.test(label(anchor))&&!reject.test(label(anchor))){
-    for(let node=anchor.parentElement;node&&node!==document.body&&node!==document.documentElement;node=node.parentElement){
-      const owners=new Set(fieldsIn(node).filter(e=>visible(e)&&e.type==='password').map(e=>e.form));
+  if(!form&&options.kind==='click'&&anchor&&(login.test(label(anchor))||next.test(label(anchor)))&&!reject.test(label(anchor))){
+    const named=login.test(label(anchor));
+    for(let node=anchor.parentElement,depth=0;node&&node!==document.body&&node!==document.documentElement&&depth<16;node=node.parentElement,depth++){
+      const local=fieldsIn(node).filter(e=>visible(e)&&(e.type==='password'||userScore(e)>0));
+      const owners=new Set(local.map(e=>e.form||null));
       if(!owners.size)continue;
-      if(owners.size===1&&[...owners][0] instanceof HTMLFormElement){form=[...owners][0];external=true;}
+      // Do not fall back to the document after finding ambiguous form owners.
+      if(owners.size>1)return null;
+      if(owners.size===1){
+        const only=[...owners][0];
+        if(only instanceof HTMLFormElement){
+          const fields=fieldsIn(only),passwords=fields.filter(e=>e.type==='password'&&visible(e)&&!e.readOnly);
+          const accounts=fields.filter(e=>userScore(e)>=3);
+          const context=login.test(location.pathname||new URL(location.href).pathname)||
+            login.test([only.id,attr(only,'name')].join(' '))||
+            (safeAction(only.action)&&login.test(new URL(only.action||location.href,location.href).pathname));
+          const current=passwords.some(e=>e.autocomplete?.split(/\s+/).includes('current-password'));
+          const identifier=accounts.length===1&&accounts[0].autocomplete?.split(/\s+/).includes('username');
+          if(passwords.length===1&&(named||context||current)||passwords.length===0&&accounts.length===1&&(named||context||identifier)){
+            form=only;external=true;
+          }else return null;
+        }
+      }
       break;
     }
   }
@@ -386,7 +408,9 @@ function captureLogin(expected, options = {}) {
   const signupControl=scopeControls.some(e=>['submit','image'].includes(e.type)&&reject.test(label(e)));
   const actionLabel=label(button);
   if(button&&/\b(?:show|hide|toggle|anzeigen|ausblenden|sichtbar|help|hilfe|cancel|abbrechen|remember|merken|back|zurück)\b/i.test(actionLabel)&&!login.test(actionLabel))return null;
-  const strongLogin=login.test(actionLabel)||loginControl||login.test(pagePath)||login.test([owner?.id,attr(owner,'name')].join(' '));
+  const localCard=!owner&&scope&&scope!==root&&scope!==document.body&&scope!==document.documentElement&&
+    login.test([scope.id,attr(scope,'name'),attr(scope,'aria-label')].join(' '));
+  const strongLogin=login.test(actionLabel)||loginControl||login.test(pagePath)||login.test([owner?.id,attr(owner,'name')].join(' '))||Boolean(owner&&login.test(new URL(owner.action||location.href,location.href).pathname))||localCard;
   const current=Boolean(password?.autocomplete?.split(/\s+/).includes('current-password'));
   if(signupControl&&!loginControl&&!login.test(actionLabel)&&!current)return null;
   if(observing&&scopeControls.some(e=>reject.test(label(e)))&&!strongLogin&&!current)return null;
@@ -397,7 +421,7 @@ function captureLogin(expected, options = {}) {
     // Custom controls with unfamiliar labels are accepted only when an actual
     // form owns them, with a clear login context and a single account/password.
     // Never infer an action from arbitrary links or controls elsewhere on a page.
-    const structural=Boolean(owner&&button.type==='button'&&(strongLogin||current)&&password&&fields.filter(e=>userScore(e)>0).length===1&&scopeControls.filter(e=>['button','submit','image'].includes(e.type)&&!e.disabled).length===1);
+    const structural=Boolean((owner||localCard&&scope.contains?.(button))&&button.type==='button'&&(strongLogin||current)&&password&&fields.filter(e=>userScore(e)>0).length===1&&scopeControls.filter(e=>['button','submit','image'].includes(e.type)&&!e.disabled).length===1);
     if(!genuine&&!structural&&!login.test(actionLabel)&&!(next.test(actionLabel)&&(strongLogin||current||!password||owner)))return null;
   }
   if(options.kind==='enter'&&!(anchor instanceof HTMLInputElement))return null;
@@ -412,9 +436,11 @@ function captureLogin(expected, options = {}) {
   }
   // An explicit hidden username is a standard hint on password-only steps.
   // It is never used for autofill; the save prompt displays it for review.
-  if(!username&&owner&&password){
-    const hints=fields.filter(e=>e instanceof HTMLInputElement&&e.type==='hidden'&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
-    if(hints.length===1)username=hints[0];
+  if(password){
+    const hints=fields.filter(e=>e instanceof HTMLInputElement&&['hidden','text','email','tel','number'].includes(e.type)&&
+      (e.type==='hidden'||!visible(e))&&!e.disabled&&e.autocomplete?.split(/\s+/).includes('username')&&e.value&&e.value.length<=512);
+    if(new Set(hints.map(e=>e.value)).size>1||username?.value&&hints.some(e=>e.value!==username.value))return null;
+    if(!username&&hints.length&&(owner||strongLogin||current))username=hints[0];
   }
   const bank=password?bankPIN(password):null;
   if(bank){
