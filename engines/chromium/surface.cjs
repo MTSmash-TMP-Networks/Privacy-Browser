@@ -334,9 +334,11 @@ function captureLogin(expected, options = {}) {
   if(!form&&options.kind==='click'&&anchor&&(login.test(label(anchor))||next.test(label(anchor)))&&!reject.test(label(anchor))){
     const named=login.test(label(anchor));
     for(let node=anchor.parentElement,depth=0;node&&node!==document.body&&node!==document.documentElement&&depth<16;node=node.parentElement,depth++){
-      const local=fieldsIn(node).filter(e=>visible(e)&&(e.type==='password'||userScore(e)>=3));
-      const owners=new Set(local.map(e=>e.form));
+      const local=fieldsIn(node).filter(e=>visible(e)&&(e.type==='password'||userScore(e)>0));
+      const owners=new Set(local.map(e=>e.form||null));
       if(!owners.size)continue;
+      // Do not fall back to the document after finding ambiguous form owners.
+      if(owners.size>1)return null;
       if(owners.size===1){
         const only=[...owners][0];
         if(only instanceof HTMLFormElement){
@@ -349,7 +351,7 @@ function captureLogin(expected, options = {}) {
           const identifier=accounts.length===1&&accounts[0].autocomplete?.split(/\s+/).includes('username');
           if(passwords.length===1&&(named||context||current)||passwords.length===0&&accounts.length===1&&(named||context||identifier)){
             form=only;external=true;
-          }
+          }else return null;
         }
       }
       break;
