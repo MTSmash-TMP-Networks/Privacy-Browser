@@ -1,7 +1,6 @@
 name: Browser checks
 on:
-  push:
-  pull_request:
+  # Full native and installer matrix is explicitly requested before release.
   workflow_dispatch:
     inputs:
       macos_arm_runner:
