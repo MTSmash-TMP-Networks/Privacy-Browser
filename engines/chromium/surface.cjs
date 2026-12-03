@@ -406,7 +406,9 @@ function captureLogin(expected, options = {}) {
   const signupControl=scopeControls.some(e=>['submit','image'].includes(e.type)&&reject.test(label(e)));
   const actionLabel=label(button);
   if(button&&/\b(?:show|hide|toggle|anzeigen|ausblenden|sichtbar|help|hilfe|cancel|abbrechen|remember|merken|back|zurück)\b/i.test(actionLabel)&&!login.test(actionLabel))return null;
-  const strongLogin=login.test(actionLabel)||loginControl||login.test(pagePath)||login.test([owner?.id,attr(owner,'name')].join(' '))||Boolean(owner&&login.test(new URL(owner.action||location.href,location.href).pathname));
+  const localCard=!owner&&scope&&scope!==root&&scope!==document.body&&scope!==document.documentElement&&
+    login.test([scope.id,attr(scope,'name'),attr(scope,'aria-label')].join(' '));
+  const strongLogin=login.test(actionLabel)||loginControl||login.test(pagePath)||login.test([owner?.id,attr(owner,'name')].join(' '))||Boolean(owner&&login.test(new URL(owner.action||location.href,location.href).pathname))||localCard;
   const current=Boolean(password?.autocomplete?.split(/\s+/).includes('current-password'));
   if(signupControl&&!loginControl&&!login.test(actionLabel)&&!current)return null;
   if(observing&&scopeControls.some(e=>reject.test(label(e)))&&!strongLogin&&!current)return null;
@@ -417,7 +419,7 @@ function captureLogin(expected, options = {}) {
     // Custom controls with unfamiliar labels are accepted only when an actual
     // form owns them, with a clear login context and a single account/password.
     // Never infer an action from arbitrary links or controls elsewhere on a page.
-    const structural=Boolean(owner&&button.type==='button'&&(strongLogin||current)&&password&&fields.filter(e=>userScore(e)>0).length===1&&scopeControls.filter(e=>['button','submit','image'].includes(e.type)&&!e.disabled).length===1);
+    const structural=Boolean((owner||localCard&&scope.contains?.(button))&&button.type==='button'&&(strongLogin||current)&&password&&fields.filter(e=>userScore(e)>0).length===1&&scopeControls.filter(e=>['button','submit','image'].includes(e.type)&&!e.disabled).length===1);
     if(!genuine&&!structural&&!login.test(actionLabel)&&!(next.test(actionLabel)&&(strongLogin||current||!password||owner)))return null;
   }
   if(options.kind==='enter'&&!(anchor instanceof HTMLInputElement))return null;
