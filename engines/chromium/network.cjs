@@ -106,7 +106,7 @@ function requestOwners(owner,now=()=>Date.now()){
   function tab(d){
     if(!owner.live)return undefined;
     const id=nativeId(d);
-    return id!==null?owner.tabs.get(id):record(d)?.tab;
+    return id!==null?owner.tabs.get(id):record(d)?.tab||resourceHop(d)?.tab;
   }
   function allow(d,t){
     if(!t||d.resourceType!=='mainFrame'||!Number.isInteger(d.id)||!owner.live||
@@ -121,17 +121,24 @@ function requestOwners(owner,now=()=>Date.now()){
   function redirect(d){
     const r=record(d),t=tab(d);
     if(r&&t===r.tab&&r.url===d.url&&webURL(d.redirectURL))r.next=d.redirectURL;
+    const sub=resource(d);
+    if(sub&&webURL(d.redirectURL)){
+      const method=d.method;
+      const nextMethod=(d.statusCode===303&&method!=='HEAD')||
+        ([301,302].includes(d.statusCode)&&method==='POST')?'GET':method;
+      if([301,302,303,307,308].includes(d.statusCode))sub.next={url:d.redirectURL,method:nextMethod};
+    }
   }
   // Remember only requests already approved by onBeforeRequest with a
   // native tab ID. Later header callbacks may omit that ID or lose their
   // frame during a reload. Never use this index to authorize a new request.
   function rememberResource(d,t,c){
     if(d.resourceType==='mainFrame'||!Number.isInteger(d.id)||!t||!c?.top||!c?.doc||
-       !owner.live||nativeId(d)!==t.contents.id||owner.tabs.get(t.contents.id)!==t||t.setupFailed)return;
+       !owner.live||(nativeId(d)!==t.contents.id&&resourceHop(d)?.tab!==t)||owner.tabs.get(t.contents.id)!==t||t.setupFailed)return;
     const previous=resources.get(d.id);
     resources.delete(d.id);
     if(previous&&previous.tab!==t)return;
-    resources.set(d.id,{tab:t,url:d.url,type:d.resourceType,method:d.method,epoch:t.documentEpoch,time:now(),context:c});
+    resources.set(d.id,{tab:t,url:d.url,type:d.resourceType,method:d.method,epoch:t.documentEpoch,time:now(),context:c,next:null});
     while(resources.size>4096)resources.delete(resources.keys().next().value);
   }
   function resource(d){
@@ -143,8 +150,20 @@ function requestOwners(owner,now=()=>Date.now()){
        owner.tabs.get(r.tab.contents.id)!==r.tab||(id!==null&&id!==r.tab.contents.id))return false;
     return r;
   }
+  // A redirect is a new policy decision, not a blanket permission. Only a
+  // native-observed 30x hop may carry its original document context forward.
+  function resourceHop(d){
+    if(!Number.isInteger(d.id)||d.resourceType==='mainFrame')return null;
+    const r=resources.get(d.id);if(!r?.next)return null;
+    const id=nativeId(d);
+    if(!owner.live||r.next.url!==d.url||r.next.method!==d.method||r.type!==d.resourceType||
+       now()-r.time>ttl||r.tab.setupFailed||r.tab.contents.isDestroyed?.()||
+       r.tab.documentEpoch!==r.epoch||owner.tabs.get(r.tab.contents.id)!==r.tab||
+       (id!==null&&id!==r.tab.contents.id))return null;
+    return r;
+  }
   const finish=d=>{records.delete(d.id);resources.delete(d.id);};
-  return {tab,allow,redirect,finish,rememberResource,resource,forgetResource:d=>resources.delete(d.id)};
+  return {tab,allow,redirect,finish,rememberResource,resource,resourceHop,forgetResource:d=>resources.delete(d.id)};
 }
 function responseKind(headers){
   const value=name=>Object.entries(headers||{}).filter(([k])=>k.toLowerCase()===name).flatMap(([,v])=>Array.isArray(v)?v:[v]).join('; ');
@@ -198,6 +217,8 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     const prior=headers?owners.resource(d):null;
     if(prior===false)return null;
     if(prior)return {...prior.context};
+    const hop=!headers?owners.resourceHop(d):null;
+    if(hop)return {...hop.context,url:target.href,method:d.method};
     // A main-frame request is first-party to its destination in the adapter.
     // Its old frame can be destroyed during a process swap (notably COOP and
     // new external tabs). Do not dereference it to classify a navigation.
@@ -250,7 +271,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   });
   function revise(d,dir) {
     if(local(d))return {};
-    const c=context(d,true);if(!c){issue(d,'context');return {cancel:true};}
+    const c=context(d,true);if(!c){increment('context');issue(d,'context');owners.finish(d);return {cancel:true};}
     const response=dir==='response',key=response?'responseHeaders':'requestHeaders';
     c[key]=Object.entries(d[key]||{}).flatMap(([name,v])=>(Array.isArray(v)?v:[v]).map(value=>({name,value})));
     const nativePDF=response&&pdf.inlinePdf(d);
@@ -267,7 +288,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   s.webRequest.onHeadersReceived(all,(d,cb)=>{
     try{trace(d,'http',d.url,{http:d.statusCode,content:responseKind(d.responseHeaders)});cb(revise(d,'response'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}
   });
-  s.webRequest.onBeforeRedirect?.(all,d=>{trace(d,'redirect',d.redirectURL,{http:d.statusCode});owners.redirect(d);owners.forgetResource(d);});
+  s.webRequest.onBeforeRedirect?.(all,d=>{trace(d,'redirect',d.redirectURL,{http:d.statusCode});owners.redirect(d);});
   s.webRequest.onCompleted?.(all,d=>{trace(d,'complete',d.url,{http:d.statusCode});owners.finish(d);});
   s.webRequest.onErrorOccurred?.(all,d=>{trace(d,'network-error',d.url,{error:d.error});owners.finish(d);});
 }

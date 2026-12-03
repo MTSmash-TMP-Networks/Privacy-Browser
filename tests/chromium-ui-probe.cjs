@@ -203,6 +203,25 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'return after SPA fixture');
     console.log('PASS native SPA route, F5 and hard reload rebuild application data without losing session');
   }
+  {
+    const id=first.id,session=first.session;
+    for(const [label,script,target] of [
+      ['location.assign',"setTimeout(()=>location.assign('/fresh?js=assign'),50);true",url+'fresh?js=assign'],
+      ['location.replace',"setTimeout(()=>location.replace('/fresh?js=replace'),50);true",url+'fresh?js=replace'],
+      ['location.href',"Promise.resolve().then(()=>{location.href='/fresh?js=href'});true",url+'fresh?js=href'],
+      ['iframe navigation',"(()=>{const f=document.createElement('iframe');f.src='/fresh?js=frame';document.body.append(f);return true})()",url+'fresh?js=href']
+    ]){
+      await first.executeJavaScript(script);
+      if(label==='iframe navigation'){
+        await until(()=>first.executeJavaScript("document.querySelector('iframe')?.contentDocument?.readyState==='complete'&&document.querySelector('iframe')?.contentWindow?.location.search==='?js=frame'"),label);
+      }
+      await until(async()=>{const s=await cmd('snapshot');return s.url===target&&first.getURL()===target&&!s.busy&&!first.isLoading();},label);
+      assert.equal(first.id,id);assert.equal(first.session,session);
+    }
+    assert.equal(await cmd('go',url+'fresh'),true);
+    await until(()=>first.getURL()===url+'fresh'&&!first.isLoading(),'return after JS navigation');
+    console.log('PASS delayed JavaScript assign, replace, href and child-frame navigation');
+  }
   const ua=await first.executeJavaScript('navigator.userAgent');
   assert.match(ua,/Chrome\//);assert.ok(ua.endsWith(' PrivacyBrowser/'+app.getVersion()));assert.doesNotMatch(ua,/Electron\//i);
   assert.equal(ua,first.session.getUserAgent());
