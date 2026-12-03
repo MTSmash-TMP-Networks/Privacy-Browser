@@ -22,7 +22,7 @@ LOCAL=$(cat "$OUT/handoff.txt")
 gh workflow run check.yml --repo "$REPO" --ref main -f local_arm64="$LOCAL"
 ```
 
-Den neu erstellten Browser-Check vollständig abwarten. Der lokale ARM64-Slot importiert die beiden fixierten Dateien auf einem normalen Ubuntu-Runner. Alle sonstigen Browser-Tests bleiben aktiv. Der automatische Check des Pushs kann weiterhin auf einen gehosteten ARM64-Runner warten; den alten wartenden Lauf erst nach eindeutiger Identifikation abbrechen. Die Vorprüfung verlangt den neuesten erfolgreichen Check desselben Commits.
+Den neu erstellten Browser-Check vollständig abwarten. Der lokale ARM64-Slot importiert die beiden fixierten Dateien auf einem normalen Ubuntu-Runner. Alle sonstigen Browser-Tests bleiben aktiv. Automatische Push- und PR-Prüfungen laufen separat als Quick syntax checks und starten keine native Installer-Matrix. Der obige manuelle Browser-Check ist vor der Release-Freigabe erforderlich. Die Vorprüfung verlangt den neuesten erfolgreichen vollständigen Check desselben Commits. Bereits gestartete ältere Läufe werden durch die Workflow-Umstellung nicht automatisch abgebrochen.
 
 ```bash
 gh workflow run publish-stable.yml --repo "$REPO" --ref main \
