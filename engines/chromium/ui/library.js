@@ -208,6 +208,23 @@ window.pbTools=(()=>{
       if(!v)box.append(el('p',note('source')));
       else {box.append(el('small',v.url));if(v.truncated)box.append(el('p',note('truncated')));box.append(el('pre',v.text));}
     }else if(name==='passwords'){
+      const importer=button(tr('Passwörter importieren (CSV)','Import passwords (CSV)'),async()=>{
+        importer.disabled=true;
+        try{
+          const r=await api.run('tool.importPasswords',lang==='de'?'de':'en');
+          if(section!=='passwords')return;
+          if(!r.ok){
+            const errors={csvSize:tr('CSV zu groß (maximal 8 MiB / 50.000 Datensätze).','CSV too large (maximum 8 MiB / 50,000 records).'),csvFormat:tr('Ungültige CSV. Exportiere die Passwörter direkt aus Firefox oder Chrome (UTF-8).','Invalid CSV. Export passwords directly from Firefox or Chrome (UTF-8).'),unavailable:tr('Passwortimport nicht möglich. Prüfe die Datei.','Password import unavailable. Check the file.')};
+            feedback(errors[r.error]||note(r.error==='locked'?'lockedError':r.error));return;
+          }
+          if(r.value?.canceled)return;
+          const v=r.value;
+          await render();
+          if(section==='passwords')feedback(tr('Importiert: ','Imported: ')+v.imported+tr(' · Duplikate: ',' · Duplicates: ')+v.duplicates+tr(' · Konflikte: ',' · Conflicts: ')+v.conflicts+tr(' · Ungültig/nicht HTTPS: ',' · Invalid/non-HTTPS: ')+v.invalid+tr(' · Kapazität: ',' · Capacity: ')+v.capacity);
+        }finally{importer.disabled=false;}
+      });
+      actions.append(importer);
+      box.append(el('p',tr('Firefox- und Chrome-Passwortexporte als CSV importieren. Bestehende Passwörter bleiben erhalten. Die Exportdatei enthält Klartextpasswörter. Lösche sie nach erfolgreichem Import sicher.','Import Firefox and Chrome password exports as CSV. Existing passwords are preserved. The export contains plaintext passwords; securely remove it after a successful import.')));
       let origin='';try{const u=new URL(s.url);if(u.protocol==='https:')origin=u.origin;}catch{}
       for(const [key,label] of [['autoFill',lang==='de'?'Passwörter automatisch ausfüllen':'Autofill passwords'],['savePrompts',lang==='de'?'Speichern von Anmeldungen anbieten':'Offer to save logins']]){
         const control=el('label'),check=el('input');check.type='checkbox';check.checked=v[key];
