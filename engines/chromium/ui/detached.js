@@ -10,7 +10,7 @@ function draw(s){
   $('navigation').setAttribute('aria-busy',String(!!s.busy));
   $('reattach').textContent=s.de?'Tab zurückholen':'Return tab';$('reattach').disabled=!s.ready;
   $('go').textContent=s.de?'Öffnen':'Go';
-  $('warning').hidden=!s.warning&&!s.failed;$('warning').textContent=s.warning?(s.de?'Zertifikatsfehler – unsicher: ':'Certificate error – unsafe: ')+s.warning:s.failed?(s.de?'Seite konnte nicht geladen werden.':'Page could not be loaded.'):'';
+  $('warning').hidden=!s.warning&&!s.failed;$('warning').textContent=s.warning?(s.de?'Zertifikatsfehler – unsicher: ':'Certificate error – unsafe: ')+s.warning:s.failed?(s.localNetworkHint?(s.de?'Lokales Netzwerk: macOS-Zugriff unter Datenschutz & Sicherheit prüfen.':'Local network: check macOS access in Privacy & Security.'):(s.de?'Seite konnte nicht geladen werden.':'Page could not be loaded.')):'';
   $('find').hidden=!s.find.open;
   if(!s.find.open){clearTimeout(timer);$('query').value='';}
   $('query').placeholder=s.de?'Auf Seite suchen':'Find in page';
