@@ -22,11 +22,11 @@ function parsePasswords(raw){
     if(!header){
       const names=values.map(v=>v.trim().toLowerCase());
       if(['url','username','password'].some(k=>names.filter(v=>v===k).length!==1))throw Error('csvFormat');
-      header={url:names.indexOf('url'),username:names.indexOf('username'),password:names.indexOf('password'),length:names.length};
+      header={url:names.indexOf('url'),username:names.indexOf('username'),password:names.indexOf('password'),realm:names.indexOf('httprealm'),length:names.length};
       return;
     }
     if(++rows>MAX_ROWS)throw Error('csvSize');
-    if(values.length!==header.length){invalid++;return;}
+    if(values.length!==header.length||header.realm>=0&&values[header.realm]!==''){invalid++;return;}
     const rawURL=values[header.url].trim(),username=values[header.username],password=values[header.password];
     let url;
     try{
