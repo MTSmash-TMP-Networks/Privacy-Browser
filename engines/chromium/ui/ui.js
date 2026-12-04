@@ -52,7 +52,7 @@ function draw(s){
   open=dashboardVisible;
   window.pbTools.draw(s);
   for(const [k,n] of metrics)n.textContent=String(s.counts[k]||0);
-  $('status').textContent=s.busy?'…':s.sessionError?(document.documentElement.lang.startsWith('de')?'Website-Anmeldungen konnten nicht gespeichert oder geladen werden.':'Website sessions could not be saved or restored.'):s.status?(words[5]+(s.downloadIssue?.reason?' ('+s.downloadIssue.reason+')':s.downloadIssue?.code?' ('+s.downloadIssue.code+')':'')):s.chipTrace?.length?(document.documentElement.lang.startsWith('de')?'CHIP-Download: Details im Download-Manager':'CHIP download: see download manager'):'';
+  $('status').textContent=s.busy?'…':s.sessionError?(document.documentElement.lang.startsWith('de')?'Website-Anmeldungen konnten nicht gespeichert oder geladen werden.':'Website sessions could not be saved or restored.'):s.status&&s.downloadIssue?.localNetworkHint?(document.documentElement.lang.startsWith('de')?'Lokales Netzwerk: macOS-Zugriff unter Datenschutz & Sicherheit prüfen.':'Local network: check macOS access in Privacy & Security.')+' ('+s.downloadIssue.code+')':s.status?(words[5]+(s.downloadIssue?.reason?' ('+s.downloadIssue.reason+')':s.downloadIssue?.code?' ('+s.downloadIssue.code+')':'')):s.chipTrace?.length?(document.documentElement.lang.startsWith('de')?'CHIP-Download: Details im Download-Manager':'CHIP download: see download manager'):'';
 }
 function drawFind(s){
   const visible=s.find?.open===true&&!s.panel;
