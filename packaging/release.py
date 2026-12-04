@@ -172,8 +172,8 @@ def mac_launch(dest,arch,archive_hash,zig):
           'NSHumanReadableCopyright':f'{COMPANY} | Programmer: {DEVELOPER}',
           'NSLocalNetworkUsageDescription':'Privacy Browser needs local network access to open websites and devices you choose on your local network.'}
     with (dest/'Contents/Info.plist').open('wb') as f:plistlib.dump(meta,f)
-    # The outer app is launched by LaunchServices; leave the pinned, signed
-    # vendor Electron.app and its helpers untouched. Local network access is
+    # The outer app is launched by LaunchServices. The pinned runtime is
+    # signed inside out during the native build. Local network access is
     # still subject to the user's macOS privacy decision.
     if sys.platform=='darwin':
         run(['plutil','-lint',dest/'Contents/Info.plist'])
