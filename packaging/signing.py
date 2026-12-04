@@ -29,8 +29,9 @@ def verify_mac_app(bundle):
     result=subprocess.run(['codesign','-dv','--verbose=4',str(bundle)],check=True,
                           stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     info=result.stdout
-    if ('Identifier=org.privacybrowser.desktop' not in info or
-        'Info.plist=not bound' in info or 'Sealed Resources=none' in info or
+    if ('Identifier=org.privacybrowser.desktop' not in info.splitlines() or
+        not any(line.startswith('Info.plist entries=') for line in info.splitlines()) or
+        'Sealed Resources=none' in info or
         not any(line.startswith('Sealed Resources version=') for line in info.splitlines())):
         raise ValueError('macOS outer app signature does not seal its bundle resources')
     print('PASS macOS outer bundle signature and sealed resources',flush=True)
@@ -44,3 +45,13 @@ def mac_finish(package):
         subprocess.run(['xcrun','stapler','staple',str(package)],check=True)
         subprocess.run(['xcrun','stapler','validate',str(package)],check=True)
         subprocess.run(['spctl','--assess','--type','install','--verbose=2',str(package)],check=True)
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser(description='Verify a macOS application extracted from a native installer')
+    parser.add_argument('--verify-expanded',type=Path,required=True)
+    args=parser.parse_args()
+    bundles=[p for p in args.verify_expanded.rglob('Privacy Browser.app') if p.is_dir() and not p.is_symlink()]
+    if len(bundles)!=1:
+        raise ValueError('Expected exactly one Privacy Browser.app in expanded installer')
+    verify_mac_app(bundles[0])
