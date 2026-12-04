@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.32 (Entwicklung)
+# Privacy Browser 0.6.32
 
 ## macOS: Zugriff auf interne IP-Adressen
 
@@ -6,6 +6,6 @@ Das äußere macOS-App-Bundle enthält nun `NSLocalNetworkUsageDescription`, bev
 
 Unter Systemeinstellungen > Datenschutz & Sicherheit > Lokales Netzwerk den Zugriff für die App erlauben und den Browser neu starten. Falls nötig, unter macOS 27.2+ den alten Eintrag entfernen und den Zugriff erneut bestätigen. Apple empfiehlt eine Apple-ausgestellte Code-Signatur für zuverlässige Zuordnung dieser Berechtigung. Die bestehende optionale Developer-ID-Signierung und die Integritätsprüfung des Pakets bleiben unverändert. Es wird keine Berechtigung automatisch erteilt, kein Proxy umgangen und kein TLS- oder Chromium-Sicherheitsmechanismus abgeschaltet.
 
-Ein realer Test erfordert die installierte App, gestartet aus Finder, und eine tatsächlich erreichbare LAN-IP außerhalb von Loopback. HTTP und HTTPS getrennt testen, bei selbstsigniertem TLS die explizite Warnung bestätigen. Ein erfolgreicher CLI-/Loopback-Test beweist keine funktionierende macOS-Netzwerkberechtigung. Die konkrete Ursache des gemeldeten Fehlers ist noch nicht bestätigt; Versionsanhebung und Veröffentlichung folgen nach Prüfung.
+Ein realer Test erfordert die installierte App, gestartet aus Finder, und eine tatsächlich erreichbare LAN-IP außerhalb von Loopback. HTTP und HTTPS getrennt testen, bei selbstsigniertem TLS die explizite Warnung bestätigen. Ein erfolgreicher CLI-/Loopback-Test beweist keine funktionierende macOS-Netzwerkberechtigung. Die konkrete Ursache des gemeldeten Fehlers ist noch nicht bestätigt; Der native LAN-Test und die vollständige Release-Prüfung stehen noch aus.
 
 Apple TN3179: https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
