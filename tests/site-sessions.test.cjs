@@ -32,3 +32,35 @@ test('certificate decision is explicit, main-frame only, exact-origin and certif
 test('stale certificate dialog cannot approve a new navigation',async()=>{
  const grp=group(),tab=grp.tabs.get(1);let resolve;const decision=new Promise(r=>resolve=r);const pending=new Promise(reply=>permit({grp,tab,url:'https://www.example.test/',error:'net::ERR_CERT_DATE_INVALID',cert:{fingerprint:'fixture'},isMainFrame:true,win:{isDestroyed:()=>false},dialog:{showMessageBox:()=>decision},de:false,send(){},reply}));tab.scrapeEpoch++;resolve({response:1});assert.equal(await pending,false);assert.equal(grp.unsafeHosts.size,0);
 });
+
+test('certificate approval completes even if a navigating renderer cannot receive UI state',async()=>{
+ const grp=group(),tab=grp.tabs.get(1),win={isDestroyed:()=>false};
+ const args={grp,tab,win,url:'https://www.example.test/',error:'ERR_CERT_AUTHORITY_INVALID',cert:{fingerprint:'fixture'},isMainFrame:true,de:true,dialog:{showMessageBox:async()=>({response:1})},send(){throw Error('renderer unavailable');}};
+ const run=extra=>new Promise(reply=>permit({...args,...extra,reply}));
+ assert.equal(await run(),true);assert.ok(grp.unsafeHosts.has('www.example.test'));assert.ok(!grp.trustedHosts.has('www.example.test'));
+ assert.equal(await run({isMainFrame:false}),true);
+ assert.equal(await run({cert:{fingerprint:'different'},isMainFrame:false}),false);
+});
+test('one native sheet coalesces identical requests, not another tab, origin, or certificate',async()=>{
+ const grp=group(),tab=grp.tabs.get(1),win={isDestroyed:()=>false};
+ let resolve,calls=0;const decision=new Promise(r=>resolve=r);
+ const args={grp,tab,win,url:'https://www.example.test/',error:'net::ERR_CERT_AUTHORITY_INVALID',cert:{fingerprint:'fixture'},isMainFrame:true,de:true,dialog:{showMessageBox(){calls++;return decision;}},send(){}};
+ const run=extra=>new Promise(reply=>permit({...args,...extra,reply}));
+ const a=run(),b=run();
+ assert.equal(await run({cert:{fingerprint:'different'}}),false);
+ assert.equal(await run({url:'https://different.test/'}),false);
+ const other={contents:{...tab.contents,id:2},scrapeEpoch:tab.scrapeEpoch};grp.tabs.set(2,other);
+ assert.equal(await run({tab:other}),false);assert.equal(calls,1);
+ resolve({response:1});assert.deepEqual(await Promise.all([a,b]),[true,true]);
+ assert.equal(other.certKeys,undefined);
+});
+test('native sheet errors, missing frame flag and removed tabs deny and release the pending slot',async()=>{
+ const grp=group(),tab=grp.tabs.get(1),win={isDestroyed:()=>false};
+ const args={grp,tab,win,url:'https://www.example.test/',error:'net::ERR_CERT_DATE_INVALID',cert:{fingerprint:'fixture'},isMainFrame:true,de:true,dialog:{showMessageBox(){throw Error('native dialog unavailable');}},send(){}};
+ const run=extra=>new Promise(reply=>permit({...args,...extra,reply}));
+ assert.equal(await run(),false);assert.equal(await run({isMainFrame:undefined}),false);
+ assert.equal(await run({dialog:{showMessageBox:()=>Promise.reject(Error('native failure'))}}),false);
+ let resolve;const decision=new Promise(r=>resolve=r);
+ const p=run({dialog:{showMessageBox:()=>decision}});grp.tabs.delete(1);resolve({response:1});assert.equal(await p,false);
+ assert.equal(grp.unsafeHosts.size,0);
+});
