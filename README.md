@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.30
+# Privacy Browser 0.6.31
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
@@ -7,7 +7,9 @@
 
 Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
 
-Neu in 0.6.30: [Passwortimport aus Firefox und Chrome (CSV)](docs/Version-0.6.30.md).
+Neu in 0.6.31: [Robustere Zertifikatswarnungen und native Dialoge](docs/Version-0.6.31.md).
+
+Seit 0.6.30: [Passwortimport aus Firefox und Chrome (CSV)](docs/Version-0.6.30.md).
 
 Seit 0.6.29: [Verbesserte mehrstufige und einfache JavaScript-Anmeldungen](docs/Version-0.6.29.md).
 
@@ -106,7 +108,7 @@ Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen 
 Für Linux Mint mit Chromium:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.30-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-0.6.31-Linux-amd64.deb
 privacy-browser
 ```
 
