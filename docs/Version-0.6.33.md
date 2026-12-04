@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.33 (Entwicklung)
+# Privacy Browser 0.6.33
 
 ## macOS: vollständige App-Signaturen
 
@@ -8,6 +8,6 @@ Der native Paketbau signiert die aus dem unveränderten, gepinnten Originalarchi
 
 Die Signaturprüfung kontrolliert die eingebettete Electron.app, die äußere Bundle-ID, gebundene Info.plist und Ressourcen sowie das vollständig expandierte native PKG. Ein Fehler stoppt den Build. Ad-hoc-Signierung ist keine Apple Developer-ID oder Notarisierung und garantiert keine dauerhafte Zuordnung der macOS-Netzwerkberechtigungen.
 
-Native Signierungs- und LAN-Tests stehen noch aus. Nach Installation über Finder starten, gegebenenfalls die lokale Netzwerkberechtigung neu bestätigen, HTTP und HTTPS getrennt testen. Der Signaturmangel ist nachgewiesen; der Zusammenhang mit dem EVA-Verbindungsproblem noch nicht.
+Der Betreiber hat die neue Signierungsroutine an einer Kopie der bestehenden Installation auf macOS erfolgreich getestet; der Zugriff auf die EVA-LAN-IP funktionierte danach wieder. Der native vollständige Installer-Build und die Prüfung des daraus installierten Bundles stehen noch aus. Nach Installation über Finder starten, gegebenenfalls die lokale Netzwerkberechtigung neu bestätigen, HTTP und HTTPS getrennt testen. Der Signaturmangel ist nachgewiesen; der erfolgreiche lokale Test stützt den Zusammenhang mit dem EVA-Verbindungsproblem.
 
 Apple: https://developer.apple.com/library/archive/technotes/tn2206/ und https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
