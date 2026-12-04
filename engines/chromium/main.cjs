@@ -11,6 +11,7 @@ const {protect}=require('./guest.cjs');
 const pdf=require('./pdf-viewer.cjs');
 const {trustedHost}=require('./site-sessions.cjs');
 const {permit}=require('./cert-exceptions.cjs');
+const {macLocalNetworkHint}=require('./local-network.cjs');
 const expected='45.5.0';
 if (process.versions.electron !== expected) throw Error('This build requires Electron '+expected);
 if (process.argv.some(arg => /^--(?:no-sandbox|disable-(?:sandbox|web-security|site-isolation)|single-process|remote-debugging|inspect|ignore-certificate-errors|disable-features|enable-features|user-data-dir|load-extension|log-net-log|ssl-key-log-file|enable-logging|trace-startup)/.test(arg))) throw Error('Unsupported browser switch');
@@ -131,7 +132,7 @@ function openAbout(){
 
 function detachedState(e){
   const t=e.tab,wc=t.contents,hist=wc.isDestroyed()?null:wc.navigationHistory;
-  return {ready:e.ready,url:t.url||'',title:t.title||'',busy:!!t.busy,back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,warning:t.certWarning||'',failed:t.status==='failed',find:e.find.state(t),de:language().code==='de',platform:process.platform};
+  return {ready:e.ready,url:t.url||'',title:t.title||'',busy:!!t.busy,back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,warning:t.certWarning||'',failed:t.status==='failed',localNetworkHint:!!t.downloadIssue?.localNetworkHint,find:e.find.state(t),de:language().code==='de',platform:process.platform};
 }
 function sendDetached(e){
   if(e.closing||e.window.isDestroyed()||e.window.webContents.isDestroyed()||e.tab.contents.isDestroyed())return;
@@ -363,7 +364,7 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
   wc.on('did-finish-load',()=>{if(grp===group&&grp.live&&!wc.isDestroyed())tools.configureTab(t);});
   wc.on('page-title-updated',(_e,title)=>{t.title=title.slice(0,180);if(!t.busy)tools.title(t);send();});
   wc.on('did-start-loading',()=>{t.busy=true;t.status='';send();});wc.on('did-stop-loading',()=>{t.busy=false;tools.title(t);send();if(current()===t)scraper.schedule(t);refreshIcon();});
-  wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){if(current()===t&&scraper.collection)scraper.cancel();t.downloadIssue={...(t.downloadIssue||{}),code};t.status='failed';t.busy=false;send();}});
+  wc.on('did-fail-load',(_e,code,_desc,_url,main)=>{if(main&&code!==-3){if(current()===t&&scraper.collection)scraper.cancel();t.downloadIssue={...(t.downloadIssue||{}),code,localNetworkHint:macLocalNetworkHint(process.platform,_url,code)};t.status='failed';t.busy=false;send();}});
   wc.on('render-process-gone',()=>{t.detached?.find.close();if(pageFind.session?.tab===t)pageFind.close();t.inlinePdf=false;t.pointerGate.clear();t.clipboardGate.clear();if(current()===t)scraper.cancel();tools.clearLoginStep(t);t.status='failed';t.busy=false;send();});
   wc.on('will-attach-webview',e=>e.preventDefault());
   wc.on('will-frame-navigate',(e,info)=>{
