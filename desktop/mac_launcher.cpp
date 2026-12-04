@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The signed upstream Electron.app remains intact inside the product bundle.
+// The hash-pinned upstream Electron runtime is signed during native packaging.
 #include <CommonCrypto/CommonDigest.h>
 #include <mach-o/dyld.h>
 #include <fcntl.h>
