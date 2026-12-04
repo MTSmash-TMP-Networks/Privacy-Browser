@@ -280,7 +280,7 @@ def build_local(output):
     require(sys.platform=='darwin' and platform.machine()=='arm64',
             'Run the local build in a native ARM64 macOS terminal, not Rosetta')
     require(sys.version_info >= (3,11),'Python 3.11 or newer required; 3.12 recommended')
-    for exe in ('git','gh','node','npm','clang++','pkgbuild','pkgutil'):
+    for exe in ('git','gh','node','npm','clang++','pkgbuild','pkgutil','codesign'):
         require(shutil.which(exe), 'Missing build tool: '+exe)
     node=gr.output('node','--version')
     require(re.fullmatch(r'v24\.\d+\.\d+',node),'Node.js 24 required')
@@ -314,7 +314,8 @@ def build_local(output):
             [[sys.executable,'-u','tools/ci_runtime.py',TARGET,'vendor.zip','--unpack','engine']],
             [[sys.executable,'-u','tools/e2e_desktop.py','chromium','engine/Electron.app/Contents/MacOS/Electron']],
             [[sys.executable,'-u','packaging/release.py',TARGET,'vendor.zip','--output','dist']],
-            [['pkgutil','--expand','dist/'+name(version),'expanded']]
+            [['pkgutil','--expand-full','dist/'+name(version),'expanded'],
+             [sys.executable,'packaging/signing.py','--verify-expanded','expanded']]
         ]
         completed=[]
         with log.open('x',encoding='utf-8') as out:
