@@ -143,7 +143,9 @@ jobs:
           test "$(stat -c '%u:%g:%a' unpacked/opt/privacy-browser/chrome-sandbox)" = "0:0:4755"
           xvfb-run -a -s "-screen 0 1280x1024x24" dbus-run-session -- python tools/probe_installed.py unpacked/opt/privacy-browser/PrivacyBrowser
       - if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'macOS')
-        run: pkgutil --expand dist/Privacy-Browser-*-macOS-Apple-Silicon.pkg expanded
+        run: |
+          pkgutil --expand-full dist/Privacy-Browser-*-macOS-Apple-Silicon.pkg expanded
+          python packaging/signing.py --verify-expanded expanded
       - name: Test installed Windows browser and native cleanup helper
         if: (matrix.target != 'darwin-arm64' || inputs.local_arm64 == '' || inputs.local_arm64 == null) && (runner.os == 'Windows')
         shell: pwsh
