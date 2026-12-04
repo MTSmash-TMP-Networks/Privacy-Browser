@@ -60,3 +60,8 @@ test('local file selection and confirmation import into encrypted storage only; 
     await assert.rejects(importPasswords(profile,dialog,null),{message:'locked'});
   }finally{profile.lock();await fs.rm(tmp,{recursive:true,force:true});}
 });
+
+test('Firefox HTTP authentication realms are not imported as form credentials',()=>{
+  const p=parsePasswords('url,username,password,httpRealm\nhttps://a.test,u,p,Restricted\nhttps://b.test,u,p,\n');
+  assert.equal(p.invalid,1);assert.equal(p.entries[0].origin,'https://b.test');
+});
