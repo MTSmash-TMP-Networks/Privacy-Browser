@@ -1,11 +1,13 @@
 # Privacy Browser 0.6.33 (Entwicklung)
 
-## macOS: vollständige App-Signatur
+## macOS: vollständige App-Signaturen
 
-Die bisherige lokale ARM64-Paketierung enthielt ohne Developer-ID lediglich die vom Linker erzeugte Mach-O-Signatur. Eine installierte App meldete `Info.plist=not bound`, `Sealed Resources=none` und scheiterte bei `codesign --verify --deep --strict`. Der native Build signiert jetzt das fertige äußere App-Bundle mit `org.privacybrowser.desktop`: lokal per Ad-hoc-Signatur, bei vorhandener explizit konfigurierter Developer-ID wie bisher mit Hardened Runtime und Zeitstempel. Die unveränderte eingebettete Electron.app wird vorab geprüft und nicht neu signiert. Die ASAR-Integritätsprüfung und TLS-Regeln bleiben unverändert.
+Die Diagnose auf dem Mac zeigt: Das SHA-256-geprüfte Electron-Originalarchiv enthält bereits keine `_CodeSignature/CodeResources`-Dateien. Auch die separat entpackte Electron.app besteht die strikte Signaturprüfung nicht. Es handelt sich nicht um nachgewiesenen Ressourcenverlust bei der PKG-Erstellung. Die äußere Privacy Browser.app war ebenfalls nur linker-signiert.
 
-Die native Paketprüfung expandiert nun den vollständigen PKG-Payload und prüft erneut die App-Signatur einschließlich gebundener Info.plist, Ressourcen und Bundle-ID. Ein fehlerhaftes Bundle lässt die native Prüfung scheitern. Die lokale Build-Übergabe verwendet weiterhin keine privaten Signaturschlüssel. Die Ad-hoc-Signatur ist keine Developer-ID und keine Notarisierung. Apple empfiehlt für zuverlässige lokale Netzwerkberechtigungen über Updates hinweg eine Apple-ausgestellte Identität (TN3179).
+Der native Paketbau signiert die aus dem unveränderten, gepinnten Originalarchiv extrahierten Mach-O-Dateien, Framework-Versionen, eingebetteten Apps und zuletzt das äußere Bundle in dieser Reihenfolge. Symlinks werden nicht verfolgt, Frameworks erhalten keine App-Entitlements. Lokal wird eine Ad-hoc-Signatur eingesetzt; die bestehende optionale Developer-ID-Konfiguration signiert mit Hardened Runtime und Zeitstempel. Vorhandene App-Entitlements werden berücksichtigt; für hardened Electron-App-Code wird die JIT-Berechtigung gesetzt. Es werden keine TLS-, Sandbox- oder Library-Validation-Schutzmechanismen abgeschaltet. Die Quellarchiv-Prüfsumme und der ASAR-Integritätspin bleiben unverändert; die gepackten Mach-O-Dateien ändern sich durch die Signierung erwartungsgemäß.
 
-Native Signierungs- und LAN-Tests stehen noch aus. Nach Installation die App über Finder starten, gegebenenfalls den Eintrag unter Datenschutz & Sicherheit > Lokales Netzwerk entfernen und erneut bestätigen. HTTP und HTTPS zur LAN-IP testen. Nicht allein aus einem erfolgreichen Terminalstart auf korrekte App-Berechtigungen schließen. Die beobachtete fehlerhafte Signatur ist bestätigt; der kausale Zusammenhang mit dem EVA-Verbindungsproblem muss praktisch geprüft werden.
+Die Signaturprüfung kontrolliert die eingebettete Electron.app, die äußere Bundle-ID, gebundene Info.plist und Ressourcen sowie das vollständig expandierte native PKG. Ein Fehler stoppt den Build. Ad-hoc-Signierung ist keine Apple Developer-ID oder Notarisierung und garantiert keine dauerhafte Zuordnung der macOS-Netzwerkberechtigungen.
 
-https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
+Native Signierungs- und LAN-Tests stehen noch aus. Nach Installation über Finder starten, gegebenenfalls die lokale Netzwerkberechtigung neu bestätigen, HTTP und HTTPS getrennt testen. Der Signaturmangel ist nachgewiesen; der Zusammenhang mit dem EVA-Verbindungsproblem noch nicht.
+
+Apple: https://developer.apple.com/library/archive/technotes/tn2206/ und https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy
