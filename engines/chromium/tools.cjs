@@ -4,6 +4,7 @@ const {FileDownloads}=require('./file-downloads.cjs');
 const {normalizeHome,readHome}=require('./homepage.cjs');
 const {analyzeDOM,checkSelector}=require('./html-analysis.cjs');
 const {importBookmarks}=require('./bookmarks.cjs');
+const {importPasswords}=require('./password-import.cjs');
 const {Profile,addVisit,saveLogin,bookmarkId}=require('./profile.cjs');
 const {loginForm,captureLogin}=require('./forms.cjs');
 const {loginDiagnostics}=require('./login-diagnostics.cjs');
@@ -276,7 +277,15 @@ class BrowserTools{
         if(!arg||typeof arg.title!=='string'||!arg.title.trim())throw Error('invalid');
         profile.change(d=>{const b=d.bookmarks.find(x=>x.id===arg.id);if(!b)throw Error('missing');b.title=arg.title.trim().slice(0,240);});
       }else if(action==='tool.removeBookmark')profile.change(d=>{d.bookmarks=d.bookmarks.filter(x=>x.id!==arg);});
-      else if(action==='tool.passwordOption'){
+      else if(action==='tool.importPasswords'){
+        if(!profile.unlocked)throw Error('locked');
+        if(this.importingPasswords)throw Error('unavailable');
+        this.importingPasswords=true;
+        try{
+          const value=await importPasswords(profile,dialog,this.host.window(),{de:arg==='de'});
+          this.host.send();return {ok:true,value};
+        }finally{this.importingPasswords=false;}
+      }else if(action==='tool.passwordOption'){
         if(!arg||!['autoFill','savePrompts'].includes(arg.key)||typeof arg.value!=='boolean')throw Error('invalid');
         profile.change(d=>{d[arg.key]=arg.value;});this.setCapture();
       }else if(action==='tool.removeLogin')profile.change(d=>{d.logins=d.logins.filter(x=>x.id!==arg);});
@@ -315,7 +324,7 @@ class BrowserTools{
       if(['tool.bookmark','tool.renameBookmark','tool.removeBookmark'].includes(action))this.refreshBar();
       this.host.send();return {ok:true};
     }catch(e){
-      const messages=['invalid','locked','phrase','full','form','https','page','missing','source','protected','unavailable'];
+      const messages=['invalid','locked','phrase','full','form','https','page','missing','source','protected','unavailable','csvSize','csvFormat'];
       return {ok:false,error:messages.includes(e.message)?e.message:action==='tool.unlock'||action==='tool.create'?'profile':action==='tool.list'&&arg==='source'?'source':'unavailable'};
     }
   }
