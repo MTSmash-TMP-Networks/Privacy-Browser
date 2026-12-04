@@ -169,8 +169,14 @@ def mac_launch(dest,arch,archive_hash,zig):
           'LSMinimumSystemVersion':upstream.get('LSMinimumSystemVersion','13.0'),'NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication',
           'CFBundleURLTypes':[{'CFBundleURLName':'org.privacybrowser.desktop.web','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','CFBundleURLSchemes':['http','https']}],
           'CFBundleIconFile':'PrivacyBrowser.icns','CFBundleGetInfoString':f'Privacy Browser {V} - {COMPANY}',
-          'NSHumanReadableCopyright':f'{COMPANY} | Programmer: {DEVELOPER}'}
+          'NSHumanReadableCopyright':f'{COMPANY} | Programmer: {DEVELOPER}',
+          'NSLocalNetworkUsageDescription':'Privacy Browser needs local network access to open websites and devices you choose on your local network.'}
     with (dest/'Contents/Info.plist').open('wb') as f:plistlib.dump(meta,f)
+    # The outer app is launched by LaunchServices; leave the pinned, signed
+    # vendor Electron.app and its helpers untouched. Local network access is
+    # still subject to the user's macOS privacy decision.
+    if sys.platform=='darwin':
+        run(['plutil','-lint',dest/'Contents/Info.plist'])
 
 
 def mac_pkg(tree,output,work):
