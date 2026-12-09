@@ -16,7 +16,7 @@ function siteInfo(tab,group){
   if(!u||!group?.live||tab.busy||tab.status==='failed')return null;
   const literal=ipValue(u.hostname),observed=ipValue(tab.docs?.serverIP?.(u.href));
   const ip=observed||literal,host=u.hostname;
-  const local=!!ip&&!publicIP(ip)||!literal&&!domainName(host);
+  const local=!!literal&&!publicIP(literal)||!!ip&&!publicIP(ip)||!literal&&!domainName(host);
   return {host,ip,observed:!!observed,proxy:!!group.route,local,domain:local?'':domainName(host),queryIP:!local&&ip&&publicIP(ip)?ip:''};
 }
 function endpoint(raw){
@@ -77,7 +77,8 @@ function makeLookup(session){
         const file=kind==='domain'?'dns':isIP(value)===4?'ipv4':'ipv6';
         const data=await get('https://data.iana.org/rdap/'+file+'.json'),base=registry(data,kind,value);
         if(!base)return {status:'unsupported'};
-        const candidates=kind==='domain'?value.split('.').slice(0,-1).map((_,i,a)=>value.split('.').slice(i).join('.')).slice(0,8):[value];
+        const labels=value.split('.');
+        const candidates=kind==='domain'?[...new Set([value,...labels.slice(0,-1).map((_,i)=>labels.slice(i).join('.')).slice(-7)])]:[value];
         for(const candidate of candidates){
           const url=new URL(base.href.replace(/\/?$/,'/')+kind+'/'+encodeURIComponent(candidate));
           const result=await get(url.href);
@@ -89,7 +90,7 @@ function makeLookup(session){
     try{
       await selected.ready;
       const [domain,ip]=await Promise.all([query('domain',domainName(info.domain)),query('ip',publicIP(info.queryIP)?info.queryIP:'')]);
-      return alive()?{domain,ip}:null;
+      return selected===current&&grp.live&&valid()?{domain,ip}:null;
     }finally{clearTimeout(timer);clearInterval(check);selected.allowed.clear();}
   }
   return {lookup,reset(){const prev=current;current=null;if(prev){prev.allowed.clear();void prev.ses.closeAllConnections().catch(()=>{});}}};
