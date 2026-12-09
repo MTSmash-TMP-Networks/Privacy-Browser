@@ -12,7 +12,8 @@ const {webURL}=require('./network.cjs');
 const {suggestAddresses}=require('./address-suggestions.cjs');
 const {SiteSessions}=require('./site-sessions.cjs');
 const {Downloads,proposedName}=require('./downloads.cjs');
-const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile']);
+const {siteInfo}=require('./whois.cjs');
+const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile','whois']);
 function historyURL(raw){
   const url=webURL(raw);if(!url)return '';
   for(const key of [...url.searchParams.keys()])if(/^(?:access_token|refresh_token|id_token|password|sessionid|code|state)$/i.test(key))url.searchParams.delete(key);
@@ -226,6 +227,7 @@ class BrowserTools{
   }
   async list(name,tab){
     const d=this.profile.unlocked?this.profile.read():null;
+    if(name==='whois')return siteInfo(tab,this.host.group());
     if(name==='history'){
       const all=new Map([...(d?.history||[]),...this.history].map(x=>[x.id,x]));
       return [...all.values()].sort((a,b)=>b.at-a.at);
@@ -249,6 +251,13 @@ class BrowserTools{
       if(action==='tool.open'){this.show(arg);return {ok:sections.has(arg)};}
       if(action==='tool.close'){this.hide();this.host.close();return {ok:true};}
       if(action==='tool.list')return {ok:true,value:await this.list(arg,tab)};
+      if(action==='tool.whois'){
+        const grp=this.host.group(),info=siteInfo(tab,grp),epoch=tab?.scrapeEpoch;
+        if(this.section!=='whois'||!info||info.local)return {ok:false,error:'unavailable'};
+        const valid=()=>this.section==='whois'&&this.host.current()===tab&&this.host.group()===grp&&tab.scrapeEpoch===epoch&&JSON.stringify(siteInfo(tab,grp))===JSON.stringify(info);
+        const value=await this.host.whois.lookup(info,grp,valid);
+        return valid()&&value?{ok:true,value}:{ok:false,error:'unavailable'};
+      }
       if(action==='tool.analyze')return {ok:true,value:await this.analyze(tab,arg)};
       if(action==='tool.jobs')return {ok:true,value:this.downloads.list()};
       if(action==='tool.fileJobs')return {ok:true,value:{files:this.files.list(),jobs:this.downloads.list()}};
