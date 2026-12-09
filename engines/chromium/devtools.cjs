@@ -13,14 +13,19 @@ function toggleDevTools(tab,group,{inspect=null,notify=()=>{},title='Privacy Bro
   const wc=tab.contents;
   if(inspect!==null&&(!inspect||!Number.isInteger(inspect.x)||!Number.isInteger(inspect.y)||inspect.x<0||inspect.y<0||inspect.x>100000||inspect.y>100000))return false;
   try{
-    if(wc.isDevToolsOpened()&&inspect===null){wc.closeDevTools();return true;}
+    if((wc.isDevToolsOpened()||tab.devtoolsPending)&&inspect===null){tab.devtoolsPending=false;wc.closeDevTools();return true;}
+    if(tab.devtoolsPending)return false;
     // A detached frontend does not compete with the WebContentsView layout
     // of the tab or the chrome. Only explicit native user actions call this.
-    if(!wc.isDevToolsOpened())wc.openDevTools({mode:'detach',activate:true,title});
-    if(!canInspect(tab,group)){if(!wc.isDestroyed())wc.closeDevTools();return false;}
+    if(!wc.isDevToolsOpened()){
+      if([...group.tabs.values()].some(t=>t!==tab&&t.devtoolsPending))return false;
+      tab.devtoolsPending=true;
+      wc.openDevTools({mode:'detach',activate:true,title});
+    }
+    if(!canInspect(tab,group)){tab.devtoolsPending=false;if(!wc.isDestroyed())wc.closeDevTools();return false;}
     if(inspect!==null)wc.inspectElement(inspect.x,inspect.y);
     notify();return true;
-  }catch{return false;}
+  }catch{tab.devtoolsPending=false;return false;}
 }
 function watchProtection(tab,group,onLost){
   const wc=tab.contents;
