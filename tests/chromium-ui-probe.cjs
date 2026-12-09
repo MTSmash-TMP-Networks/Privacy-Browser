@@ -22,7 +22,7 @@ async function assertDevToolsDisabled(wc,label){
   try{
     // getLastWebPreferences does not expose every construction option on
     // every native platform. Test the actual restriction instead.
-    wc.openDevTools({mode:'detach',activate:false});
+    try{wc.openDevTools({mode:'detach',activate:false});}catch(error){report('Disabled DevTools request rejected:',label,error.message);}
     await sleep(200);
     assert.equal(opened,false,label+' emitted devtools-opened');
     assert.equal(wc.isDevToolsOpened(),false,label+' opened DevTools');
