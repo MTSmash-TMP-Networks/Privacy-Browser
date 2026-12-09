@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.36 (Entwicklung)
+# Privacy Browser 0.6.36
 
 ## Einheitliches TMP Networks Corporate Design
 
