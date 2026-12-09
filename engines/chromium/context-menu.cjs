@@ -20,7 +20,7 @@ function imageURL(params){
   }catch{}
   return '';
 }
-function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos,savePage,saveImage,visual}){
+function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos,savePage,saveImage,visual,inspect}){
   const item=(ger,eng,fn,enabled=true)=>({label:de?ger:eng,enabled,click:()=>{if(current()&&!wc.isDestroyed())fn();}});
   const rows=editingItems(params,wc,current,de),link=webURL(params.linkURL),image=imageURL(params);
   function group(items){if(!items.length)return;if(rows.length)rows.push({type:'separator'});rows.push(...items);}
@@ -38,6 +38,7 @@ function pageItems(params,{wc,current,de,clipboard,newTab,bookmark,source,videos
   }
   group([item('Webseite lokal speichern (MHTML) …','Save page locally (MHTML) …',savePage),
     ...(bookmark?[item('Lesezeichen setzen','Bookmark page',bookmark)]:[]),...(source?[item('Seitenquelltext anzeigen','View page source',source)]:[]),...(videos?[item('Videos herunterladen','Download videos',videos)]:[])]);
+  if(inspect)group([item('Element untersuchen','Inspect element',inspect)]);
   return rows;
 }
 async function saveMhtml({wc,win,dialog,current,de}){
