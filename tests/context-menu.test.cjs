@@ -90,3 +90,11 @@ test('cached bytes are read only for the clicked loaded raster resource in the m
   assert.equal(await loadedImage(wc,{frameURL:page},'https://cdn.example.org/unseen.gif',()=>true),null);
   assert.equal(calls.filter(x=>x[0]==='Page.getResourceContent').length,1);
 });
+
+test('inspect element is offered only for the original active webpage',()=>{
+  let active=true,calls=0;const wc={isDestroyed:()=>false};
+  const menu=pageItems({},{wc,current:()=>active,de:true,inspect:()=>calls++});
+  const inspect=menu.find(x=>x.label==='Element untersuchen');assert.ok(inspect);inspect.click();assert.equal(calls,1);
+  active=false;inspect.click();assert.equal(calls,1);
+  assert.ok(!pageItems({},{wc,current:()=>true,de:true}).some(x=>x.label==='Element untersuchen'));
+});
