@@ -13,7 +13,7 @@ const {suggestAddresses}=require('./address-suggestions.cjs');
 const {SiteSessions}=require('./site-sessions.cjs');
 const {Downloads,proposedName}=require('./downloads.cjs');
 const {siteInfo}=require('./whois.cjs');
-const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile','whois']);
+const sections=new Set(['history','bookmarks','passwords','source','analysis','videos','downloads','profile','whois','search']);
 function historyURL(raw){
   const url=webURL(raw);if(!url)return '';
   for(const key of [...url.searchParams.keys()])if(/^(?:access_token|refresh_token|id_token|password|sessionid|code|state)$/i.test(key))url.searchParams.delete(key);

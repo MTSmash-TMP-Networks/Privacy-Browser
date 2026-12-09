@@ -437,5 +437,21 @@ module.exports = function collectPage(visual=false,imagesOnly=false,watchMs=0,pr
     segments.push(s);
   }
   if (html_content.length > 6*1024*1024) return {error:'size'};
-  return {documentURL:here, payload:{url:safeURL(here),html_content,text_content:segments.join(' '),image_urls,video_urls},...(visual?{snapshot:{assets,omitted,...(profileSnapshot?{profile:profileSnapshot}:{})}}:{})};
+  // Additional local search metadata is kept outside the legacy five-field
+  // server payload. Never capture editable values or hidden controls.
+  const indexMeta={title:document.title.slice(0,512),links:[],imageLabels:[]};
+  const linkSeen=new Set(),imageSeen=new Set();
+  for(const a of document.querySelectorAll('a[href]')){
+    if(indexMeta.links.length>=4096)break;
+    if(a.closest('[hidden],input,textarea,select,[contenteditable]:not([contenteditable=false])')||!a.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))continue;
+    const u=safeURL(a.href,true);if(!u||linkSeen.has(u))continue;
+    linkSeen.add(u);indexMeta.links.push({url:u,text:(a.innerText||a.getAttribute('aria-label')||'').trim().slice(0,512)});
+  }
+  for(const img of document.querySelectorAll('img')){
+    if(indexMeta.imageLabels.length>=4096)break;
+    if(img.closest('[hidden],[contenteditable]:not([contenteditable=false])')||!img.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))continue;
+    const u=safeURL(img.currentSrc||img.src,true);if(!u||imageSeen.has(u))continue;
+    imageSeen.add(u);indexMeta.imageLabels.push({url:u,text:(img.alt||img.title||'').trim().slice(0,512)});
+  }
+  return {documentURL:here,indexMeta, payload:{url:safeURL(here),html_content,text_content:segments.join(' '),image_urls,video_urls},...(visual?{snapshot:{assets,omitted,...(profileSnapshot?{profile:profileSnapshot}:{})}}:{})};
 };

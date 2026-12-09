@@ -16,7 +16,7 @@ window.pbTools=(()=>{
     if(refresh && section)await render();return true;
   }
   // Fixed local icon vocabulary. All labels, names and server data remain text.
-  const toolIcons={whois:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c-4 3-4 10 0 13m0-13c4 3 4 10 0 13',history:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 4v4l3 2',bookmarks:'M4 2h8v12l-4-3-4 3z',passwords:'M10.5 2a3.5 3.5 0 1 1-2.8 5.6L3 12.5H1.5V10l5.7-5A3.5 3.5 0 0 1 10.5 2z',source:'M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 2.5l-2 11',analysis:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',downloads:'M8 1.5v8m-3-3 3 3 3-3M2.5 11v2.5h11V11',videos:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 5l5 3-5 3z',profile:'M8 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2.5 14v-1.5c0-2 2-3 5.5-3s5.5 1 5.5 3V14',external:'M9 2h5v5m0-5L7.5 8.5M6 3H2v11h11v-4',trash:'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 7v4m3-4v4',file:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M6 9h4m-4 2.5h4',disc:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 9.7v.6',check:'M3 8l3 3 7-7',cross:'M4 4l8 8M12 4l-8 8',pause:'M5.5 3v10m5-10v10',folder:'M2 4h5l2 2h5v8H2z',info:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4m0-7v.2',play:'M5 3l8 5-8 5z'};
+  const toolIcons={search:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',whois:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c-4 3-4 10 0 13m0-13c4 3 4 10 0 13',history:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 4v4l3 2',bookmarks:'M4 2h8v12l-4-3-4 3z',passwords:'M10.5 2a3.5 3.5 0 1 1-2.8 5.6L3 12.5H1.5V10l5.7-5A3.5 3.5 0 0 1 10.5 2z',source:'M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 2.5l-2 11',analysis:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',downloads:'M8 1.5v8m-3-3 3 3 3-3M2.5 11v2.5h11V11',videos:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 5l5 3-5 3z',profile:'M8 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2.5 14v-1.5c0-2 2-3 5.5-3s5.5 1 5.5 3V14',external:'M9 2h5v5m0-5L7.5 8.5M6 3H2v11h11v-4',trash:'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 7v4m3-4v4',file:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M6 9h4m-4 2.5h4',disc:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 9.7v.6',check:'M3 8l3 3 7-7',cross:'M4 4l8 8M12 4l-8 8',pause:'M5.5 3v10m5-10v10',folder:'M2 4h5l2 2h5v8H2z',info:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4m0-7v.2',play:'M5 3l8 5-8 5z'};
   function symbol(name){
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
     svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
@@ -216,6 +216,80 @@ window.pbTools=(()=>{
     });
     actions.append(lookup,button(tr('TMP WHOIS-Portal öffnen','Open TMP WHOIS portal'),()=>api.run('go','https://ww2.tmp-networks.de/whois')));
   }
+  function localSearchView(initial,box,actions,rev){
+    const active=()=>section==='search'&&version===rev;
+    const call=(op,arg)=>api.run('tool.search.'+op,arg);
+    const err=r=>feedback(r.error==='publication'?tr('Nur freigabefähige HTTPS-Adressen ohne Suchparameter sind erlaubt.','Only eligible HTTPS URLs without query parameters may be published.'):r.error==='storage'?tr('Lokale Suchdatenbank oder Freigabedienst nicht verfügbar.','Local search database or sharing service unavailable.'):note(r.error));
+    const status=el('div',undefined,'analysis-stats'),share=el('section',undefined,'home-config');
+    const form=el('form',undefined,'tmp-search-form'),field=el('input');field.type='search';field.maxLength=512;field.placeholder=tr('Im eigenen Index suchen','Search your own index');field.setAttribute('aria-label',field.placeholder);
+    const kind=el('select');kind.setAttribute('aria-label',tr('Suchbereich','Search category'));
+    for(const [id,d,e] of [['web','Webseiten','Web pages'],['image','Bilder','Images'],['video','Videos','Videos'],['link','Links','Links']]){const n=el('option',tr(d,e));n.value=id;kind.append(n);}
+    const sort=el('select');sort.setAttribute('aria-label',tr('Sortierung','Sort'));
+    for(const [id,d,e] of [['relevance','Relevanz','Relevance'],['newest','Neueste','Newest']]){const n=el('option',tr(d,e));n.value=id;sort.append(n);}
+    const submit=el('button',tr('Suchen','Search'));submit.className='save';submit.type='submit';form.append(field,kind,sort,submit);
+    const results=el('div'),navigation=el('div',undefined,'toolactions'),preview=el('section',undefined,'home-config');preview.hidden=true;
+    box.append(el('p',tr('Dein eigener Suchindex. Nur ausdrücklich erfasste Seiten werden dauerhaft lokal gespeichert. Das Archiv ist unabhängig vom verschlüsselten Passworttresor und nicht verschlüsselt.','Your own search index. Only explicitly captured pages are stored persistently. The archive is separate from the encrypted password vault and is not encrypted.')),status,share,form,results,navigation,preview);
+    let query='',category='web',order='relevance',page=1,request=0,refreshSeq=0;
+    async function refresh(){
+      const seq=++refreshSeq,r=await call('stats');if(active()&&seq===refreshSeq){if(r.ok)drawStats(r.value);else err(r);}
+    }
+    function drawStats(v){
+      status.replaceChildren();
+      for(const [label,value] of [[tr('Webseiten','Pages'),v.pages],[tr('Bildverweise','Image references'),v.images],[tr('Videoverweise','Video references'),v.videos],[tr('Freigegeben','Published'),v.published],[tr('Komprimierte Archive','Compressed archives'),bytes(v.archiveBytes)]]){
+        const c=el('div');c.append(el('strong',value),el('small',label));status.append(c);
+      }
+      share.replaceChildren(el('h2',tr('Suchmaschine veröffentlichen','Publish search engine')),el('p',tr('Nur freigegebene Einträge erscheinen in der externen Suche. Standard: nur dieses Gerät. Alternativ eine private LAN-Adresse wählen. Der Dienst verwendet HTTP; für das Internet einen eigenen HTTPS-Reverse-Proxy verwenden.','Only published entries appear in shared search. Default: this device only. Alternatively choose a private LAN address. The service uses HTTP; use your own HTTPS reverse proxy for internet access.')));
+      if(v.share){
+        const link=el('input');link.value=v.share;link.readOnly=true;link.setAttribute('aria-label',tr('Freigabelink','Share link'));
+        share.append(link,el('small',tr('Geheimer Link: nur mit berechtigten Personen teilen.','Secret link: share with authorized people only.')),button(tr('Dienst stoppen','Stop service'),async()=>{const r=await call('stop');if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));
+      }else{
+        const host=el('select');host.setAttribute('aria-label',tr('Netzwerkschnittstelle','Network interface'));
+        for(const addr of v.interfaces||['127.0.0.1']){const opt=el('option',addr==='127.0.0.1'?tr('Nur dieses Gerät (127.0.0.1)','This device only (127.0.0.1)'):addr+' · LAN');opt.value=addr;host.append(opt);}
+        const port=el('input');port.type='number';port.min='1024';port.max='65535';port.value='8766';port.setAttribute('aria-label',tr('Port','Port'));
+        const options=el('div',undefined,'tmp-search-form');options.append(host,port,button(tr('Freigabedienst starten','Start sharing service'),async()=>{if(!port.checkValidity()){port.reportValidity();return;}const r=await call('start',{host:host.value,port:Number(port.value)});if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));share.append(options);
+      }
+    }
+    async function action(op,id){
+      const r=await call(op,id);if(!active())return;if(!r.ok){err(r);return;}
+      feedback('');preview.hidden=true;await refresh();await load();
+    }
+    async function details(id){
+      const r=await call('detail',id);if(!active())return;
+      if(!r.ok||!r.value){err(r);return;}
+      const p=r.value;preview.replaceChildren(el('h2',p.title),el('small',p.url),el('pre',p.body),button(tr('Schließen','Close'),()=>{preview.hidden=true;preview.replaceChildren();}));preview.hidden=false;
+      if(p.archived)preview.append(button(tr('HTML-Archiv exportieren','Export HTML archive'),()=>action('archive',id)));
+      preview.scrollIntoView({block:'nearest'});
+    }
+    async function load(){
+      const seq=++request;submit.disabled=true;
+      try{
+        const r=await call('search',{query,kind:category,sort:order,page});
+        if(!active()||seq!==request)return;
+        if(!r.ok){err(r);return;}
+        page=r.value.page;results.replaceChildren();navigation.replaceChildren();preview.hidden=true;preview.replaceChildren();
+        for(const row of r.value.rows){
+          const buttons=[];
+          if(category==='web'){
+            buttons.push(button(tr('Offline-Text','Offline text'),()=>details(row.id)));
+            buttons.push(button(row.published?tr('Freigabe zurückziehen','Unpublish'):tr('Freigeben','Publish'),()=>action(row.published?'unpublish':'publish',row.id)));
+            buttons.push(button(tr('Löschen','Delete'),()=>action('remove',row.id)));
+          }else{
+            buttons.push(button(tr('Quellseite im Archiv','Archived source page'),()=>details(row.page_id)));
+          }
+          const item=addRow(row.title||row.url,[row.url,row.summary,row.source,row.updated?new Date(row.updated).toLocaleString():null].filter(Boolean).join('\n'),buttons,()=>api.run('go',row.url));
+          item.classList.add('tmp-search-result');results.append(item);
+        }
+        if(!r.value.rows.length)results.append(el('p',tr('Keine Treffer. Erfasse Seiten über das Scraper-Menü.','No results. Capture pages using the scraper menu.')));
+        if(page>1)navigation.append(button(tr('Zurück','Previous'),()=>{page--;void load();}));
+        navigation.append(el('small',tr('Seite ','Page ')+page));
+        if(r.value.hasNext)navigation.append(button(tr('Weiter','Next'),()=>{page++;void load();}));
+      }catch{if(active()&&seq===request)feedback(tr('Suche nicht verfügbar.','Search unavailable.'));}
+      finally{if(active()&&seq===request)submit.disabled=false;}
+    }
+    form.onsubmit=e=>{e.preventDefault();query=field.value.trim();category=kind.value;order=sort.value;page=1;feedback('');void load();};
+    actions.append(button(tr('Aktualisieren','Refresh'),()=>{void refresh();void load();}));
+    drawStats(initial);void load();
+  }
   async function render(){
     const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
     const actions=$('toolActions'),box=$('toolContent'),locked=s.tools.profile!=='open',creating=s.tools.profile==='none';
@@ -244,6 +318,8 @@ window.pbTools=(()=>{
       check.onchange=()=>act('rememberHistory',check.checked);label.append(check,document.createTextNode(' '+w.remember));
       const keep=el('label'),toggle=el('input');toggle.type='checkbox';toggle.checked=v.rememberSessions;toggle.onchange=()=>act('rememberSessions',toggle.checked);keep.append(toggle,document.createTextNode(lang==='de'?' Website-Anmeldungen verschlüsselt behalten':' Keep website sessions encrypted'));actions.append(label,keep,button(w.lock,()=>act('lock')));box.append(el('p',lang==='de'?'Nach dem Entsperren stehen gespeicherte Website-Cookies wieder zur Verfügung. Bereits offene Seiten bitte neu laden. Neue Identität verwirft diese Anmeldungen.':'After unlocking, saved website cookies are restored. Reload any open pages. A new identity discards those sessions.'));
       homepageForm(v,box,s);
+    }else if(name==='search'){
+      localSearchView(v,box,actions,rev);
     }else if(name==='whois'){
       whoisView(v,box,actions,rev);
     }else if(name==='analysis'){
@@ -312,7 +388,7 @@ window.pbTools=(()=>{
         m.protected?[el('small',w.protected)]:[button(m.kind==='record'?(lang==='de'?'Wiedergabe speichern':'Save playback'):w.download,()=>act('download',m.id))]));
   }
   function init(code){
-    lang=code.split('_')[0];w=window.pbWords(code);w.whois='WHOIS / IP';
+    lang=code.split('_')[0];w=window.pbWords(code);w.whois='WHOIS / IP';w.search=code.startsWith('de')?'Suche':'Search';
     for(const n of document.querySelectorAll('[data-word]'))n.textContent=w[n.dataset.word];
     for(const n of document.querySelectorAll('[data-page]')){n.replaceChildren(symbol(n.dataset.page),document.createTextNode(w[n.dataset.page]));n.onclick=()=>act('open',n.dataset.page,false);}
     $('return').replaceChildren(symbol('external'),document.createTextNode(w.back));

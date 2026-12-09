@@ -65,7 +65,10 @@ const {chromeWords}=require('./chrome-words.cjs');
 const {nativeTheme}=require('electron');
 const {loadIcon}=require('./favicon.cjs');
 const {chooseDefault,externalLinks}=require('./default-browser.cjs');
-const scraper=new Scraper({current,group:()=>group,send},makeTransport(session));
+const {LocalSearch}=require('./integrations/tmp-scraper/local-search.cjs');
+const {publishURL}=require('./integrations/tmp-scraper/local-index.cjs');
+const localSearch=new LocalSearch(path.join(path.dirname(profileDirectory),'Search'));
+const scraper=new Scraper({current,group:()=>group,send,local:localSearch},makeTransport(session));
 const seals={sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,
   webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,devTools:false,spellcheck:false,navigateOnDragDrop:false,safeDialogs:true};
 let win,aboutWindow=null,group=null,selected=null,panel=false,timer=null,rotating=false,serial=Promise.resolve();
@@ -541,6 +544,40 @@ function go(t,url,directChoice=false){
 }
 async function command(action,arg){
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
+  if(action==='tool.list'&&arg==='search'||typeof action==='string'&&action.startsWith('tool.search.')){
+    if(tools.section!=='search'||!panel)return {ok:false,error:'unavailable'};
+    const de=language().code==='de',op=action==='tool.list'?'stats':action.slice('tool.search.'.length);
+    try{
+      if(['stats','search'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
+      if(op==='stop')return {ok:true,value:await localSearch.request('stop')};
+      if(op==='start'){
+        const config=await localSearch.request('stats');
+        const host=arg?.host,port=arg?.port;
+        if(!config.interfaces.includes(host)||!Number.isInteger(port)||port<1024||port>65535)return {ok:false,error:'invalid'};
+        const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Freigegebene Suche starten?':'Start shared search?',detail: (de?'Nur ausdrücklich veröffentlichte Titel, URLs und Textauszüge. Dienst läuft nur während der Browser geöffnet ist. Unverschlüsseltes HTTP: LAN nur in vertrauenswürdigen Netzen; im Internet ausschließlich über einen eigenen HTTPS-Reverse-Proxy.':'Only explicitly published titles, URLs and snippets. The service runs only while the browser is open. Unencrypted HTTP: use LAN only on trusted networks; use your own HTTPS reverse proxy for internet access.')+'\n\n'+host+':'+port,buttons:de?['Abbrechen','Starten']:['Cancel','Start'],defaultId:0,cancelId:0});
+        if(answer.response!==1||tools.section!=='search')return {ok:false,error:'unavailable'};
+        return {ok:true,value:await localSearch.request('start',{host,port})};
+      }
+      if(!Number.isSafeInteger(arg)||arg<1)return {ok:false,error:'invalid'};
+      if(['detail','unpublish'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
+      if(op==='publish'||op==='remove'||op==='archive'){
+        const row=await localSearch.request('detail',arg);
+        if(!row||tools.section!=='search')return {ok:false,error:'missing'};
+        if(op==='archive'){
+          const choice=await dialog.showSaveDialog(win,{title:de?'Offline-Kopie speichern':'Save offline copy',defaultPath:'TMP-Snapshot.html',filters:[{name:'HTML',extensions:['html']}],properties:['showOverwriteConfirmation']});
+          if(choice.canceled||!choice.filePath||tools.section!=='search')return {ok:false,error:'unavailable'};
+          return {ok:true,value:await localSearch.request('archive',{id:arg,file:choice.filePath})};
+        }
+        if(op==='publish'&&!publishURL(row.url))return {ok:false,error:'publication'};
+        const answer=await dialog.showMessageBox(win,{type:'warning',title:'TMP Networks Search',message:op==='publish'?(de?'Diesen Eintrag freigeben?':'Publish this entry?'):(de?'Eintrag und Archiv löschen?':'Delete entry and archive?'),
+          detail:op==='publish'?[row.title,row.url,row.summary,de?'Nur veröffentlichen, wenn diese Angaben öffentlich sein dürfen. Keine HTML-Kopie oder Medien werden freigegeben.':'Publish only if these details may be public. No HTML archive or media is shared.'].join('\n\n'):row.url,
+          buttons:de?['Abbrechen',op==='publish'?'Freigeben':'Löschen']:['Cancel',op==='publish'?'Publish':'Delete'],defaultId:0,cancelId:0});
+        if(answer.response!==1||tools.section!=='search')return {ok:false,error:'unavailable'};
+        return {ok:true,value:await localSearch.request(op,op==='publish'?{id:arg,updated:row.updated}:arg)};
+      }
+      return {ok:false,error:'invalid'};
+    }catch(error){return {ok:false,error:error.message==='publication'?'publication':error.message==='missing'?'missing':'storage'};}
+  }
   if(typeof action==='string'&&action.startsWith('tool.')){
     if(['tool.historyClear','tool.historyDelete'].includes(action)&&group)group.closedTabs.length=0;
     const result=await tools.command(action,arg);
@@ -722,7 +759,7 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
   let closing=false;
   win.on('close',event=>{
     if(closing)return;
-    event.preventDefault();closing=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();
+    event.preventDefault();closing=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();void localSearch.close();
     const old=group;if(old)old.live=false;
     void enqueue(async()=>{let ready=false;try{await tools.rotate(old,{forget:false});ready=!tools.sessionError;}finally{group=null;if(old)for(const t of old.tabs.values())detach(t);if(ready)await updates.launchPending();else if(updates.pending){const file=updates.pending.file;updates.pending=null;await dialog.showMessageBox(win,{type:'warning',message:'Privacy Browser: Website-Anmeldungen konnten nicht gespeichert werden. Update abgebrochen.',detail:file});}win.close();}});
   });

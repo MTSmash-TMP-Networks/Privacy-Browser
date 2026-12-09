@@ -35,12 +35,12 @@ function makeTransport(session) {
   };
 }
 class Scraper {
-  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.detail='';this.stage='';this.payloadBytes=0;}
+  constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.localOrigins=new Set();this.destination='server';this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.detail='';this.stage='';this.payloadBytes=0;}
   active(tab) {return !!tab && this.host.current()===tab && !tab.contents.isDestroyed() && this.host.group()?.live;}
   context(tab=this.host.current()) {if(!this.active(tab))return null;return webURL(tab.contents.getURL());}
   summary() {
     const url=this.context(),c=this.collection;
-    return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),busy:!!this.job||!!c?.flushing,message:this.message,http:this.http,detail:this.detail,stage:this.stage,payloadBytes:this.payloadBytes,profileTemplate:!!c?.profileTemplate,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
+    return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),localAuto:!!url&&this.localOrigins.has(url.origin),destination:this.destination,busy:!!this.job||!!c?.flushing,message:this.message,http:this.http,detail:this.detail,stage:this.stage,payloadBytes:this.payloadBytes,profileTemplate:!!c?.profileTemplate,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
       collecting:!!c,collected:c?.images.size||0,cached:c?.previews.size||0,profilePosts:c?.profileTiles.size||0,previewLimited:!!c?.previewLimited,archiveEmbedded:this.archiveEmbedded,archiveMissing:this.archiveMissing,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy&&!c.navigating&&!c.flushing),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited,snapshotFallback:this.snapshotFallback};
   }
   exportHTML(tab){const e=this.lastExport;return e&&this.active(tab)&&!this.job&&e.tab===tab&&e.group===this.host.group()&&e.epoch===tab.scrapeEpoch&&e.url===this.context(tab)?.href?e.html:'';}
@@ -55,7 +55,7 @@ class Scraper {
   startCollection(tab){
     const url=this.context(tab),group=this.host.group();
     if(!url||tab.busy||this.job||this.collection)return false;
-    this.cancel();this.origins.delete(url.origin);
+    this.cancel();this.origins.delete(url.origin);this.localOrigins.delete(url.origin);
     const c=new ImageCollection(tab,group,url);
     c.responseIndex=new ResponseIndex(tab.contents.debugger);
     this.collection=c;
@@ -101,7 +101,7 @@ class Scraper {
               if(!/^pbprofile-[a-f0-9]{32}$/.test(layout.marker)||!payload.html_content.includes('<div id="'+layout.marker+'"></div>'))throw Error('profile layout');
               const snapshot=await embedAssets(tab.contents,payload.html_content,r.snapshot,current,{limit:8*1024*1024,preview:u=>previewFor(c,u)});
               if(!current())return false;
-              c.profileTemplate={payload:{...payload,html_content:snapshot.html},layout,embedded:snapshot.embedded,missing:snapshot.missing};
+              c.profileTemplate={payload:{...payload,html_content:snapshot.html},indexMeta:r.indexMeta,layout,embedded:snapshot.embedded,missing:snapshot.missing};
               templateAdded=true;
             }
           }catch{/* A later scan or explicit send can try again. */}
@@ -130,22 +130,24 @@ class Scraper {
   notice(message,http=0,detail=''){this.message=message;this.http=http;this.detail=detail;this.host.send();}
   setStage(stage){this.stage=stage;this.host.send();}
   cancel(keepCollection=false){this.generation++;clearTimeout(this.timer);this.timer=null;if(this.job)this.job.abort();this.job=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.detail='';this.stage='';this.payloadBytes=0;if(!keepCollection)this.stopCollection();}
-  reset(){this.cancel();this.origins.clear();this.last=new WeakMap();this.transport.reset();}
+  reset(){this.cancel();this.origins.clear();this.localOrigins.clear();this.last=new WeakMap();this.transport.reset();}
   schedule(tab){
     if (!this.active(tab)) return;
     if(this.collection){this.collectLater(tab,75);return;}
     clearTimeout(this.timer);this.timer=null;
     const url=this.context(tab),epoch=tab?.scrapeEpoch;
-    if(!url || !this.origins.has(url.origin) || tab.busy || this.last.get(tab)===epoch)return;
-    this.timer=setTimeout(()=>{if(this.active(tab)&&tab.scrapeEpoch===epoch&&this.origins.has(url.origin))void this.send(tab,true);},1200);
+    if(!url || !(this.origins.has(url.origin)||this.localOrigins.has(url.origin)) || tab.busy || this.last.get(tab)===epoch)return;
+    this.timer=setTimeout(()=>{if(this.active(tab)&&tab.scrapeEpoch===epoch){const target=this.localOrigins.has(url.origin)?'local':this.origins.has(url.origin)?'server':null;if(target)void this.send(tab,true,false,false,target);}},1200);
   }
-  auto(tab,origin,on){const url=this.context(tab);if(!url||url.origin!==origin||this.collection)return false;
-    if(on)this.origins.add(origin);else {this.origins.delete(origin);this.cancel();}
+  auto(tab,origin,on,target='server'){const url=this.context(tab);if(!url||url.origin!==origin||this.collection||!['local','server'].includes(target)||target==='local'&&!this.host.local)return false;
+    const chosen=target==='local'?this.localOrigins:this.origins,other=target==='local'?this.origins:this.localOrigins;
+    if(on){other.delete(origin);chosen.add(origin);this.last.delete(tab);}else {chosen.delete(origin);this.cancel();}
     this.schedule(tab);this.host.send();return true;
   }
-  async send(tab,automatic=false,visual=false,collected=false){
+  async send(tab,automatic=false,visual=false,collected=false,target='server'){
+    if(!['local','server'].includes(target)||target==='local'&&!this.host.local)return false;
     const url=this.context(tab),group=this.host.group(),epoch=tab?.scrapeEpoch,c=this.collection;
-    if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!this.origins.has(url.origin)||this.last.get(tab)===epoch))return false;
+    if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!(target==='local'?this.localOrigins:this.origins).has(url.origin)||this.last.get(tab)===epoch))return false;
     if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||c.navigating||c.flushing||automatic):!!c)return false;
     // Finish the active observation window (or take one final window) before
     // the compact snapshot. A send racing a scan must not lose its last images.
@@ -160,11 +162,11 @@ class Scraper {
       // scan failure is recoverable if the earlier valid shell is available.
       if(!scanned&&!(this.detail==='scan-size'&&c.profileTemplate)){this.collectLater(tab);this.notice('failed',0,this.detail||'scan');return false;}
     }
-    const generation=this.generation, controller=new AbortController();this.job=controller;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.visual=visual;this.payloadBytes=0;this.stage='snapshot';this.notice('sending');
+    const generation=this.generation, controller=new AbortController();this.job=controller;this.destination=target;this.last.set(tab,epoch);this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.visual=visual;this.payloadBytes=0;this.stage='snapshot';this.notice('sending');
     const current=()=>this.active(tab)&&this.host.group()===group&&this.generation===generation&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href&&!controller.signal.aborted;
     const timeout=setTimeout(()=>controller.abort(),180000);
     try{
-      let p,body;
+      let p,body,indexMeta;
       const wantProfile=collected&&visual&&c.profile&&c.profileTiles.size>0;
       const fallback=()=>{visual=false;this.visual=false;this.snapshotFallback=true;this.embedded=0;this.missing=0;this.archiveEmbedded=0;this.archiveMissing=0;};
       // Keep the existing five-field indexer contract and payload budget.
@@ -172,11 +174,11 @@ class Scraper {
       // failing the entire collection. The menu explicitly reports the fallback.
       for(;;){
         const saved=wantProfile&&c.profileTemplate;
-        const result=saved?{documentURL:url.href,payload:{...saved.payload},snapshot:{profile:saved.layout}}:await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:visual?(wantProfile?PROFILE_SCRIPT:VISUAL_SCRIPT):SCRIPT}]);
+        const result=saved?{documentURL:url.href,payload:{...saved.payload},indexMeta:saved.indexMeta,snapshot:{profile:saved.layout}}:await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:visual?(wantProfile?PROFILE_SCRIPT:VISUAL_SCRIPT):SCRIPT}]);
         if(!current())return false;
         if(result?.error==='size'&&visual&&!wantProfile){fallback();continue;}
         if(result?.error==='sensitive'||result?.error==='size'||result?.error==='page'){if(result.error==='sensitive'&&collected&&this.collection===c)this.stopCollection();this.notice(result.error,0,result.error==='size'?'snapshot-size':result.error==='page'?'snapshot':'');return false;}
-        p=result?.payload;
+        p=result?.payload;indexMeta=result?.indexMeta;
         if(result?.documentURL!==url.href||!p||webURL(p.url)?.origin!==url.origin||typeof p.html_content!=='string'||typeof p.text_content!=='string'||!Array.isArray(p.image_urls)||!Array.isArray(p.video_urls)){this.notice('page',0,'snapshot');return false;}
         if(collected){const merged=c.merge(p.image_urls);p.image_urls=merged.urls;this.limited=merged.limited;}
         if(visual){
@@ -203,12 +205,14 @@ class Scraper {
         }
         break;
       }
-      this.setStage('upload');
-      const status=await this.transport.post(body,group,controller.signal);
+      this.setStage(target==='local'?'index':'upload');
+      // Same sanitized capture pipeline, but no HTTP request at all for local mode.
+      if(target==='local'&&!current())return false;
+      const status=target==='local'?(await this.host.local.request('ingest',{payload:{...p,page_links:indexMeta?.links,image_labels:indexMeta?.imageLabels},title:indexMeta?.title||tab.title}),200):await this.transport.post(body,group,controller.signal);
       if(!current())return false;
       const ok=status>=200&&status<300;this.images=p.image_urls.length;
-      if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':status===413?'size':'failed',status,ok?'':status===413?'server-size':'server');return ok;
-    }catch{if(this.generation===generation)this.notice('failed',0,controller.signal.aborted?'timeout':this.stage==='upload'?'network':this.stage==='layout'?'layout':'snapshot');return false;}
+      if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':status===413?'size':'failed',target==='local'?0:status,ok?'':status===413?'server-size':'server');return ok;
+    }catch(error){if(this.generation===generation)this.notice('failed',0,controller.signal.aborted?'timeout':this.stage==='index'?(error.message==='archive-quota'?'local-quota':'local-storage'):this.stage==='upload'?'network':this.stage==='layout'?'layout':'snapshot');return false;}
     finally{clearTimeout(timeout);if(this.job===controller){this.job=null;this.stage='';if(this.collection===c&&c)this.collectLater(tab);this.host.send();}}
   }
 }
