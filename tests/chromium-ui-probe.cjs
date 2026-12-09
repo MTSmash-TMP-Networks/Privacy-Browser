@@ -603,8 +603,11 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       try{
         // Re-open the actual stored snapshot, without handing HTML to the
         // trusted shell, and use CDP only in this test to inspect its DOM.
+        assert.equal(await gallery.send(galleryTab,false,true,false,'local'),true);
+        assert.equal(payloads.length,before,'visual local capture must never send to server');
+        assert.equal(gallery.summary().visual,true);
         const html=await local.request('archiveHTML',result.rows[0].id);
-        assert.ok(html.includes('photo-d.gif'));
+        assert.ok(html.includes('<style')&&html.includes('Content-Security-Policy'));
         assert.equal(await viewer.open(html,{parent:win}),true);
         assert.ok(viewer.record.url.startsWith('privacy-archive://snapshot/'));
         assert.notEqual(viewer.record.window.webContents.session,win.webContents.session);
