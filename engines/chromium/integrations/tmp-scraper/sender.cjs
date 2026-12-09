@@ -101,7 +101,7 @@ class Scraper {
               if(!/^pbprofile-[a-f0-9]{32}$/.test(layout.marker)||!payload.html_content.includes('<div id="'+layout.marker+'"></div>'))throw Error('profile layout');
               const snapshot=await embedAssets(tab.contents,payload.html_content,r.snapshot,current,{limit:8*1024*1024,preview:u=>previewFor(c,u)});
               if(!current())return false;
-              c.profileTemplate={payload:{...payload,html_content:snapshot.html},layout,embedded:snapshot.embedded,missing:snapshot.missing};
+              c.profileTemplate={payload:{...payload,html_content:snapshot.html},indexMeta:r.indexMeta,layout,embedded:snapshot.embedded,missing:snapshot.missing};
               templateAdded=true;
             }
           }catch{/* A later scan or explicit send can try again. */}
@@ -166,7 +166,7 @@ class Scraper {
     const current=()=>this.active(tab)&&this.host.group()===group&&this.generation===generation&&tab.scrapeEpoch===epoch&&this.context(tab)?.href===url.href&&!controller.signal.aborted;
     const timeout=setTimeout(()=>controller.abort(),180000);
     try{
-      let p,body;
+      let p,body,indexMeta;
       const wantProfile=collected&&visual&&c.profile&&c.profileTiles.size>0;
       const fallback=()=>{visual=false;this.visual=false;this.snapshotFallback=true;this.embedded=0;this.missing=0;this.archiveEmbedded=0;this.archiveMissing=0;};
       // Keep the existing five-field indexer contract and payload budget.
@@ -174,11 +174,11 @@ class Scraper {
       // failing the entire collection. The menu explicitly reports the fallback.
       for(;;){
         const saved=wantProfile&&c.profileTemplate;
-        const result=saved?{documentURL:url.href,payload:{...saved.payload},snapshot:{profile:saved.layout}}:await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:visual?(wantProfile?PROFILE_SCRIPT:VISUAL_SCRIPT):SCRIPT}]);
+        const result=saved?{documentURL:url.href,payload:{...saved.payload},indexMeta:saved.indexMeta,snapshot:{profile:saved.layout}}:await tab.contents.executeJavaScriptInIsolatedWorld(1624,[{code:visual?(wantProfile?PROFILE_SCRIPT:VISUAL_SCRIPT):SCRIPT}]);
         if(!current())return false;
         if(result?.error==='size'&&visual&&!wantProfile){fallback();continue;}
         if(result?.error==='sensitive'||result?.error==='size'||result?.error==='page'){if(result.error==='sensitive'&&collected&&this.collection===c)this.stopCollection();this.notice(result.error,0,result.error==='size'?'snapshot-size':result.error==='page'?'snapshot':'');return false;}
-        p=result?.payload;
+        p=result?.payload;indexMeta=result?.indexMeta;
         if(result?.documentURL!==url.href||!p||webURL(p.url)?.origin!==url.origin||typeof p.html_content!=='string'||typeof p.text_content!=='string'||!Array.isArray(p.image_urls)||!Array.isArray(p.video_urls)){this.notice('page',0,'snapshot');return false;}
         if(collected){const merged=c.merge(p.image_urls);p.image_urls=merged.urls;this.limited=merged.limited;}
         if(visual){
@@ -208,7 +208,7 @@ class Scraper {
       this.setStage(target==='local'?'index':'upload');
       // Same sanitized capture pipeline, but no HTTP request at all for local mode.
       if(target==='local'&&!current())return false;
-      const status=target==='local'?(await this.host.local.request('ingest',{payload:p,title:tab.title}),200):await this.transport.post(body,group,controller.signal);
+      const status=target==='local'?(await this.host.local.request('ingest',{payload:{...p,page_links:indexMeta?.links,image_labels:indexMeta?.imageLabels},title:indexMeta?.title||tab.title}),200):await this.transport.post(body,group,controller.signal);
       if(!current())return false;
       const ok=status>=200&&status<300;this.images=p.image_urls.length;
       if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':status===413?'size':'failed',target==='local'?0:status,ok?'':status===413?'server-size':'server');return ok;
