@@ -55,7 +55,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal((await cmd('tool.open','whois')).ok,true);
   await until(()=>win.webContents.executeJavaScript("document.getElementById('toolTitle').textContent==='WHOIS / IP' && document.getElementById('toolContent').textContent.includes('127.0.0.1')"),'local WHOIS panel');
   assert.equal((await cmd('tool.whois')).ok,false);
-  await cmd('tool.close');
+  assert.equal((await cmd('tool.close')).ok,true);
+  await until(async()=>!(await cmd('snapshot')).panel&&await win.webContents.executeJavaScript("document.getElementById('toolbox').hidden && !document.body.classList.contains('tmp-tools-open')"),'WHOIS panel closed and rendered');
   console.log('PASS local WHOIS/IP panel without external lookups');
   const inputPrefix=url+'fr';
   const hints=await cmd('address.suggest',inputPrefix);
@@ -64,11 +65,26 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   // intentionally coalesced. Wait for the real address field and native
   // focus before entering the prefix; a manual click can still interrupt
   // this interactive regression test.
+  // Closing a native tool panel changes guest visibility and focus. Wait
+  // until the shell has rendered the closing transition and the current
+  // history revision before injecting a single edit.
+  const addressState=()=>win.webContents.executeJavaScript("(()=>{const e=document.getElementById('address'),l=document.getElementById('addressSuggestions');return {value:e.value,start:e.selectionStart,end:e.selectionEnd,focus:document.hasFocus()&&document.activeElement===e,hidden:l.hidden,options:l.children.length,panel:!document.getElementById('toolbox').hidden,revision:e.dataset.revision}})()");
   win.focus();win.webContents.focus();
   await win.webContents.executeJavaScript("document.getElementById('address').focus();true");
-  await until(async()=>win.isFocused()&&win.webContents.isFocused()&&await win.webContents.executeJavaScript("document.hasFocus()&&document.activeElement?.id==='address'&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'address shell focused and current');
+  await until(async()=>{
+    const s=await cmd('snapshot'),a=await addressState();
+    if(s.panel||s.busy||a.panel||a.value!==url+'fresh'||a.revision!==String(s.addressRevision))return false;
+    if(!win.isFocused()||!win.webContents.isFocused()||!a.focus){win.focus();win.webContents.focus();await win.webContents.executeJavaScript("document.getElementById('address').focus();true");return false;}
+    return true;
+  },'address shell focused, panel closed and history revision current');
   await win.webContents.executeJavaScript("(()=>{const e=document.getElementById('address');e.focus();e.value="+JSON.stringify(inputPrefix)+";e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));})()");
-  await until(()=>win.webContents.executeJavaScript("!document.getElementById('addressSuggestions').hidden&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'local autocomplete');
+  try{
+    await until(async()=>{const a=await addressState();return !a.hidden&&a.value===url+'fresh';},'local autocomplete');
+  }catch(error){
+    const s=await cmd('snapshot'),a=await addressState(),h=await cmd('address.suggest',inputPrefix);
+    report('Autocomplete diagnostic:',JSON.stringify({input:a,nativeFocus:win.isFocused(),shellFocus:win.webContents.isFocused(),revision:s.addressRevision,panel:s.panel,busy:s.busy,suggestions:h}));
+    throw error;
+  }
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('address').selectionStart"),inputPrefix.length);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('addressSuggestions').querySelectorAll('[role=option]').length>0"),true);
   await win.webContents.executeJavaScript("document.getElementById('address').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
