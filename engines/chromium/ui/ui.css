@@ -41,8 +41,8 @@ main{max-width:850px;margin:7vh auto;padding:0 24px}h1{font-size:clamp(32px,5vw,
 
 
 /* TMP Networks — shared local library, adapted from the approved UI mockup. */
-body.tmp-tools-open{--tmp-bg:#f3f7fc;--tmp-panel:#ffffff;--tmp-card:#eaf2fa;--tmp-line:#b9cce0;--tmp-ink:#14263a;--tmp-muted:#52677f;--tmp-accent:#087eb7;--tmp-hover:#dceefc;background:var(--tmp-bg)}
-@media(prefers-color-scheme:dark){body.tmp-tools-open{--tmp-bg:#0b111c;--tmp-panel:#151f2e;--tmp-card:#1a283a;--tmp-line:#354961;--tmp-ink:#f1f5fc;--tmp-muted:#b1bfd2;--tmp-accent:#43b7eb;--tmp-hover:#223b50}}
+body.tmp-tools-open{background:var(--tmp-bg)}
+
 body.tmp-tools-open main{max-width:1240px;margin:0 auto;padding:0 30px 48px}
 #toolbox{margin:0;color:var(--tmp-ink);--bg:var(--tmp-bg);--panel:var(--tmp-panel);--ink:var(--tmp-ink);--line:var(--tmp-line);--muted:var(--tmp-muted);--active:var(--tmp-accent);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .tmp-toolbrand{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:18px;min-height:72px;padding:16px 24px;background:linear-gradient(112deg,#101c2b 12%,#0b1828 56%,#123859);border:1px solid #26445e;border-top:0;border-radius:0 0 16px 16px;color:#fff}

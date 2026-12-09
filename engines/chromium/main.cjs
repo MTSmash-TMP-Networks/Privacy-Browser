@@ -120,7 +120,7 @@ function openAbout(){
   const de=language().code==='de';
   const icon=nativeImage.createFromPath(ICON);
   const w=new BrowserWindow({parent:win,modal:true,show:false,title:de?'Über Privacy Browser':'About Privacy Browser',
-    width:650,height:535,minWidth:450,minHeight:400,backgroundColor:'#f3f8fd',autoHideMenuBar:true,icon,
+    width:650,height:535,minWidth:450,minHeight:400,backgroundColor:nativeTheme.shouldUseDarkColors?'#0b111c':'#f3f7fc',autoHideMenuBar:true,icon,
     webPreferences:{...seals,session:win.webContents.session}});
   aboutWindow=w;if(process.platform!=='darwin')w.setMenu(null);
   w.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -691,7 +691,7 @@ Promise.all([app.whenReady(),cleaner]).then(async()=>{
   Menu.setApplicationMenu(null);
   const ui=session.fromPartition(partition(),{cache:false});seal(ui);seal(session.defaultSession);
   session.defaultSession.webRequest.onBeforeRequest({urls:['<all_urls>']},(_d,cb)=>cb({cancel:true}));
-  const assets=new Map([['detached.html','text/html; charset=utf-8'],['detached.js','text/javascript; charset=utf-8'],['detached.css','text/css; charset=utf-8'],['index.html','text/html; charset=utf-8'],['ui.js','text/javascript; charset=utf-8'],['address.js','text/javascript; charset=utf-8'],['ui.css','text/css; charset=utf-8'],['library.js','text/javascript; charset=utf-8'],['words.js','text/javascript; charset=utf-8'],['chrome.js','text/javascript; charset=utf-8'],['chrome.css','text/css; charset=utf-8'],['tmp-scraper.png','image/png'],['privacy-browser.png','image/png'],['tmp-networks-logo.png','image/png'],['about.css','text/css; charset=utf-8'],['about.js','text/javascript; charset=utf-8'],...ABOUT_ROUTES.map(n=>[n,'text/html; charset=utf-8'])]);
+  const assets=new Map([['detached.html','text/html; charset=utf-8'],['detached.js','text/javascript; charset=utf-8'],['detached.css','text/css; charset=utf-8'],['index.html','text/html; charset=utf-8'],['ui.js','text/javascript; charset=utf-8'],['address.js','text/javascript; charset=utf-8'],['ui.css','text/css; charset=utf-8'],['tmp-theme.css','text/css; charset=utf-8'],['library.js','text/javascript; charset=utf-8'],['words.js','text/javascript; charset=utf-8'],['chrome.js','text/javascript; charset=utf-8'],['chrome.css','text/css; charset=utf-8'],['tmp-scraper.png','image/png'],['privacy-browser.png','image/png'],['tmp-networks-logo.png','image/png'],['about.css','text/css; charset=utf-8'],['about.js','text/javascript; charset=utf-8'],...ABOUT_ROUTES.map(n=>[n,'text/html; charset=utf-8'])]);
   const allowed=new Set([...assets.keys()].map(n=>'privacy-ui://shell/'+n));
   ui.protocol.handle('privacy-ui',async req=>{
     if(req.method!=='GET'||!allowed.has(req.url))return new Response(null,{status:404});
@@ -700,11 +700,11 @@ Promise.all([app.whenReady(),cleaner]).then(async()=>{
     return new Response(body,{headers:{'Content-Type':assets.get(name),'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   });
   ui.webRequest.onBeforeRequest({urls:['<all_urls>']},(d,cb)=>cb({cancel:!allowed.has(d.url)&&!(d.resourceType==='image'&&d.url.length<=32800&&/^data:image\/(?:gif|png|x-icon);base64,[A-Za-z0-9+/]+=*$/.test(d.url))}));
-  const overlay=()=>({color:nativeTheme.shouldUseDarkColors?'#2b2a33':'#ffffff',symbolColor:nativeTheme.shouldUseDarkColors?'#fbfbfe':'#15141a',height:27});
+  const overlay=()=>({color:'#101c2b',symbolColor:'#f1f5fc',height:27});
   const icon=nativeImage.createFromPath(ICON);
   if(icon.isEmpty())throw Error('Missing Privacy Browser icon');
   if(process.platform==='darwin')app.dock?.setIcon(icon);
-  win=new BrowserWindow({title:'Privacy Browser',icon,width:1120,height:780,minWidth:560,minHeight:380,backgroundColor:nativeTheme.shouldUseDarkColors?'#1c1b22':'#ffffff',titleBarStyle:'hidden',
+  win=new BrowserWindow({title:'Privacy Browser',icon,width:1120,height:780,minWidth:560,minHeight:380,backgroundColor:nativeTheme.shouldUseDarkColors?'#0b111c':'#f3f7fc',titleBarStyle:'hidden',
     ...(process.platform==='darwin'?{trafficLightPosition:{x:12,y:8}}:{titleBarOverlay:overlay()}),
     webPreferences:{...seals,session:ui,preload:path.join(__dirname,'preload.cjs')}});
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));

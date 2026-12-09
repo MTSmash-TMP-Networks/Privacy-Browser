@@ -41,6 +41,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await win.webContents.executeJavaScript("typeof window.pbAddress?.init"),'function','Internal address.js must load through the sealed UI protocol');
   const cmd=(a,x=null)=>win.webContents.executeJavaScript('window.browserUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
   await until(async()=>(await cmd('snapshot')).tabs.length,'first tab');
+  await until(()=>win.webContents.executeJavaScript("(()=>{const img=document.querySelector('.tmp-home-wordmark'),hero=document.querySelector('.tmp-home-hero'),root=getComputedStyle(document.documentElement);return img?.naturalWidth===1024&&img.naturalHeight===98&&hero.getBoundingClientRect().width>0&&getComputedStyle(hero).backgroundImage.includes('linear-gradient')&&root.getPropertyValue('--bg').trim()===root.getPropertyValue('--tmp-bg').trim()&&getComputedStyle(document.getElementById('caption')).backgroundColor==='rgb(16, 28, 43)'})()"),'TMP shared theme and original home wordmark');
+  console.log('PASS TMP Networks unified browser chrome and home theme');
   fs.writeFileSync(path.join(__dirname,'qa-session.txt'),app.getPath('sessionData'));
   assert.equal(await cmd('about'),true);
   const about=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&/privacy-ui:\/\/shell\/about-(de|en)\.html$/.test(w.webContents.getURL())&&!w.webContents.isLoading()),'branded about dialog');
@@ -48,7 +50,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.ok(!prefs.preload);
   await assertDevToolsDisabled(about.webContents,'About window');
   assert.equal(await about.webContents.executeJavaScript("document.body.innerText.includes('TMP-SYSTEM-SERVICE GmbH') && document.body.innerText.includes('Marek Templin') && document.body.innerText.includes("+JSON.stringify(app.getVersion())+")"),true);
-  await until(()=>about.webContents.executeJavaScript("document.querySelector('#brand-icon').naturalWidth===512"),'local branding icon');
+  await until(()=>about.webContents.executeJavaScript("document.querySelector('#brand-icon').naturalWidth===512 && document.querySelector('.tmp-about-logo').naturalWidth===1024 && !!getComputedStyle(document.documentElement).getPropertyValue('--tmp-bg').trim()"),'local branding icon and shared TMP theme');
   assert.equal(await cmd('about'),true);
   assert.equal(BrowserWindow.getAllWindows().filter(w=>/\/about-(de|en)\.html$/.test(w.webContents.getURL())).length,1);
   await about.webContents.executeJavaScript("document.querySelector('#close-about').click()",true).catch(e=>{if(!about.isDestroyed())throw e;});
@@ -187,6 +189,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     await win.webContents.executeJavaScript("window.qaEndDrag?.();true");
     const dc=(a,x=null)=>child.webContents.executeJavaScript('window.detachedUI.run('+JSON.stringify(a)+','+JSON.stringify(x)+')');
     assert.equal((await dc('snapshot')).url,oldURL);
+    await until(()=>child.webContents.executeJavaScript("document.querySelector('.tmp-detached-brand img').naturalWidth===1024 && !!getComputedStyle(document.documentElement).getPropertyValue('--tmp-accent').trim()"),'detached TMP theme and local wordmark');
     assert.equal((await cmd('snapshot')).tabs.length,count-1);
     assert.equal(first.session,oldSession);assert.equal(first.getURL(),oldURL);assert.equal(await first.executeJavaScript('window.qaDetachedMarker'),'same-live-page');
     assert.ok(child.contentView.children.some(v=>v.webContents?.id===id));
@@ -663,6 +666,9 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const guarded=await cmd('snapshot');assert.equal(guarded.networkGate,true);assert.equal(guarded.protectionPhase,'ready');
   assert.equal(guarded.selected,blockedTab.id);
   console.log('PASS native Chromium developer tools, protected CDP session, sandbox and close');
+  assert.equal(await cmd('panel'),true);
+  await until(()=>win.webContents.executeJavaScript("(()=>{const d=document.getElementById('dashboard'),m=d.querySelector('.metric'),img=d.querySelector('.tmp-brand-logo');return !d.hidden&&img.naturalWidth===1024&&m&&parseFloat(getComputedStyle(m).borderTopLeftRadius)>=10&&getComputedStyle(d.querySelector('details')).backgroundColor===getComputedStyle(m).backgroundColor})()"),'TMP dashboard settings and metric cards');
+  console.log('PASS shared TMP Networks design on dashboard, tools, About and detached windows');
   app.quit();
 })().catch(e=>{console.error(e);app.exit(1);});
 

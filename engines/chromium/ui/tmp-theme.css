@@ -1,0 +1,95 @@
+/* TMP Networks local design system. Shared by the trusted browser UI only.
+   Existing approved library colors and original wordmark; no remote assets. */
+:root{
+  --tmp-bg:#f3f7fc;--tmp-panel:#ffffff;--tmp-card:#eaf2fa;--tmp-line:#b9cce0;
+  --tmp-ink:#14263a;--tmp-muted:#52677f;--tmp-accent:#0870a6;--tmp-hover:#dceefc;
+  --tmp-on-accent:#ffffff;--tmp-header:#101c2b;--tmp-header-ink:#f1f5fc;
+  --tmp-header-hover:#29425a;--tmp-brand-gradient:linear-gradient(112deg,#101c2b 12%,#0b1828 56%,#123859);
+  --tmp-shadow:0 6px 24px #12385912;--tmp-danger:#a32620;
+  --bg:var(--tmp-bg);--panel:var(--tmp-panel);--ink:var(--tmp-ink);--muted:var(--tmp-muted);
+  --line:var(--tmp-line);--active:var(--tmp-accent);--bar:var(--tmp-panel);--url:var(--tmp-card);
+  --hover:var(--tmp-hover);--sel:var(--tmp-card);--selected:var(--tmp-accent);
+  --tab-shadow:#12385920;--icon:var(--tmp-ink);
+  color:var(--tmp-ink);background:var(--tmp-bg);color-scheme:light;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --tmp-bg:#0b111c;--tmp-panel:#151f2e;--tmp-card:#1a283a;--tmp-line:#354961;
+    --tmp-ink:#f1f5fc;--tmp-muted:#b1bfd2;--tmp-accent:#43b7eb;--tmp-hover:#223b50;
+    --tmp-on-accent:#0b1828;--tmp-shadow:0 6px 24px #0004;--tmp-danger:#ffb4ad;
+    --tab-shadow:#0004;color-scheme:dark;
+  }
+}
+body{accent-color:var(--tmp-accent)}
+/* Persistent, compact native browser chrome. No change to guest bounds or
+   reserved OS window controls; the resize observer still owns chrome height. */
+#caption{background:var(--tmp-header);color:var(--tmp-header-ink)}
+#caption button:hover:not(:disabled),#caption button[aria-expanded=true]{background:var(--tmp-header-hover)}
+#caption button:focus-visible{outline-color:#74defb}
+#caption .tmp-caption-logo{display:block;width:116px;height:auto;max-height:17px;object-fit:contain;flex:none;margin-inline-end:7px;pointer-events:none}
+@media(max-width:850px){#caption .tmp-caption-logo{display:none}}
+#tabbar{background:var(--tmp-panel)}
+#tabs .tab{border-radius:8px 8px 5px 5px}
+#tabs .tab.active{border-color:var(--tmp-line);box-shadow:inset 0 -2px var(--tmp-accent),0 1px 3px var(--tab-shadow)}
+#tabs .tab.active .tabLabel{font-weight:650}
+#addressForm{border-color:var(--tmp-line);border-radius:8px}
+#addressForm:focus-within{border-color:var(--tmp-accent)}
+#addressSuggestions{border-radius:10px;box-shadow:var(--tmp-shadow)}
+#browserChrome #loginPromptSave,#homeSearchButton,.save,#toolbox button.save{
+  color:var(--tmp-on-accent);background:var(--tmp-accent);font-weight:650
+}
+#browserChrome #loginPromptSave:hover:not(:disabled),#homeSearchButton:hover,.save:hover,#toolbox button.save:hover:not(:disabled){
+  background:var(--tmp-hover);color:var(--tmp-ink);outline:1px solid var(--tmp-accent)
+}
+#certificateWarning{color:var(--tmp-danger)}
+#whoisIP{color:var(--tmp-muted);font-variant-numeric:tabular-nums}
+/* The same brand band used by the approved library now appears on Home
+   and the privacy/settings dashboard as well. */
+.tmp-toolbrand{background:var(--tmp-brand-gradient)}
+#home{margin:clamp(20px,7vh,64px) auto 28px;max-width:820px}
+.tmp-home-hero{position:relative;isolation:isolate;overflow:hidden;padding:32px 20px 29px;
+  background:var(--tmp-brand-gradient);color:var(--tmp-header-ink);
+  border:1px solid #26445e;border-radius:20px;box-shadow:var(--tmp-shadow)}
+.tmp-home-hero::after{content:"";position:absolute;z-index:-1;pointer-events:none;right:-20%;top:-85%;
+  width:90%;height:150%;border:28px solid #1d6fa345;border-radius:50%;transform:rotate(-18deg)}
+.tmp-home-hero .tmp-home-wordmark{display:block;width:clamp(160px,35vw,300px);max-width:90%;height:auto;margin:0 auto 25px}
+#homeLogo{width:80px;height:80px;border-radius:16px;filter:drop-shadow(0 5px 10px #0005)}
+#home .tmp-home-hero h1{color:#f1f5fc;font-size:clamp(30px,5vw,43px);font-weight:750;margin:12px 0 8px}
+#home .tmp-home-hero p{color:#d1dfef;margin:0}
+#homeSearchForm{margin:22px auto 0;border-radius:10px;box-shadow:var(--tmp-shadow)}
+#homeSearchButton{border-radius:7px}
+.home-favorite{border-radius:12px;box-shadow:0 2px 6px #12385909}
+.home-favorite:hover,#homeSettings:hover,#homeUnlock:hover,#openCustomHome:hover{background:var(--tmp-hover);border-color:var(--tmp-accent)}
+#dashboard{max-width:1120px;margin:auto}
+#dashboard .tmp-toolbrand{margin-bottom:26px}
+#dashboard h1{font-size:clamp(28px,4vw,40px);font-weight:760}
+#dashboard #metrics{gap:9px;padding:0;border:0;background:transparent}
+#dashboard .metric{background:var(--tmp-panel);border:1px solid var(--tmp-line);border-radius:12px;box-shadow:0 2px 6px #12385909}
+#dashboard .metric strong{color:var(--tmp-accent);font-variant-numeric:tabular-nums}
+#dashboard details{background:var(--tmp-panel);border:1px solid var(--tmp-line);border-radius:12px;padding:16px 18px;margin:12px 0}
+#dashboard summary{color:var(--tmp-ink)}
+#dashboard #settings label span{font-size:14px;font-weight:650}
+#dashboard #settings textarea,#dashboard #settings select,#dashboard #find{background:var(--tmp-bg);border-radius:8px;border-color:var(--tmp-line)}
+#dashboard #findForm button,#dashboard #applyReset{border:1px solid var(--tmp-line);background:var(--tmp-card)}
+#dashboard #findForm button:hover,#dashboard #applyReset:hover{background:var(--tmp-hover);border-color:var(--tmp-accent)}
+/* Standalone detached tabs and local About window use the same palette. */
+html.tmp-detached #bar{background:var(--tmp-panel);border-color:var(--tmp-line)}
+html.tmp-detached input,html.tmp-detached button{border-color:var(--tmp-line)}
+html.tmp-detached #address,html.tmp-detached #query{background:var(--tmp-card)}
+html.tmp-detached button:hover:not(:disabled){background:var(--tmp-hover)}
+html.tmp-detached button[aria-pressed=true]{background:var(--tmp-card);border-color:var(--tmp-accent);color:var(--tmp-accent)}
+html.tmp-detached #warning{color:var(--tmp-danger)}
+html.tmp-detached .loadSpinner{border-color:var(--tmp-line);border-top-color:var(--tmp-accent);border-inline-start-color:var(--tmp-accent)}
+html.tmp-detached .tmp-detached-brand{display:flex;align-items:center;padding:5px 7px;margin:-6px -6px 6px;background:var(--tmp-brand-gradient);color:var(--tmp-header-ink);gap:10px;font-size:11px}
+html.tmp-detached .tmp-detached-brand img{width:118px;height:auto;display:block}
+html.tmp-detached #navigation{height:auto;min-height:32px;padding:0;background:transparent;flex-wrap:wrap}
+html.tmp-detached #navigation #address{flex:1 1 100px}
+html.tmp-about .hero{background:var(--tmp-brand-gradient)}
+html.tmp-about main{background:var(--tmp-bg)}
+html.tmp-about .credits{background:var(--tmp-panel);border-color:var(--tmp-line);box-shadow:var(--tmp-shadow)}
+html.tmp-about .credits div+div{border-color:var(--tmp-line)}
+html.tmp-about dt,html.tmp-about .runtime,html.tmp-about footer span{color:var(--tmp-muted)}
+html.tmp-about button{background:var(--tmp-accent);color:var(--tmp-on-accent);border-color:var(--tmp-accent)}
+html.tmp-about button:hover{background:var(--tmp-hover);color:var(--tmp-ink)}
+html.tmp-about .tmp-about-logo{display:block;width:clamp(130px,35vw,225px);max-width:100%;height:auto;margin:0 0 12px;filter:none}
+@media(max-width:520px){.tmp-home-hero{padding:24px 12px}.tmp-home-hero .tmp-home-wordmark{margin-bottom:18px}}
