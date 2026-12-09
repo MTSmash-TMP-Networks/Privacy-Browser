@@ -580,6 +580,21 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
     assert.deepEqual(payloads[0].image_urls.slice().sort(),['photo-a.gif','photo-b.gif','photo-bg.gif','photo-c-large.gif','photo-d.gif'].map(p=>url+p).sort());
     assert.ok(!JSON.stringify(payloads[0]).includes('omit-secret'));
     assert.ok(!payloads[0].html_content.includes('photo-a.gif'));
+    const {LocalSearch}=require('./integrations/tmp-scraper/local-search.cjs');
+    const localDir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pb-local-search-probe-'));
+    const local=new LocalSearch(localDir);
+    try{
+      gallery.host.local=local;
+      const before=payloads.length;
+      assert.equal(await gallery.send(galleryTab,false,false,false,'local'),true);
+      assert.equal(payloads.length,before,'local index must never send to server');
+      assert.equal(gallery.summary().destination,'local');
+      const result=await local.request('search',{query:'',kind:'web'});
+      assert.equal(result.rows.length,1);assert.equal(result.rows[0].url,url+'scraper-collection');
+      assert.ok((await local.request('stats')).images>0);
+      assert.equal((await local.request('stats')).published,0);
+      console.log('PASS native local scraper capture, SQLite FTS5 worker and no server transfer');
+    }finally{await local.close();fs.rmSync(localDir,{recursive:true,force:true});delete gallery.host.local;}
     // A synthetic Instagram origin tests the actual isolated-world collector
     // without visiting Instagram or forwarding any network requests.
     const source=require('./integrations/tmp-scraper/collect.cjs').toString();
@@ -669,6 +684,12 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('panel'),true);
   await until(()=>win.webContents.executeJavaScript("(()=>{const d=document.getElementById('dashboard'),m=d.querySelector('.metric'),img=d.querySelector('.tmp-brand-logo');return !d.hidden&&img.naturalWidth===1024&&m&&parseFloat(getComputedStyle(m).borderTopLeftRadius)>=10&&getComputedStyle(d.querySelector('details')).backgroundColor===getComputedStyle(m).backgroundColor})()"),'TMP dashboard settings and metric cards');
   console.log('PASS shared TMP Networks design on dashboard, tools, About and detached windows');
+  assert.equal((await cmd('tool.open','search')).ok,true);
+  await until(()=>win.webContents.executeJavaScript("document.querySelector('[data-page=search]').getAttribute('aria-current')==='page' && !!document.querySelector('.tmp-search-form input[type=search]') && !!document.querySelector('.tmp-search-form select')"),'personal search UI');
+  assert.equal((await cmd('tool.search.stats')).ok,true);
+  assert.equal((await cmd('tool.close')).ok,true);
+  assert.equal((await cmd('tool.search.stats')).ok,false,'search IPC restricted to open trusted search panel');
+  console.log('PASS native TMP personal search interface and scoped IPC');
   app.quit();
 })().catch(e=>{console.error(e);app.exit(1);});
 
