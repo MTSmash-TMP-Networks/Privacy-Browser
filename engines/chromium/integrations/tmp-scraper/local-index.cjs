@@ -82,6 +82,7 @@ function openIndex(directory){
   function search({query='',kind='web',page=1,sort='relevance'}={},published=false){
     const q=tokens(query),limit=25;
     page=Number.isSafeInteger(page)?Math.max(1,Math.min(400,page)):1;
+    if(typeof query==='string'&&query.trim()&&!q)return {rows:[],hasNext:false,page};
     const offset=(page-1)*limit;
     const order=sort==='newest'?'updated DESC,id DESC':q?'rank ASC,id DESC':'updated DESC,id DESC';
     let rows;
