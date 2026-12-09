@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.38 (Entwicklung)
+# Privacy Browser 0.6.38
 
 ## Visueller Offline-Betrachter für TMP Networks Search
 
