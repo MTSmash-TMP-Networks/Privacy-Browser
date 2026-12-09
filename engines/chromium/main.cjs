@@ -285,7 +285,9 @@ async function startGroup(){
 function detach(t){
   if(!t)return;
   t.closing=true;
-  if(!t.contents.isDestroyed()&&t.contents.isDevToolsOpened())t.contents.closeDevTools();
+  clearTimeout(t.devtoolsTimer);
+  if(!t.contents.isDestroyed()&&(t.contents.isDevToolsOpened()||t.devtoolsPending))t.contents.closeDevTools();
+  t.devtoolsPending=false;
   if(t.detached)disposeDetached(t.detached);else if(win&&!win.isDestroyed())win.contentView.removeChildView(t.view);
   if(!t.contents.isDestroyed())t.contents.close({waitForBeforeUnload:false});
 }
@@ -314,7 +316,16 @@ function pageDevTools(t,inspect=null){
   if(t.detached&&!validDetached(t.detached)||!t.detached&&current()!==t)return false;
   if(!t.detached&&panel){pageFind.close();panel=false;tools.hide();layout();}
   releasePointerLock(t);t.clipboardGate.clear();
-  return toggleDevTools(t,group,{inspect,notify:send});
+  const ok=toggleDevTools(t,group,{inspect,notify:send});
+  clearTimeout(t.devtoolsTimer);
+  if(t.devtoolsPending){
+    t.devtoolsTimer=setTimeout(()=>{
+      if(!t.devtoolsPending||t.contents.isDestroyed())return;
+      t.devtoolsPending=false;t.contents.closeDevTools();send();
+      console.error('Privacy Browser: local DevTools frontend failed to finish loading');
+    },15000);t.devtoolsTimer.unref?.();
+  }
+  return ok;
 }
 function protectionLost(t,grp){
   const wc=t.contents;
@@ -329,7 +340,7 @@ function protectionLost(t,grp){
     if(grp!==group||!grp.live||t.closing||wc.isDestroyed()||grp.tabs.get(wc.id)!==t||!win||win.isDestroyed())return;
     console.error('Privacy Browser: internal protection debugger detached; closing affected tab');
     const owner=tabWindow(t);
-    if(wc.isDevToolsOpened())wc.closeDevTools();
+    if(wc.isDevToolsOpened()||t.devtoolsPending)wc.closeDevTools();
     if(!t.detached&&mainKeys(grp).length===1)await makeTab();
     if(grp!==group||wc.isDestroyed())return;
     detach(t);
@@ -356,7 +367,8 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
   t.networkReady.catch(()=>{});
   const nativeId=wc.id;t.docs=new Documents(wc,()=>tools.downloads.cancelTab(t));
   watchProtection(t,grp,()=>protectionLost(t,grp));
-  for(const name of ['devtools-opened','devtools-closed'])wc.on(name,()=>{if(grp===group&&grp.live&&!wc.isDestroyed())send();});
+  for(const name of ['devtools-opened','devtools-closed'])wc.on(name,()=>{t.devtoolsPending=false;clearTimeout(t.devtoolsTimer);if(grp===group&&grp.live&&!wc.isDestroyed())send();});
+  wc.once('destroyed',()=>{t.devtoolsPending=false;clearTimeout(t.devtoolsTimer);});
   wc.on('dom-ready',()=>tools.configureTab(t));
   wc.on('found-in-page',(_event,result)=>{if(t.detached){if(t.detached.find.result(t,result))sendDetached(t.detached);}else if(current()===t&&pageFind.result(t,result))send();});
   grp.tabs.set(wc.id,t);win.contentView.addChildView(view);wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
