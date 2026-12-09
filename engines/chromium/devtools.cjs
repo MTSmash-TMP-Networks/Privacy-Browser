@@ -14,7 +14,7 @@ function toggleDevTools(tab,group,{inspect=null,notify=()=>{},title='Privacy Bro
   if(inspect!==null&&(!inspect||!Number.isInteger(inspect.x)||!Number.isInteger(inspect.y)||inspect.x<0||inspect.y<0||inspect.x>100000||inspect.y>100000))return false;
   try{
     if((wc.isDevToolsOpened()||tab.devtoolsPending)&&inspect===null){tab.devtoolsPending=false;wc.closeDevTools();return true;}
-    if(tab.devtoolsPending)return false;
+    if(tab.devtoolsPending&&!wc.isDevToolsOpened())return false;
     // A detached frontend does not compete with the WebContentsView layout
     // of the tab or the chrome. Only explicit native user actions call this.
     if(!wc.isDevToolsOpened()){
