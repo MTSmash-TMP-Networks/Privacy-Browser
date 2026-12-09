@@ -5,6 +5,7 @@ const {safeName}=require('./file-downloads.cjs');
 const {mayWriteClipboard}=require('./clipboard-policy.cjs');
 const {mayLockPointer}=require('./pointer-lock-policy.cjs');
 const pdf=require('./pdf-viewer.cjs');
+const {frontendPolicy}=require('./devtools-network.cjs');
 function webURL(raw) {
   if (typeof raw !== 'string' || raw.length > 8192 || /[\u0000-\u0020\\]/.test(raw)) return null;
   try {
@@ -188,7 +189,7 @@ const types={mainFrame:'main_frame',subFrame:'sub_frame',script:'script',image:'
   font:'font',xhr:'xmlhttprequest',ping:'ping',cspReport:'csp_report',media:'media',webSocket:'websocket',
   object:'object',other:'other'};
 function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=>{}) {
-  const all={urls:['<all_urls>']},owners=requestOwners(owner);
+  const all={urls:['<all_urls>']},owners=requestOwners(owner),developer=frontendPolicy(owner);
   const tabFor=owners.tab;
   const signal=()=>{try{notify();}catch{}};
   seal(s,id=>owner.live&&owner.tabs.has(id)&&!owner.tabs.get(id).setupFailed,onDownload,(item,wc)=>{
@@ -245,6 +246,8 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
   }
   function before(d,done){
     try{
+      const dev=developer.decision(d);
+      if(dev!==null)return done({cancel:!dev});
       if(local(d))return done({});
       const c=context(d);
       const cfg=config(), reason=c?adapter.decide(c,cfg):'context';
@@ -270,6 +273,8 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     }catch{owners.finish(d);done({cancel:true});}
   });
   function revise(d,dir) {
+    const dev=developer.decision(d,true);
+    if(dev!==null)return dev?{}:{cancel:true};
     if(local(d))return {};
     const c=context(d,true);if(!c){increment('context');issue(d,'context');owners.finish(d);return {cancel:true};}
     const response=dir==='response',key=response?'responseHeaders':'requestHeaders';
@@ -289,7 +294,7 @@ function bindNetwork(s,owner,adapter,config,increment,onDownload=null,notify=()=
     try{trace(d,'http',d.url,{http:d.statusCode,content:responseKind(d.responseHeaders)});cb(revise(d,'response'));}catch{issue(d,'context');owners.finish(d);cb({cancel:true});}
   });
   s.webRequest.onBeforeRedirect?.(all,d=>{trace(d,'redirect',d.redirectURL,{http:d.statusCode});owners.redirect(d);});
-  s.webRequest.onCompleted?.(all,d=>{trace(d,'complete',d.url,{http:d.statusCode});owners.finish(d);});
-  s.webRequest.onErrorOccurred?.(all,d=>{trace(d,'network-error',d.url,{error:d.error});owners.finish(d);});
+  s.webRequest.onCompleted?.(all,d=>{trace(d,'complete',d.url,{http:d.statusCode});owners.finish(d);developer.forget(d.id);});
+  s.webRequest.onErrorOccurred?.(all,d=>{trace(d,'network-error',d.url,{error:d.error});owners.finish(d);developer.forget(d.id);});
 }
 module.exports={webURL,address,routes,seal,bindNetwork,publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip,requestOwners,responseKind,partition:()=>'pb-'+randomUUID()};
