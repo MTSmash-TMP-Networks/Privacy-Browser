@@ -10,7 +10,7 @@ test('standard browser keyboard commands including hard reload and tab selection
     ['Tab',{control:true},'tabCycle',1],['Tab',{control:true,shift:true},'tabCycle',-1],['PageUp',{control:true},'tabCycle',-1],
     ['9',{control:true},'tabNumber',9],['T',{control:true,shift:true},'reopenTab'],['f',{control:true},'findOpen'],
     ['F3',{shift:true},'findStep',-1],['s',{control:true},'savePage'],['j',{control:true},'tool.open','downloads'],
-    ['b',{control:true,shift:true},'toggleBookmarks'],['F11',{},'fullScreen']
+    ['b',{control:true,shift:true},'toggleBookmarks'],['F11',{},'fullScreen'],['F12',{},'devtools'],['i',{control:true,shift:true},'devtools']
   ])assert.deepEqual(key(k,m),{action:a,arg,execute:true},k);
   assert.equal(key('Escape',{},'linux',{busy:true}).action,'stop');
   assert.equal(key('Escape',{},'linux',{busy:true,findOpen:true}).action,'findClose');
@@ -23,7 +23,10 @@ test('macOS uses Command while preserving Ctrl+Tab, IME, AltGr and native editin
   assert.equal(key('h',{meta:true,shift:true},'darwin').arg,'history');
   assert.equal(key('ArrowRight',{meta:true,alt:true},'darwin').arg,1);
   assert.equal(key('Tab',{control:true},'darwin').action,'tabCycle');
-  for(const [k,m] of [['w',{}],['r',{control:true,alt:true}],['a',{control:true}],['c',{control:true}],['v',{control:true}],['F5',{isComposing:true}],['F5',{type:'keyUp'}],['F12',{}],['F5',{alt:true}],[ 't',{control:true,meta:true}]])assert.equal(key(k,m),null,k);
+  for(const [k,m] of [['w',{}],['r',{control:true,alt:true}],['a',{control:true}],['c',{control:true}],['v',{control:true}],['F5',{isComposing:true}],['F5',{type:'keyUp'}],['F12',{alt:true}],['F5',{alt:true}],[ 't',{control:true,meta:true}]])assert.equal(key(k,m),null,k);
+  assert.equal(key('F12',{},'darwin').action,'devtools');
+  assert.equal(key('i',{meta:true,alt:true},'darwin').action,'devtools');
+  assert.equal(key('F12',{isAutoRepeat:true}).execute,false);
   assert.equal(key('t',{control:true,isAutoRepeat:true}).execute,false);
   assert.equal(key('+',{control:true,isAutoRepeat:true}).execute,true);
   assert.ok(shortcutRows(true,'linux').some(r=>r[1].includes('F5')));

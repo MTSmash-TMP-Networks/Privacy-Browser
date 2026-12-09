@@ -49,6 +49,7 @@ const updates=new Updater({app,dialog,shell,window:()=>win,dir:path.join(path.di
 const {showMenu}=require('./menus.cjs');
 const {editingItems,pageItems,saveMhtml}=require('./context-menu.cjs');
 const {shortcut,tabTarget,shortcutRows}=require('./shortcuts.cjs');
+const {canInspect,toggleDevTools,watchProtection}=require('./devtools.cjs');
 const {PageFind}=require('./find-page.cjs');
 const {safeURL:restorableURL}=require('./address-suggestions.cjs');
 const pageFind=new PageFind();
@@ -101,7 +102,7 @@ function layout(){
   if(!win||win.isDestroyed())return;
   const [w,h]=win.getContentSize();
   for(const [id,t] of mainEntries(group)){
-    const visible=id===selected && !panel && !!t.url;
+    const visible=id===selected && !panel && !!t.url && t.protectionPhase!=='detached';
     if(!visible)releasePointerLock(t);
     t.view.setBounds({x:0,y:navHeight,width:w,height:Math.max(0,h-navHeight)});
     t.view.setVisible(visible);
@@ -134,7 +135,7 @@ function openAbout(){
 
 function detachedState(e){
   const t=e.tab,wc=t.contents,hist=wc.isDestroyed()?null:wc.navigationHistory;
-  return {ready:e.ready,url:t.url||'',title:t.title||'',busy:!!t.busy,back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,warning:t.certWarning||'',failed:t.status==='failed',localNetworkHint:!!t.downloadIssue?.localNetworkHint,find:e.find.state(t),de:language().code==='de',platform:process.platform};
+  return {ready:e.ready,url:t.url||'',title:t.title||'',busy:!!t.busy,back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,warning:t.certWarning||'',failed:t.status==='failed',localNetworkHint:!!t.downloadIssue?.localNetworkHint,canInspect:canInspect(t,e.group),devtools:!wc.isDestroyed()&&wc.isDevToolsOpened(),find:e.find.state(t),de:language().code==='de',platform:process.platform};
 }
 function sendDetached(e){
   if(e.closing||e.window.isDestroyed()||e.window.webContents.isDestroyed()||e.tab.contents.isDestroyed())return;
@@ -148,7 +149,7 @@ function layoutDetached(e){
   if(e.window.isDestroyed()||!e.ready||e.closing)return;
   const [w,h]=e.window.getContentSize();
   e.tab.view.setBounds({x:0,y:e.height,width:w,height:Math.max(0,h-e.height)});
-  e.tab.view.setVisible(true);
+  e.tab.view.setVisible(e.tab.protectionPhase!=='detached');
 }
 function disposeDetached(e,keepView=false){
   e.closing=true;e.find.close();
@@ -203,13 +204,14 @@ async function openDetached(id){
 function detachedKey(e,event,input){
   if(!validDetached(e)||!e.window.isFocused())return;
   const binding=shortcut(input,process.platform,{busy:e.tab.busy,findOpen:e.find.valid(e.tab)});
-  if(!binding||!['addressFocus','back','next','reload','hardReload','stop','close','zoomIn','zoomOut','zoomReset','fullScreen','print','savePage','homeCurrent','findOpen','findStep','findClose'].includes(binding.action))return;
+  if(!binding||!['addressFocus','back','next','reload','hardReload','stop','close','zoomIn','zoomOut','zoomReset','fullScreen','print','savePage','homeCurrent','findOpen','findStep','findClose','devtools'].includes(binding.action))return;
   event.preventDefault();if(binding.execute)void enqueue(()=>detachedCommand(e,binding.action,binding.arg)).catch(()=>{});
 }
 async function detachedCommand(e,action,arg){
   if(action==='height'&&!e.closing&&Number.isInteger(arg)&&arg>=38&&arg<=200){e.height=arg;layoutDetached(e);return true;}
   if(!validDetached(e))return false;
   const t=e.tab,wc=t.contents,w=e.window,hist=wc.navigationHistory;
+  if(action==='devtools')return pageDevTools(t);
   if(action==='reattach'){
     releasePointerLock(t);t.clipboardGate.clear();e.find.close();
     if(!moveView(t.view,w,win))return false;
@@ -282,6 +284,8 @@ async function startGroup(){
 }
 function detach(t){
   if(!t)return;
+  t.closing=true;
+  if(!t.contents.isDestroyed()&&t.contents.isDevToolsOpened())t.contents.closeDevTools();
   if(t.detached)disposeDetached(t.detached);else if(win&&!win.isDestroyed())win.contentView.removeChildView(t.view);
   if(!t.contents.isDestroyed())t.contents.close({waitForBeforeUnload:false});
 }
@@ -302,8 +306,35 @@ async function reset(preserve=false){
 function tabPrefs(grp,approved=audioOrigins(source.audio)){
   const disabled=['WebBluetooth','WebUSB','WebSerial','WebHID','WebGPU'];
   if(!approved.length)disabled.push('WebAudio');
-  return {...seals,preload:path.join(__dirname,'surface.cjs'),additionalArguments:['--pb-surface='+encodeURIComponent(JSON.stringify({approved,cores:grp.cores}))],session:grp.ses,javascript:true,webgl:true,plugins:true,autoplayPolicy:'document-user-activation-required',
+  return {...seals,devTools:true,preload:path.join(__dirname,'surface.cjs'),additionalArguments:['--pb-surface='+encodeURIComponent(JSON.stringify({approved,cores:grp.cores}))],session:grp.ses,javascript:true,webgl:true,plugins:true,autoplayPolicy:'document-user-activation-required',
     disableBlinkFeatures:disabled.join(',')};
+}
+function pageDevTools(t,inspect=null){
+  if(rotating||!canInspect(t,group))return false;
+  if(t.detached&&!validDetached(t.detached)||!t.detached&&current()!==t)return false;
+  if(!t.detached&&panel){pageFind.close();panel=false;tools.hide();layout();}
+  releasePointerLock(t);t.clipboardGate.clear();
+  return toggleDevTools(t,group,{inspect,notify:send});
+}
+function protectionLost(t,grp){
+  const wc=t.contents;
+  // Stop the guest and deny its future requests immediately. Destroy it
+  // outside the native debugger event stack; do not silently downgrade.
+  t.status='failed';t.downloadIssue={reason:'context'};t.busy=false;
+  t.view.setVisible(false);wc.stop();send();
+  console.error('Privacy Browser: internal protection debugger detached; closing affected tab');
+  setImmediate(()=>void enqueue(async()=>{
+    if(grp!==group||!grp.live||wc.isDestroyed()||grp.tabs.get(wc.id)!==t)return;
+    const owner=tabWindow(t);
+    if(wc.isDevToolsOpened())wc.closeDevTools();
+    if(!t.detached&&mainKeys(grp).length===1)await makeTab();
+    if(grp!==group||wc.isDestroyed())return;
+    detach(t);
+    const parent=owner&&!owner.isDestroyed()?owner:win;
+    if(parent&&!parent.isDestroyed())void dialog.showMessageBox(parent,{type:'warning',title:'Privacy Browser',
+      message:language().code==='de'?'Der Tab wurde aus Sicherheitsgründen geschlossen.':'The tab was closed for security.',
+      detail:language().code==='de'?'Die interne Chromium-Schutzverbindung wurde getrennt. Bitte öffne die Seite erneut.':'The internal Chromium protection connection was disconnected. Please reopen the page.'}).catch(()=>{});
+  }).catch(()=>{if(!wc.isDestroyed())detach(t);}));
 }
 function register(view,grp,pending='',prime=false,approved=audioOrigins(source.audio)){
   const wc=view.webContents;
@@ -321,6 +352,8 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
   t.networkReady=new Promise((yes,no)=>{allowNetwork=yes;refuseNetwork=no;});
   t.networkReady.catch(()=>{});
   const nativeId=wc.id;t.docs=new Documents(wc,()=>tools.downloads.cancelTab(t));
+  watchProtection(t,grp,()=>protectionLost(t,grp));
+  for(const name of ['devtools-opened','devtools-closed'])wc.on(name,()=>{if(grp===group&&grp.live&&!wc.isDestroyed())send();});
   wc.on('dom-ready',()=>tools.configureTab(t));
   wc.on('found-in-page',(_event,result)=>{if(t.detached){if(t.detached.find.result(t,result))sendDetached(t.detached);}else if(current()===t&&pageFind.result(t,result))send();});
   grp.tabs.set(wc.id,t);win.contentView.addChildView(view);wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
@@ -406,6 +439,7 @@ function register(view,grp,pending='',prime=false,approved=audioOrigins(source.a
       newTab:link=>void enqueue(async()=>{if(!currentPage())return;await makeTab(link);win.show();win.focus();}),
       bookmark:t.detached?null:()=>void enqueue(()=>currentPage()&&tools.command('tool.bookmark')),
       source:t.detached?null:()=>tools.show('source'),videos:t.detached?null:()=>tools.show('videos'),
+      inspect:()=>void enqueue(()=>currentPage()&&pageDevTools(t,{x:params.x,y:params.y})),
       savePage:()=>void saveMhtml({wc,win:targetWindow,dialog,current:currentPage,de})});
     Menu.buildFromTemplate(items).popup({window:targetWindow});
   });
@@ -498,6 +532,7 @@ async function command(action,arg){
     if(['tool.historyClear','tool.historyDelete'].includes(action))send();
     return result;
   }
+  if(action==='devtools')return pageDevTools(t);
   if(action==='tab.detach')return openDetached(arg);
   if(action==='tab.menu'){
     const id=arg?.id,tab=group?.tabs.get(id);if(!tab||tab.detached||!win||win.isDestroyed())return false;
@@ -555,7 +590,7 @@ async function command(action,arg){
   if(typeof action==='string'&&action.startsWith('menu.')){
     const lang=language(), words=chromeWords(lang.code), extra=lang.labels;
     return showMenu(action.slice(5),arg,{win,platform:process.platform,code:lang.code,words,labels:extra,tools,tab:t,current,
-      epoch:t?.scrapeEpoch,canReopen:!!group?.closedTabs.length,audioSite:audioSite(t),scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
+      epoch:t?.scrapeEpoch,canInspect:canInspect(t,group),devtools:!!t&&!t.contents.isDestroyed()&&t.contents.isDevToolsOpened(),canReopen:!!group?.closedTabs.length,audioSite:audioSite(t),scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
       bookmarkLabel:extra.bookmarkMenu||words.bookmarks,passwordLabel:extra.passwordMenu||words.profile,videosLabel:extra.videoMenu||'Videos',
       toggleBar(){bookmarkBar=!bookmarkBar;send();},run:(a,b)=>void enqueue(()=>command(a,b))});
   }
