@@ -5,13 +5,13 @@ const {webURL}=require('./network.cjs');
 function canInspect(tab,group){
   const wc=tab?.contents;
   return !!(group?.live&&wc&&!wc.isDestroyed()&&group.tabs.get(wc.id)===tab&&
-    tab.networkGate&&!tab.setupFailed&&tab.protectionPhase==='ready'&&
+    !tab.closing&&tab.networkGate&&!tab.setupFailed&&tab.protectionPhase==='ready'&&
     wc.debugger.isAttached()&&webURL(wc.getURL()));
 }
 function toggleDevTools(tab,group,{inspect=null,notify=()=>{},title='Privacy Browser – DevTools'}={}){
   if(!canInspect(tab,group))return false;
   const wc=tab.contents;
-  if(inspect!==null&&(!Number.isInteger(inspect.x)||!Number.isInteger(inspect.y)||inspect.x<0||inspect.y<0||inspect.x>100000||inspect.y>100000))return false;
+  if(inspect!==null&&(!inspect||!Number.isInteger(inspect.x)||!Number.isInteger(inspect.y)||inspect.x<0||inspect.y<0||inspect.x>100000||inspect.y>100000))return false;
   try{
     if(wc.isDevToolsOpened()&&inspect===null){wc.closeDevTools();return true;}
     // A detached frontend does not compete with the WebContentsView layout
