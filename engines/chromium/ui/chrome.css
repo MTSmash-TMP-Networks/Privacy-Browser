@@ -53,3 +53,5 @@
 #tabs .tabSpinner{display:block;width:13px;height:13px;flex:none;border:2px solid var(--line);border-inline-start-color:var(--active);border-top-color:var(--active);border-radius:50%;animation:pb-tab-loading .8s linear infinite}
 @keyframes pb-tab-loading{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#tabs .tabSpinner{animation:none}}
+
+#whoisIP{font-size:11px;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto;opacity:.8;padding-inline:4px}#whoisIP[hidden]{display:none}@media(max-width:860px){#whoisIP{display:none}}
