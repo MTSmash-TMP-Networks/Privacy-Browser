@@ -27,7 +27,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('about'),true);
   const about=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&/privacy-ui:\/\/shell\/about-(de|en)\.html$/.test(w.webContents.getURL())&&!w.webContents.isLoading()),'branded about dialog');
   const prefs=about.webContents.getLastWebPreferences();
-  assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.ok(!prefs.preload);
+  assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.equal(prefs.devTools,false);assert.ok(!prefs.preload);
   assert.equal(await about.webContents.executeJavaScript("document.body.innerText.includes('TMP-SYSTEM-SERVICE GmbH') && document.body.innerText.includes('Marek Templin') && document.body.innerText.includes("+JSON.stringify(app.getVersion())+")"),true);
   await until(()=>about.webContents.executeJavaScript("document.querySelector('#brand-icon').naturalWidth===512"),'local branding icon');
   assert.equal(await cmd('about'),true);
@@ -621,6 +621,29 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   const blockedTab=await until(async()=>{const s=await cmd('snapshot');if(s.selected===audioId||s.url!==url+'fresh'||s.busy||s.audioSite?.enabled)return false;const w=webContents.fromId(s.selected);return w&&!w.isLoading()?w:false;},'revoked audio tab');
   assert.equal(await blockedTab.executeJavaScript('typeof AudioContext'),'undefined');
   console.log('PASS game audio constructors and rendered samples, per-origin restriction and revocation');
+  // Open actual native DevTools on the current live webpage, not a mock
+  // or the privileged application shell. Its internal CDP client must survive.
+  assert.equal(win.webContents.getLastWebPreferences().devTools,false);
+  assert.equal(blockedTab.getLastWebPreferences().devTools,true);
+  assert.equal(blockedTab.getLastWebPreferences().sandbox,true);
+  assert.equal(blockedTab.getLastWebPreferences().nodeIntegration,false);
+  assert.equal(blockedTab.getLastWebPreferences().contextIsolation,true);
+  assert.equal(await cmd('devtools'),true);
+  const frontend=await until(()=>{
+    if(blockedTab.isDestroyed())throw Error('DevTools detached internal protection');
+    const f=blockedTab.devToolsWebContents;
+    return blockedTab.isDevToolsOpened()&&f&&!f.isDestroyed()&&!f.isLoading()&&f.getURL().startsWith('devtools://')?f:false;
+  },'native DevTools frontend');
+  await until(()=>frontend.executeJavaScript("document.readyState==='complete' && document.body.childElementCount>0"),'native developer frontend rendered');
+  assert.equal(blockedTab.debugger.isAttached(),true);
+  assert.equal((await blockedTab.debugger.sendCommand('Page.getFrameTree')).frameTree.frame.url,url+'fresh');
+  assert.equal(await blockedTab.executeJavaScript("typeof require==='undefined'&&typeof window.browserUI==='undefined'"),true);
+  assert.equal(await cmd('devtools'),true);
+  await until(()=>!blockedTab.isDestroyed()&&!blockedTab.isDevToolsOpened(),'close native DevTools');
+  assert.equal(blockedTab.debugger.isAttached(),true);
+  const guarded=await cmd('snapshot');assert.equal(guarded.networkGate,true);assert.equal(guarded.protectionPhase,'ready');
+  assert.equal(guarded.selected,blockedTab.id);
+  console.log('PASS native Chromium developer tools, protected CDP session, sandbox and close');
   app.quit();
 })().catch(e=>{console.error(e);app.exit(1);});
 
