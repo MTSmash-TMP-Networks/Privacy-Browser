@@ -2,7 +2,7 @@
 'use strict';
 const {app,BrowserWindow,WebContentsView,session,ipcMain,Menu,protocol,dialog,shell,nativeImage,clipboard} = require('electron');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
-protocol.registerSchemesAsPrivileged([{scheme:'privacy-ui',privileges:{standard:true,secure:true}}]);
+protocol.registerSchemesAsPrivileged([{scheme:'privacy-ui',privileges:{standard:true,secure:true}},{scheme:'privacy-archive',privileges:{standard:true,secure:true}}]);
 const {webURL,address,seal,bindNetwork,partition,publicUserAgent,chipDownloadTarget,chipNavigation,beginChip,clearChip,noteChip} = require('./network.cjs');
 const {randomInt}=require('node:crypto');
 const {navigationDetails,inPageDetails}=require('./navigation-events.cjs');
@@ -68,6 +68,8 @@ const {chooseDefault,externalLinks}=require('./default-browser.cjs');
 const {LocalSearch}=require('./integrations/tmp-scraper/local-search.cjs');
 const {publishURL}=require('./integrations/tmp-scraper/local-index.cjs');
 const localSearch=new LocalSearch(path.join(path.dirname(profileDirectory),'Search'));
+const {OfflineViewer}=require('./integrations/tmp-scraper/offline-viewer.cjs');
+const offlineViewer=new OfflineViewer();
 const scraper=new Scraper({current,group:()=>group,send,local:localSearch},makeTransport(session));
 const seals={sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,
   webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,devTools:false,spellcheck:false,navigateOnDragDrop:false,safeDialogs:true};
@@ -296,7 +298,7 @@ function detach(t){
 }
 function armRotation(){clearTimeout(timer);if(source.minutes)timer=setTimeout(()=>void enqueue(()=>reset()),source.minutes*60000);}
 async function reset(preserve=false){
-  if(rotating)return false;rotating=true;pageFind.close();for(const e of detachedWindows.values()){e.find.close();e.window.hide();}scraper.reset();whois.reset();const previous=group;group=null;selected=null;panel=false;send();
+  if(rotating)return false;rotating=true;offlineViewer.close();pageFind.close();for(const e of detachedWindows.values()){e.find.close();e.window.hide();}scraper.reset();whois.reset();const previous=group;group=null;selected=null;panel=false;send();
   try{
     await tools.rotate(previous,{forget:!preserve});
     if(previous){
@@ -560,6 +562,12 @@ async function command(action,arg){
       }
       if(!Number.isSafeInteger(arg)||arg<1)return {ok:false,error:'invalid'};
       if(['detail','unpublish'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
+      if(op==='view'){
+        const html=await localSearch.request('archiveHTML',arg);
+        if(tools.section!=='search'||!panel||rotating||!win||win.isDestroyed())return {ok:false,error:'unavailable'};
+        const ok=await offlineViewer.open(html,{parent:win,icon:nativeImage.createFromPath(ICON),de});
+        return ok?{ok:true}:{ok:false,error:'storage'};
+      }
       if(op==='publish'||op==='remove'||op==='archive'){
         const row=await localSearch.request('detail',arg);
         if(!row||tools.section!=='search')return {ok:false,error:'missing'};
@@ -573,6 +581,7 @@ async function command(action,arg){
           detail:op==='publish'?[row.title,row.url,row.summary,de?'Nur veröffentlichen, wenn diese Angaben öffentlich sein dürfen. Keine HTML-Kopie oder Medien werden freigegeben.':'Publish only if these details may be public. No HTML archive or media is shared.'].join('\n\n'):row.url,
           buttons:de?['Abbrechen',op==='publish'?'Freigeben':'Löschen']:['Cancel',op==='publish'?'Publish':'Delete'],defaultId:0,cancelId:0});
         if(answer.response!==1||tools.section!=='search')return {ok:false,error:'unavailable'};
+        if(op==='remove')offlineViewer.close();
         return {ok:true,value:await localSearch.request(op,op==='publish'?{id:arg,updated:row.updated}:arg)};
       }
       return {ok:false,error:'invalid'};
@@ -759,7 +768,7 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
   let closing=false;
   win.on('close',event=>{
     if(closing)return;
-    event.preventDefault();closing=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();void localSearch.close();
+    event.preventDefault();closing=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();offlineViewer.close();void localSearch.close();
     const old=group;if(old)old.live=false;
     void enqueue(async()=>{let ready=false;try{await tools.rotate(old,{forget:false});ready=!tools.sessionError;}finally{group=null;if(old)for(const t of old.tabs.values())detach(t);if(ready)await updates.launchPending();else if(updates.pending){const file=updates.pending.file;updates.pending=null;await dialog.showMessageBox(win,{type:'warning',message:'Privacy Browser: Website-Anmeldungen konnten nicht gespeichert werden. Update abgebrochen.',detail:file});}win.close();}});
   });
