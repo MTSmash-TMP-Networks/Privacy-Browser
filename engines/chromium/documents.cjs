@@ -129,7 +129,7 @@ class Documents {
   }
   serverIP(raw){
     const frame=this.frame,entry=this.documents.get(frame?.loaderId),origin=webURL(raw)?.origin;
-    return origin&&entry?.frameId===frame?.id&&entry.origin===origin&&webURL(frame.url)?.origin===origin?entry.ip||'':'';
+    return origin&&entry&&frame&&entry.frameId===frame.id&&entry.origin===origin&&webURL(frame.url)?.origin===origin?entry.ip||'':'';
   }
   async source() {
     const {frameTree}=await this.send('Page.getFrameTree'), frame=frameTree.frame;
