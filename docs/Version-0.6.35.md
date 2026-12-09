@@ -11,3 +11,7 @@ Wichtig: Die interne CDP-Sitzung wird bereits für Schutzmaßnahmen und lokale W
 Tests: Tastenkürzel, Kontextmenü, Zielprüfung, Abbruch bei Debuggerverlust und native Frontend-/CDP-Prüfung. Die Syntaxprüfung des Merges ist erfolgreich. Native Tests stehen noch aus; die Integration ist noch nicht veröffentlicht.
 
 Referenz: https://www.electronjs.org/docs/latest/api/debugger/ und https://www.electronjs.org/docs/latest/api/web-contents/#contentsopendevtoolsoptions
+
+## Korrektur des nativen Frontend-Starts
+
+Der erste macOS-Test nach der Korrektur der Einstellungsprüfung bestand alle bisherigen Browser-Funktionstests; das DevTools-Frontend selbst wurde jedoch durch den Sitzungsfilter mit ERR_BLOCKED_BY_CLIENT blockiert. Electron 45.5.0 erzeugt das native verwaltete Entwickler-WebContents in derselben BrowserContext-Sitzung wie den inspizierten Tab. Daher wird beim ausdrücklich angeforderten Start das native Remote-WebContents an genau den ausstehenden Tab gebunden. Nur lokale GET-Ressourcen unter devtools://devtools/bundled/ sind für dieses Frontend zulässig. Keine generelle Ausnahme für Webseiten, keine Freigabe externer DevTools-Downloads und keine Änderung der bisherigen Netzwerkfilter für normale Tabs. Der Browser überprüft weiterhin die interne CDP-Sitzung und beendet einen fehlgeschlagenen Frontend-Start nach 15 Sekunden. Die neuen isolierten Policy-Tests und der bestehende native DevTools-Test müssen bestanden werden; nativer Wiederholungstest noch ausstehend.
