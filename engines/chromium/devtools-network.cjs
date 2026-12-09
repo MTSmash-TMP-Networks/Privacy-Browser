@@ -27,7 +27,7 @@ function frontendPolicy(owner){
   function decision(d,headers=false){
     try{
       const a=d.webContentsId,b=d.webContents?.id;
-      if(Number.isInteger(a)&&Number.isInteger(b)&&a!==b)return /^devtools:/i.test(d.url)?false:null;
+      if(Number.isInteger(a)&&Number.isInteger(b)&&a!==b)return /^devtools:/i.test(d.url)||frontends.has(a)||frontends.has(b)?false:null;
       const id=a??b,old=requests.get(d.id),native=d.webContents;
       let entry=frontends.get(id),u=bundledURL(d.url);
       if(old&&headers){
