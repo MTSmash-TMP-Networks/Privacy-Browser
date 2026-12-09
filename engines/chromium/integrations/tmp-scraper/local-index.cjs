@@ -93,7 +93,7 @@ function openIndex(directory){
       const ord=sort==='newest'||!q?'p.updated DESC,r.id DESC':'rank ASC,r.id DESC';
       rows=q?db.prepare('SELECT '+cols+',bm25(refs_fts,2,4) AS rank FROM refs_fts JOIN refs r ON r.id=refs_fts.rowid JOIN pages p ON p.id=r.page_id WHERE refs_fts MATCH ? AND r.kind=? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(q,kind,limit+1,offset):db.prepare('SELECT '+cols+' FROM refs r JOIN pages p ON p.id=r.page_id WHERE r.kind=? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(kind,limit+1,offset);
     }else{
-      const cols='p.id,p.url,p.title,p.summary,p.updated,EXISTS(SELECT 1 FROM published s WHERE s.id=p.id) AS published';
+      const cols='p.id,p.url,p.title,p.summary,p.updated,p.archive IS NOT NULL AS archived,EXISTS(SELECT 1 FROM published s WHERE s.id=p.id) AS published';
       const ord=sort==='newest'||!q?'p.updated DESC,p.id DESC':'rank ASC,p.id DESC';
       rows=q?db.prepare('SELECT '+cols+',bm25(pages_fts,5,3,1) AS rank FROM pages_fts JOIN pages p ON p.id=pages_fts.rowid WHERE pages_fts MATCH ? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(q,limit+1,offset):db.prepare('SELECT '+cols+' FROM pages p ORDER BY '+ord+' LIMIT ? OFFSET ?').all(limit+1,offset);
     }
