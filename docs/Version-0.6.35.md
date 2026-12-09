@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.35 (Entwicklung)
+# Privacy Browser 0.6.35
 
 ## Native Chromium-Entwicklerwerkzeuge
 
@@ -8,6 +8,6 @@ Die vollständige integrierte Chromium-DevTools-Oberfläche stellt unter anderem
 
 Wichtig: Die interne CDP-Sitzung wird bereits für Schutzmaßnahmen und lokale Werkzeuge verwendet. Electron dokumentiert mögliche Trennung beim Öffnen von DevTools. Ein unerwarteter Verlust der internen Sitzung sperrt deshalb den Tab, stoppt ihn und schließt ihn, statt unbemerkt mit reduzierten Schutzmaßnahmen weiterzulaufen. Der native Regressionstest muss belegen, dass die echte DevTools-Oberfläche geladen wird und die interne CDP-Verbindung beim Öffnen und Schließen bestehen bleibt. Entwicklereingriffe (z. B. JavaScript in der Konsole oder Geräte-/Netzwerkemulation) können bewusst Seitenzustand und Datenschutzeigenschaften verändern; keine Anonymitätsgarantie während solcher Eingriffe. Die App startet ohne geöffnete DevTools.
 
-Tests: Tastenkürzel, Kontextmenü, Zielprüfung, Abbruch bei Debuggerverlust und native Frontend-/CDP-Prüfung. Native Tests stehen noch aus; die Integration ist noch nicht veröffentlicht.
+Tests: Tastenkürzel, Kontextmenü, Zielprüfung, Abbruch bei Debuggerverlust und native Frontend-/CDP-Prüfung. Die Syntaxprüfung des Merges ist erfolgreich. Native Tests stehen noch aus; die Integration ist noch nicht veröffentlicht.
 
 Referenz: https://www.electronjs.org/docs/latest/api/debugger/ und https://www.electronjs.org/docs/latest/api/web-contents/#contentsopendevtoolsoptions
