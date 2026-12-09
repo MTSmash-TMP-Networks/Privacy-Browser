@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.33
+# Privacy Browser 0.6.34
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
@@ -7,7 +7,9 @@
 
 Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
 
-Neu in 0.6.33: [Vollständige macOS-App-Signierung und Installer-Signaturprüfung](docs/Version-0.6.33.md).
+Neu in 0.6.34: [Integriertes WHOIS- und IP-Werkzeug](docs/Version-0.6.34.md).
+
+Seit 0.6.33: [Vollständige macOS-App-Signierung und Installer-Signaturprüfung](docs/Version-0.6.33.md).
 
 Seit 0.6.32: [macOS-Zugriff auf lokale IP-Adressen und Berechtigungshinweis](docs/Version-0.6.32.md).
 
@@ -112,7 +114,7 @@ Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen 
 Für Linux Mint mit Chromium:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.33-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-0.6.34-Linux-amd64.deb
 privacy-browser
 ```
 
