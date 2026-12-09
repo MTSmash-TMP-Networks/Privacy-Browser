@@ -48,15 +48,6 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await first.executeJavaScript("(()=>{for(let i=0;i<8;i++){const w=new Worker('/worker.js');w.terminate()}return true})()");
   await sleep(300);assert.ok(!first.isDestroyed(),'terminating a short-lived worker must not close its tab');
   console.log('PASS new tab, shared cart and short-lived workers');
-  // The local fixture must be inspectable without any external WHOIS traffic.
-  const connection=await cmd('tool.list','whois');
-  assert.equal(connection.ok,true);assert.equal(connection.value.local,true);assert.equal(connection.value.ip,'127.0.0.1');
-  assert.equal(connection.value.domain,'');assert.equal(connection.value.queryIP,'');
-  assert.equal((await cmd('tool.open','whois')).ok,true);
-  await until(()=>win.webContents.executeJavaScript("document.getElementById('toolTitle').textContent==='WHOIS / IP' && document.getElementById('toolContent').textContent.includes('127.0.0.1')"),'local WHOIS panel');
-  assert.equal((await cmd('tool.whois')).ok,false);
-  await cmd('tool.close');
-  console.log('PASS local WHOIS/IP panel without external lookups');
   const inputPrefix=url+'fr';
   const hints=await cmd('address.suggest',inputPrefix);
   assert.ok(hints.rows.some(r=>r.url===url+'fresh'));
@@ -64,11 +55,25 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   // intentionally coalesced. Wait for the real address field and native
   // focus before entering the prefix; a manual click can still interrupt
   // this interactive regression test.
+  // Wait for the shell to observe the current history revision before
+  // injecting a single edit. No repeated input or skipped assertions.
+  const addressState=()=>win.webContents.executeJavaScript("(()=>{const e=document.getElementById('address'),l=document.getElementById('addressSuggestions');return {value:e.value,start:e.selectionStart,end:e.selectionEnd,focus:document.hasFocus()&&document.activeElement===e,hidden:l.hidden,options:l.children.length,panel:!document.getElementById('toolbox').hidden,revision:e.dataset.revision}})()");
   win.focus();win.webContents.focus();
   await win.webContents.executeJavaScript("document.getElementById('address').focus();true");
-  await until(async()=>win.isFocused()&&win.webContents.isFocused()&&await win.webContents.executeJavaScript("document.hasFocus()&&document.activeElement?.id==='address'&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'address shell focused and current');
+  await until(async()=>{
+    const s=await cmd('snapshot'),a=await addressState();
+    if(s.panel||s.busy||a.panel||a.value!==url+'fresh'||a.revision!==String(s.addressRevision))return false;
+    if(!win.isFocused()||!win.webContents.isFocused()||!a.focus){win.focus();win.webContents.focus();await win.webContents.executeJavaScript("document.getElementById('address').focus();true");return false;}
+    return true;
+  },'address shell focused, panel closed and history revision current');
   await win.webContents.executeJavaScript("(()=>{const e=document.getElementById('address');e.focus();e.value="+JSON.stringify(inputPrefix)+";e.setSelectionRange(e.value.length,e.value.length);e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}));})()");
-  await until(()=>win.webContents.executeJavaScript("!document.getElementById('addressSuggestions').hidden&&document.getElementById('address').value==="+JSON.stringify(url+'fresh')),'local autocomplete');
+  try{
+    await until(async()=>{const a=await addressState();return !a.hidden&&a.value===url+'fresh';},'local autocomplete');
+  }catch(error){
+    const s=await cmd('snapshot'),a=await addressState(),h=await cmd('address.suggest',inputPrefix);
+    report('Autocomplete diagnostic:',JSON.stringify({input:a,nativeFocus:win.isFocused(),shellFocus:win.webContents.isFocused(),revision:s.addressRevision,panel:s.panel,busy:s.busy,suggestions:h}));
+    throw error;
+  }
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('address').selectionStart"),inputPrefix.length);
   assert.equal(await win.webContents.executeJavaScript("document.getElementById('addressSuggestions').querySelectorAll('[role=option]').length>0"),true);
   await win.webContents.executeJavaScript("document.getElementById('address').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))");
@@ -78,6 +83,16 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await win.webContents.executeJavaScript("document.getElementById('address').value="+JSON.stringify(url+'fresh'));
   first.focus();
   console.log('PASS history-based address completion, selection and dismissal');
+  // The local fixture must be inspectable without any external WHOIS traffic.
+  const connection=await cmd('tool.list','whois');
+  assert.equal(connection.ok,true);assert.equal(connection.value.local,true);assert.equal(connection.value.ip,'127.0.0.1');
+  assert.equal(connection.value.domain,'');assert.equal(connection.value.queryIP,'');
+  assert.equal((await cmd('tool.open','whois')).ok,true);
+  await until(()=>win.webContents.executeJavaScript("document.getElementById('toolTitle').textContent==='WHOIS / IP' && document.getElementById('toolContent').textContent.includes('127.0.0.1')"),'local WHOIS panel');
+  assert.equal((await cmd('tool.whois')).ok,false);
+  assert.equal((await cmd('tool.close')).ok,true);
+  await until(async()=>!(await cmd('snapshot')).panel&&await win.webContents.executeJavaScript("document.getElementById('toolbox').hidden && !document.body.classList.contains('tmp-tools-open')"),'WHOIS panel closed and rendered');
+  console.log('PASS local WHOIS/IP panel without external lookups');
   // Exercise native key events in the guest and the browser shell. Sending a
   // DOM KeyboardEvent alone would not exercise the before-input-event handler.
   {
