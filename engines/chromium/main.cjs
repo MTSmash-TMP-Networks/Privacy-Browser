@@ -551,9 +551,12 @@ async function command(action,arg){
       if(['stats','search'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
       if(op==='stop')return {ok:true,value:await localSearch.request('stop')};
       if(op==='start'){
-        const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Freigegebene Suche starten?':'Start shared search?',detail:de?'Nur ausdrücklich veröffentlichte Titel, URLs und Textauszüge. Zugriff über einen geheimen Link auf diesem Rechner. Für Zugriff über das Netzwerk ist ein eigener HTTPS-Reverse-Proxy notwendig. Der Dienst läuft nur während der Browser geöffnet ist.':'Only explicitly published titles, URLs and snippets. Access via a secret link on this computer. Network access requires your own HTTPS reverse proxy. The service runs only while the browser is open.',buttons:de?['Abbrechen','Starten']:['Cancel','Start'],defaultId:0,cancelId:0});
+        const config=await localSearch.request('stats');
+        const host=arg?.host,port=arg?.port;
+        if(!config.interfaces.includes(host)||!Number.isInteger(port)||port<1024||port>65535)return {ok:false,error:'invalid'};
+        const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Freigegebene Suche starten?':'Start shared search?',detail: (de?'Nur ausdrücklich veröffentlichte Titel, URLs und Textauszüge. Dienst läuft nur während der Browser geöffnet ist. Unverschlüsseltes HTTP: LAN nur in vertrauenswürdigen Netzen; im Internet ausschließlich über einen eigenen HTTPS-Reverse-Proxy.':'Only explicitly published titles, URLs and snippets. The service runs only while the browser is open. Unencrypted HTTP: use LAN only on trusted networks; use your own HTTPS reverse proxy for internet access.')+'\n\n'+host+':'+port,buttons:de?['Abbrechen','Starten']:['Cancel','Start'],defaultId:0,cancelId:0});
         if(answer.response!==1||tools.section!=='search')return {ok:false,error:'unavailable'};
-        return {ok:true,value:await localSearch.request('start',8766)};
+        return {ok:true,value:await localSearch.request('start',{host,port})};
       }
       if(!Number.isSafeInteger(arg)||arg<1)return {ok:false,error:'invalid'};
       if(['detail','unpublish'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
