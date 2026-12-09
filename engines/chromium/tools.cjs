@@ -253,10 +253,12 @@ class BrowserTools{
       if(action==='tool.list')return {ok:true,value:await this.list(arg,tab)};
       if(action==='tool.whois'){
         const grp=this.host.group(),info=siteInfo(tab,grp),epoch=tab?.scrapeEpoch;
-        if(this.section!=='whois'||!info||info.local)return {ok:false,error:'unavailable'};
+        if(this.section!=='whois'||!info||info.local||this.whoisBusy)return {ok:false,error:'unavailable'};
         const valid=()=>this.section==='whois'&&this.host.current()===tab&&this.host.group()===grp&&tab.scrapeEpoch===epoch&&JSON.stringify(siteInfo(tab,grp))===JSON.stringify(info);
-        const value=await this.host.whois.lookup(info,grp,valid);
-        return valid()&&value?{ok:true,value}:{ok:false,error:'unavailable'};
+        this.whoisBusy=true;
+        try{const value=await this.host.whois.lookup(info,grp,valid);
+          return valid()&&value?{ok:true,value}:{ok:false,error:'unavailable'};
+        }finally{this.whoisBusy=false;}
       }
       if(action==='tool.analyze')return {ok:true,value:await this.analyze(tab,arg)};
       if(action==='tool.jobs')return {ok:true,value:this.downloads.list()};
