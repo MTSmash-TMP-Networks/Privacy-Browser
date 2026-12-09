@@ -1,7 +1,7 @@
 'use strict';
 window.pbAddress=(()=>{
   function init({input,list,api,de,invalid}){
-    let rows=[],selected=-1,typed='',inline=null,request=0,revision=-1,tab=null,panel=false,composing=false,timer=null;
+    let rows=[],selected=-1,typed='',inline=null,request=0,revision=-1,tab=null,panel=false,composing=false,timer=null,activeLookup=false,inlineAllowed=false;
     list.setAttribute('aria-label',de?'Vorschläge aus Chronik und Lesezeichen':'Suggestions from history and bookmarks');
     function restore(){
       if(inline&&input.value===inline.completion&&input.selectionStart===typed.length&&input.selectionEnd===input.value.length){
@@ -10,7 +10,7 @@ window.pbAddress=(()=>{
       inline=null;
     }
     function close(){
-      clearTimeout(timer);timer=null;request++;restore();rows=[];selected=-1;
+      clearTimeout(timer);timer=null;request++;activeLookup=false;restore();rows=[];selected=-1;
       list.hidden=true;list.replaceChildren();input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
     }
     function highlight(index){
@@ -40,6 +40,7 @@ window.pbAddress=(()=>{
     function lookup(allowInline){
       close();typed=input.value;const value=typed,id=request,rev=revision,activeTab=tab;
       if(composing||!value.trim()||value.length>512||document.activeElement!==input)return;
+      activeLookup=true;inlineAllowed=allowInline;
       timer=setTimeout(async()=>{
         timer=null;
         try{
@@ -77,9 +78,18 @@ window.pbAddress=(()=>{
       }
     });
     return {close,state(s){
-      if(s.addressRevision!==revision||s.selected!==tab||s.panel!==panel||s.rotating){
+      if(s.selected!==tab||s.panel!==panel||s.rotating){
         close();revision=s.addressRevision;tab=s.selected;panel=s.panel;
+      }else if(s.addressRevision!==revision){
+        // Background title/history updates must not discard an active edit.
+        // Re-run the local query against the new revision, preserving the
+        // user's typed prefix. Tab, panel, identity and blur still close it.
+        const refresh=activeLookup&&!composing&&document.activeElement===input;
+        const allow=inlineAllowed&&selected<0;
+        close();revision=s.addressRevision;
+        if(refresh)lookup(allow);
       }
+      input.dataset.revision=String(revision);
     },submit(){
       if(composing)return;
       const row=rows[selected];
