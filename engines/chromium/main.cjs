@@ -693,6 +693,7 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
       try{return {revision:tools.addressRevision,rows:tools.addressSuggestions(arg)};}catch{return {revision:tools.addressRevision,rows:[]};}
     }
     if(action==='init')return {...state(),language:language()};
+    if(action==='tool.whois')return tools.command(action,arg);
     return enqueue(()=>command(action,arg));
   });
   await startGroup();
