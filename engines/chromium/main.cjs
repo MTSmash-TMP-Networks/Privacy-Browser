@@ -321,10 +321,13 @@ function protectionLost(t,grp){
   // Stop the guest and deny its future requests immediately. Destroy it
   // outside the native debugger event stack; do not silently downgrade.
   t.status='failed';t.downloadIssue={reason:'context'};t.busy=false;
-  t.view.setVisible(false);wc.stop();send();
-  console.error('Privacy Browser: internal protection debugger detached; closing affected tab');
+  // Electron also emits detach during native teardown (including app.exit).
+  // The fail-closed flags are already set; defer recovery and its warning
+  // until the target is confirmed to still be a live browsing tab.
+  try{t.view.setVisible(false);wc.stop();send();}catch{}
   setImmediate(()=>void enqueue(async()=>{
-    if(grp!==group||!grp.live||wc.isDestroyed()||grp.tabs.get(wc.id)!==t)return;
+    if(grp!==group||!grp.live||t.closing||wc.isDestroyed()||grp.tabs.get(wc.id)!==t||!win||win.isDestroyed())return;
+    console.error('Privacy Browser: internal protection debugger detached; closing affected tab');
     const owner=tabWindow(t);
     if(wc.isDevToolsOpened())wc.closeDevTools();
     if(!t.detached&&mainKeys(grp).length===1)await makeTab();

@@ -14,6 +14,24 @@ process.on('unhandledRejection',e=>{report('Unhandled rejection:',e);app.exit(1)
 report('Chromium probe entry',process.platform,process.versions.electron);
 try{require('./main.cjs');}catch(e){report('Main load failed:',e);app.exit(1);throw e;}
 report('Main module loaded');
+async function assertDevToolsDisabled(wc,label){
+  assert.equal(wc.isDevToolsOpened(),false,label);
+  let opened=false;
+  const onOpened=()=>{opened=true;};
+  wc.on('devtools-opened',onOpened);
+  try{
+    // getLastWebPreferences does not expose every construction option on
+    // every native platform. Test the actual restriction instead.
+    try{wc.openDevTools({mode:'detach',activate:false});}catch(error){report('Disabled DevTools request rejected:',label,error.message);}
+    await sleep(200);
+    assert.equal(opened,false,label+' emitted devtools-opened');
+    assert.equal(wc.isDevToolsOpened(),false,label+' opened DevTools');
+    assert.ok(!wc.devToolsWebContents,label+' created a developer frontend');
+  }finally{
+    wc.removeListener('devtools-opened',onOpened);
+    if(wc.isDevToolsOpened())wc.closeDevTools();
+  }
+}
 async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)return v;await sleep(100);}throw Error('Timeout: '+label);}
 (async()=>{
   await app.whenReady();report('Electron ready');
@@ -27,7 +45,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal(await cmd('about'),true);
   const about=await until(()=>BrowserWindow.getAllWindows().find(w=>!w.isDestroyed()&&/privacy-ui:\/\/shell\/about-(de|en)\.html$/.test(w.webContents.getURL())&&!w.webContents.isLoading()),'branded about dialog');
   const prefs=about.webContents.getLastWebPreferences();
-  assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.equal(prefs.devTools,false);assert.ok(!prefs.preload);
+  assert.equal(prefs.sandbox,true);assert.equal(prefs.nodeIntegration,false);assert.equal(prefs.contextIsolation,true);assert.ok(!prefs.preload);
+  await assertDevToolsDisabled(about.webContents,'About window');
   assert.equal(await about.webContents.executeJavaScript("document.body.innerText.includes('TMP-SYSTEM-SERVICE GmbH') && document.body.innerText.includes('Marek Templin') && document.body.innerText.includes("+JSON.stringify(app.getVersion())+")"),true);
   await until(()=>about.webContents.executeJavaScript("document.querySelector('#brand-icon').naturalWidth===512"),'local branding icon');
   assert.equal(await cmd('about'),true);
@@ -623,8 +642,8 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   console.log('PASS game audio constructors and rendered samples, per-origin restriction and revocation');
   // Open actual native DevTools on the current live webpage, not a mock
   // or the privileged application shell. Its internal CDP client must survive.
-  assert.equal(win.webContents.getLastWebPreferences().devTools,false);
-  assert.equal(blockedTab.getLastWebPreferences().devTools,true);
+  await assertDevToolsDisabled(win.webContents,'Trusted browser shell');
+  // The positive guest test below verifies actual frontend creation.
   assert.equal(blockedTab.getLastWebPreferences().sandbox,true);
   assert.equal(blockedTab.getLastWebPreferences().nodeIntegration,false);
   assert.equal(blockedTab.getLastWebPreferences().contextIsolation,true);
