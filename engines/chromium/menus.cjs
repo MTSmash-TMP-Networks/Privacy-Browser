@@ -106,7 +106,7 @@ function showMenu(id,pos,h){
     history:[section(w.history,'history'),...tools.history.slice(0,8).map(b=>run((b.title||b.url).slice(0,85).replaceAll('&','&&'),'go',b.url))],
     bookmarks:[item(w.importBookmarks,imp),item(h.bookmarkLabel,star,!!tab?.url),section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])],
     profile:[section(w.profile,'profile'),section(h.passwordLabel,'passwords'),run(l.rotate,'confirmRotate')],
-    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
+    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),section('WHOIS / IP','whois'),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
     help:[run(de?'Tastenkürzel …':'Keyboard shortcuts …','shortcutHelp'),sep,item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
     scraper:scr, bookmarkMore:[section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])]
   };

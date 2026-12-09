@@ -12,6 +12,7 @@ const pdf=require('./pdf-viewer.cjs');
 const {trustedHost}=require('./site-sessions.cjs');
 const {permit}=require('./cert-exceptions.cjs');
 const {macLocalNetworkHint}=require('./local-network.cjs');
+const {makeLookup,siteInfo}=require('./whois.cjs');
 const expected='45.5.0';
 if (process.versions.electron !== expected) throw Error('This build requires Electron '+expected);
 if (process.argv.some(arg => /^--(?:no-sandbox|disable-(?:sandbox|web-security|site-isolation)|single-process|remote-debugging|inspect|ignore-certificate-errors|disable-features|enable-features|user-data-dir|load-extension|log-net-log|ssl-key-log-file|enable-logging|trace-startup)/.test(arg))) throw Error('Unsupported browser switch');
@@ -80,7 +81,8 @@ function current(){const t=group?.tabs.get(selected);return t&&!t.detached?t:und
 function mainKeys(grp=group){return mainEntries(grp).map(([id])=>id);}
 function tabWindow(t){return t?.detached?.window||win;}
 function visibleTab(t){return !!t&&(t.detached?!!t.detached.ready&&!t.detached.window.isDestroyed()&&!t.detached.closing:current()===t&&!panel);}
-const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()=>win,send,visible:()=>!panel,
+const whois=makeLookup(session);
+const tools=new BrowserTools(profileDirectory,{current,group:()=>group,window:()=>win,send,whois,visible:()=>!panel,
   lockSession:()=>reset(true),activateHome(settings){
     const t=current();if(!t||t.url||webURL(t.contents.getURL()))return;
     if(settings.auto&&settings.url)go(t,settings.url);
@@ -91,7 +93,7 @@ function state(){
   const bookmarkURL=historyURL(t?.url);
   return {url:t?.url||'',back:hist?.canGoBack()||false,next:hist?.canGoForward()||false,busy:t?.busy||false,analysisEpoch:t?.scrapeEpoch||0,protectionPhase:t?.protectionPhase||'',networkGate:!!t?.networkGate,status:t?.status||'',downloadIssue:t?.downloadIssue||null,chipTrace:t?.chipTrace||[],chipCanRetry:!!(t?.chipWrapper&&group?.live&&!t.chipTrace?.some(x=>x.stage==='download')&&!t.busy&&chipNavigation(t.chipWrapper,adapter,rules,t.contents.id)),certWarning:t?.certWarning||'',sessionError:tools.sessionError||false,
     panel,find:pageFind.state(t),canReopen:!!group?.closedTabs.length,addressRevision:tools.addressRevision,source:{...source},counts:{...counts},selected,tabs:mainEntries(group).map(([,x])=>({id:x.contents.id,title:x.title,url:x.url,icon:x.icon,busy:!!x.busy})),
-    route:group?.route||'',rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,audioSite:audioSite(t),scraper:scraper.summary()};
+    route:group?.route||'',siteInfo:siteInfo(t,group),rotating,tools:tools.summary(),bookmarkBar,bookmarks:tools.bar.slice(0,60),bookmarked:!!bookmarkURL&&tools.bar.some(b=>b.url===bookmarkURL),platform:process.platform,audioSite:audioSite(t),scraper:scraper.summary()};
 }
 const queueState=coalesceState(()=>{if(win&&!win.isDestroyed()&&!win.webContents.isDestroyed())win.webContents.send('state',state());for(const entry of detachedWindows.values())sendDetached(entry);});
 function send(){queueState();}
@@ -285,7 +287,7 @@ function detach(t){
 }
 function armRotation(){clearTimeout(timer);if(source.minutes)timer=setTimeout(()=>void enqueue(()=>reset()),source.minutes*60000);}
 async function reset(preserve=false){
-  if(rotating)return false;rotating=true;pageFind.close();for(const e of detachedWindows.values()){e.find.close();e.window.hide();}scraper.reset();const previous=group;group=null;selected=null;panel=false;send();
+  if(rotating)return false;rotating=true;pageFind.close();for(const e of detachedWindows.values()){e.find.close();e.window.hide();}scraper.reset();whois.reset();const previous=group;group=null;selected=null;panel=false;send();
   try{
     await tools.rotate(previous,{forget:!preserve});
     if(previous){
@@ -691,6 +693,7 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
       try{return {revision:tools.addressRevision,rows:tools.addressSuggestions(arg)};}catch{return {revision:tools.addressRevision,rows:[]};}
     }
     if(action==='init')return {...state(),language:language()};
+    if(action==='tool.whois')return tools.command(action,arg);
     return enqueue(()=>command(action,arg));
   });
   await startGroup();

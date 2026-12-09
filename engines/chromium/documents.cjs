@@ -1,5 +1,6 @@
 'use strict';
 const {randomUUID} = require('node:crypto');
+const {isIP}=require('node:net');
 const {webURL} = require('./network.cjs');
 const meta=require('./meta-media.cjs');
 const MAX_SOURCE = 8 * 1024 * 1024;
@@ -85,11 +86,12 @@ class Documents {
         const ref=this.pending.get(req);this.pending.delete(req);this.requestFrames.delete(req);
         if(ref && d.encodedDataLength<=meta.MAX_JSON)void this.capture(ref,d.requestId);
       }
-      if (method !== 'Network.responseReceived' || d.response.status >= 400) return;
+      if (method !== 'Network.responseReceived') return;
       if (!sid && d.type === 'Document') {
         if(this.documents.size>64)this.documents.clear();
-        this.documents.set(d.loaderId,{id:d.requestId,frameId:d.frameId});
+        this.documents.set(d.loaderId,{id:d.requestId,frameId:d.frameId,origin:webURL(d.response.url)?.origin,ip:!d.response.fromDiskCache&&!d.response.fromServiceWorker&&isIP(d.response.remoteIPAddress||'')?d.response.remoteIPAddress:''});
       }
+      if(d.response.status>=400)return;
       const url=d.response.url, mime=d.response.mimeType;
       const frameId=d.frameId||this.requestFrames.get(req);
       const key=locationKey(sid,frameId),frame=this.frames.get(key),provider=meta.service(frame?.url);
@@ -124,6 +126,10 @@ class Documents {
     if(known){known.protected ||= protectedMedia; return;}
     if(this.items.size >= 150) return;
     this.items.set(key,{id:randomUUID(),kind,url,mime,frameId,sid,protected:protectedMedia});
+  }
+  serverIP(raw){
+    const frame=this.frame,entry=this.documents.get(frame?.loaderId),origin=webURL(raw)?.origin;
+    return origin&&entry&&frame&&entry.frameId===frame.id&&entry.origin===origin&&webURL(frame.url)?.origin===origin?entry.ip||'':'';
   }
   async source() {
     const {frameTree}=await this.send('Page.getFrameTree'), frame=frameTree.frame;
