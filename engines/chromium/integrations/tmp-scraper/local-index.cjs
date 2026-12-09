@@ -4,7 +4,7 @@ const {createHash}=require('node:crypto');
 const {gzipSync,gunzipSync}=require('node:zlib');
 const {mkdirSync,chmodSync}=require('node:fs');
 const path=require('node:path');
-const MAX_TEXT=1024*1024,MAX_HTML=128*1024*1024,MAX_ARCHIVE=2*1024*1024*1024;
+const MAX_TEXT=2*1024*1024,MAX_HTML=128*1024*1024,MAX_ARCHIVE=2*1024*1024*1024,MAX_PAGES=100000;
 function text(v,n){return typeof v==='string'?v.replace(/\u0000/g,'').slice(0,n):'';}
 function url(v){
   if(typeof v!=='string'||v.length>8192||/[\x00-\x20\\]/.test(v))return '';
@@ -30,6 +30,7 @@ function openIndex(directory){
   db.exec(`
     CREATE TABLE IF NOT EXISTS pages(id INTEGER PRIMARY KEY,url TEXT NOT NULL UNIQUE,title TEXT NOT NULL,body TEXT NOT NULL,summary TEXT NOT NULL,updated INTEGER NOT NULL,archive TEXT);
     CREATE INDEX IF NOT EXISTS pages_updated ON pages(updated DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS pages_archive ON pages(archive);
     CREATE TABLE IF NOT EXISTS archives(hash TEXT PRIMARY KEY,bytes INTEGER NOT NULL,data BLOB NOT NULL);
     CREATE TABLE IF NOT EXISTS refs(id INTEGER PRIMARY KEY,page_id INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,kind TEXT NOT NULL,url TEXT NOT NULL,label TEXT NOT NULL,UNIQUE(page_id,kind,url));
     CREATE INDEX IF NOT EXISTS refs_kind ON refs(kind,page_id);
@@ -52,24 +53,27 @@ function openIndex(directory){
     if(!u||typeof html!=='string'||Buffer.byteLength(html)>MAX_HTML||!body&&!html)throw Error('capture');
     title=text(title,512).trim()||u;
     const hash=html?createHash('sha256').update(html).digest('hex'):null;
-    const old=db.prepare('SELECT id,archive FROM pages WHERE url=?').get(u);
-    const exists=hash&&db.prepare('SELECT 1 AS yes FROM archives WHERE hash=?').get(hash);
-    const compressed=hash&&!exists?gzipSync(html,{level:3}):null;
     return tx(()=>{
+      const old=db.prepare('SELECT id,archive,updated FROM pages WHERE url=?').get(u);
+      if(!old&&db.prepare('SELECT COUNT(*) AS n FROM pages').get().n>=MAX_PAGES)throw Error('archive-quota');
+      const exists=hash&&db.prepare('SELECT 1 AS yes FROM archives WHERE hash=?').get(hash);
+      const compressed=hash&&!exists?gzipSync(html,{level:3}):null;
       if(compressed){
         const used=db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM archives').get().n;
         if(used+compressed.length>MAX_ARCHIVE)throw Error('archive-quota');
         db.prepare('INSERT OR IGNORE INTO archives(hash,bytes,data) VALUES(?,?,?)').run(hash,compressed.length,compressed);
       }
-      const result=db.prepare('INSERT INTO pages(url,title,body,summary,updated,archive) VALUES(?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title,body=excluded.body,summary=excluded.summary,updated=excluded.updated,archive=excluded.archive RETURNING id').get(u,title,body,body.slice(0,420),Date.now(),hash);
+      const result=db.prepare('INSERT INTO pages(url,title,body,summary,updated,archive) VALUES(?,?,?,?,?,?) ON CONFLICT(url) DO UPDATE SET title=excluded.title,body=excluded.body,summary=excluded.summary,updated=excluded.updated,archive=excluded.archive RETURNING id').get(u,title,body,body.slice(0,420),Math.max(Date.now(),(old?.updated||0)+1),hash);
       // A recapture must never silently change the published snapshot.
       db.prepare('DELETE FROM published WHERE id=?').run(result.id);
+      db.prepare('DELETE FROM refs WHERE page_id=?').run(result.id);
+      const imageLabels=new Map((Array.isArray(p.image_labels)?p.image_labels.slice(0,4096):[]).filter(x=>x&&typeof x.url==='string').map(x=>[x.url,text(x.text,512)]));
       for(const [kind,values] of [['image',p.image_urls],['video',p.video_urls],['link',p.page_links]]){
         if(!Array.isArray(values))continue;
         const add=db.prepare('INSERT OR IGNORE INTO refs(page_id,kind,url,label) VALUES(?,?,?,?)');
         for(const x of values.slice(0,4096)){
           const ref=url(typeof x==='string'?x:x?.url);
-          if(ref)add.run(result.id,kind,ref,text(typeof x==='object'?x?.text:'',512)||title);
+          if(ref)add.run(result.id,kind,ref,text(typeof x==='object'?x?.text:kind==='image'?imageLabels.get(ref):'',512)||title);
         }
       }
       gc(old?.archive);return {id:result.id};
