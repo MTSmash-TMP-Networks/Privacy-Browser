@@ -1,4 +1,4 @@
-# TMP Networks Search — Privacy Browser 0.6.37 (Entwicklung)
+# TMP Networks Search — Privacy Browser 0.6.37
 
 ## Funktionen
 
