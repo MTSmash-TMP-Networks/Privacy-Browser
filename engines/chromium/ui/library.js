@@ -16,7 +16,7 @@ window.pbTools=(()=>{
     if(refresh && section)await render();return true;
   }
   // Fixed local icon vocabulary. All labels, names and server data remain text.
-  const toolIcons={history:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 4v4l3 2',bookmarks:'M4 2h8v12l-4-3-4 3z',passwords:'M10.5 2a3.5 3.5 0 1 1-2.8 5.6L3 12.5H1.5V10l5.7-5A3.5 3.5 0 0 1 10.5 2z',source:'M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 2.5l-2 11',analysis:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',downloads:'M8 1.5v8m-3-3 3 3 3-3M2.5 11v2.5h11V11',videos:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 5l5 3-5 3z',profile:'M8 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2.5 14v-1.5c0-2 2-3 5.5-3s5.5 1 5.5 3V14',external:'M9 2h5v5m0-5L7.5 8.5M6 3H2v11h11v-4',trash:'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 7v4m3-4v4',file:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M6 9h4m-4 2.5h4',disc:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 9.7v.6',check:'M3 8l3 3 7-7',cross:'M4 4l8 8M12 4l-8 8',pause:'M5.5 3v10m5-10v10',folder:'M2 4h5l2 2h5v8H2z',info:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4m0-7v.2',play:'M5 3l8 5-8 5z'};
+  const toolIcons={whois:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM1.5 8h13M8 1.5c-4 3-4 10 0 13m0-13c4 3 4 10 0 13',history:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 4v4l3 2',bookmarks:'M4 2h8v12l-4-3-4 3z',passwords:'M10.5 2a3.5 3.5 0 1 1-2.8 5.6L3 12.5H1.5V10l5.7-5A3.5 3.5 0 0 1 10.5 2z',source:'M5.5 4 2 8l3.5 4m5-8L14 8l-3.5 4M9 2.5l-2 11',analysis:'M7 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 11l3.5 3.5',downloads:'M8 1.5v8m-3-3 3 3 3-3M2.5 11v2.5h11V11',videos:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM6 5l5 3-5 3z',profile:'M8 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM2.5 14v-1.5c0-2 2-3 5.5-3s5.5 1 5.5 3V14',external:'M9 2h5v5m0-5L7.5 8.5M6 3H2v11h11v-4',trash:'M2 4h12M6 4V2h4v2M4 4l.6 10h6.8L12 4M6.5 7v4m3-4v4',file:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M6 9h4m-4 2.5h4',disc:'M3 1.5h6l4 4V14.5H3zM9 1.5v4h4M8 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8 9.7v.6',check:'M3 8l3 3 7-7',cross:'M4 4l8 8M12 4l-8 8',pause:'M5.5 3v10m5-10v10',folder:'M2 4h5l2 2h5v8H2z',info:'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7v4m0-7v.2',play:'M5 3l8 5-8 5z'};
   function symbol(name){
     const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
     svg.setAttribute('viewBox','0 0 16 16');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
@@ -44,7 +44,7 @@ window.pbTools=(()=>{
     }
     const page=s.panel?t.section:'';
     $('toolbox').hidden=!page;document.body.classList.toggle('tmp-tools-open',!!page);if(page)$('dashboard').hidden=true;
-    const sig=page?JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'?[s.analysisEpoch,s.busy]:null]):'closed';
+    const sig=page?JSON.stringify([page,s.selected,s.url,t.profile,t.prompt,page==='analysis'||page==='whois'?[s.analysisEpoch,s.busy,s.siteInfo]:null]):'closed';
     if(sig===signature)return;
     signature=sig;waitingVideo=false;if(page!=='bookmarks'){pendingImport=false;pendingBookmark=false;}secretClear();section=page;feedback('');$('filterTools').value='';$('jobList').replaceChildren();$('toolContent').replaceChildren();
     if(page)void render();else{version++;rows=[];}
@@ -174,6 +174,48 @@ window.pbTools=(()=>{
       finally{submit.disabled=false;}
     };
   }
+  function whoisView(v,box,actions,rev){
+    const tr=(de,en)=>lang==='de'?de:en;
+    if(!v){box.append(el('p',tr('Öffne zuerst eine vollständig geladene Webseite.','Open a fully loaded webpage first.')));return;}
+    const summary=el('section',undefined,'analysis-section');
+    summary.append(el('h2',tr('Verbindungsinformationen','Connection details')));
+    for(const [label,value] of [[tr('Hostname','Hostname'),v.host],[tr(v.observed?'Beobachtete Server-IP':'IP-Adresse','IP address'),v.ip||tr('Nicht vom Browser gemeldet','Not reported by the browser')],[tr('Quelle','Source'),v.observed?tr('Chromium-Netzwerkantwort','Chromium network response'):v.ip?tr('IP aus der Adresszeile','IP from address bar'):tr('Keine IP verfügbar','No IP available')]]){
+      const row=el('p');row.append(el('strong',label+': '),document.createTextNode(value));summary.append(row);
+    }
+    if(v.proxy)summary.append(el('p',tr('Bei einem Proxy kann die gemeldete IP vom eigentlichen Webserver abweichen.','With a proxy the reported IP may differ from the actual web server.')));
+    box.append(summary);
+    if(v.local){box.append(el('p',tr('Lokale oder reservierte Adresse. Keine externe WHOIS-Abfrage.','Local or reserved address. No external WHOIS lookup.')));return;}
+    const results=el('div');
+    box.append(el('p',tr('Nur auf Klick werden der öffentliche Hostname und die verfügbare öffentliche IP an die zuständigen RDAP-Register übertragen. Keine URL-Pfade, Cookies oder Anmeldedaten.','Only on click are the public hostname and available public IP sent to the responsible RDAP registries. No URL paths, cookies or credentials.')),results);
+    const lookup=button(tr('WHOIS-Daten abrufen','Look up WHOIS data'),async()=>{
+      lookup.disabled=true;results.replaceChildren(el('p',tr('Abfrage läuft…','Looking up…')));
+      try{
+        const r=await api.run('tool.whois');
+        if(section!=='whois'||version!==rev)return;
+        results.replaceChildren();
+        if(!r.ok){results.append(el('p',note(r.error)));return;}
+        for(const [kind,title] of [['domain',tr('Domain-WHOIS (RDAP)','Domain WHOIS (RDAP)')],['ip',tr('IP-WHOIS (RDAP)','IP WHOIS (RDAP)')]]){
+          const item=r.value[kind],part=el('section',undefined,'analysis-section');
+          part.append(el('h2',title));
+          if(item?.status!=='ok'){
+            const messages={skipped:tr('Keine öffentliche Kennung verfügbar.','No public identifier available.'),unsupported:tr('Kein HTTPS-RDAP-Register verfügbar.','No HTTPS RDAP registry available.'),'not-found':tr('Kein Eintrag gefunden.','No record found.'),timeout:tr('Zeitüberschreitung.','Timed out.'),unavailable:tr('Register nicht erreichbar oder Weiterleitung erforderlich.','Registry unavailable or redirect required.')};
+            part.append(el('p',messages[item?.status]||messages.unavailable));results.append(part);continue;
+          }
+          const d=item.data;
+          const val=x=>typeof x==='string'?x.slice(0,2000):'';
+          const names=(Array.isArray(d.nameservers)?d.nameservers:[]).slice(0,40).map(x=>val(x.ldhName||x.unicodeName)).filter(Boolean).join(', ');
+          const entities=(Array.isArray(d.entities)?d.entities:[]).slice(0,30);
+          const contacts=entities.map(x=>{const fields=Array.isArray(x.vcardArray?.[1])?x.vcardArray[1]:[];const n=fields.find(a=>Array.isArray(a)&&a[0]==='fn');return [val(n?.[3])||val(x.handle),(Array.isArray(x.roles)?x.roles:[]).map(val).join(', ')].filter(Boolean).join(' — ');}).filter(Boolean).join('\n');
+          const events=(Array.isArray(d.events)?d.events:[]).slice(0,30).map(x=>val(x.eventAction)+' · '+val(x.eventDate)).join('\n');
+          const fields=[[tr('Abfrage','Query'),item.query],[tr('Register','Registry'),item.source],[tr('Name','Name'),val(d.ldhName||d.name)],[tr('Kennung','Handle'),val(d.handle)],[tr('Netzbereich','Network range'),[val(d.startAddress),val(d.endAddress)].filter(Boolean).join(' – ')],[tr('Land','Country'),val(d.country)],[tr('Status','Status'),(Array.isArray(d.status)?d.status:[]).map(val).join(', ')],[tr('Nameserver','Name servers'),names],[tr('Organisation / Rollen','Organization / roles'),contacts],[tr('Registrierungsereignisse','Registration events'),events]];
+          for(const [label,value] of fields){if(value){const p=el('p');p.append(el('strong',label+': '),document.createTextNode(value));part.append(p);}}
+          const raw=el('details');raw.append(el('summary',tr('RDAP-Rohdaten anzeigen','Show raw RDAP data')),el('pre',JSON.stringify(d,null,2)));part.append(raw);results.append(part);
+        }
+      }catch{if(section==='whois'&&version===rev)results.replaceChildren(el('p',tr('Abfrage fehlgeschlagen.','Lookup failed.')));}
+      finally{if(section==='whois'&&version===rev)lookup.disabled=false;}
+    });
+    actions.append(lookup,button(tr('TMP WHOIS-Portal öffnen','Open TMP WHOIS portal'),()=>api.run('go','https://ww2.tmp-networks.de/whois')));
+  }
   async function render(){
     const rev=++version,name=section,s=state;if(!name||!s)return;waitingVideo=false;
     const actions=$('toolActions'),box=$('toolContent'),locked=s.tools.profile!=='open',creating=s.tools.profile==='none';
@@ -202,6 +244,8 @@ window.pbTools=(()=>{
       check.onchange=()=>act('rememberHistory',check.checked);label.append(check,document.createTextNode(' '+w.remember));
       const keep=el('label'),toggle=el('input');toggle.type='checkbox';toggle.checked=v.rememberSessions;toggle.onchange=()=>act('rememberSessions',toggle.checked);keep.append(toggle,document.createTextNode(lang==='de'?' Website-Anmeldungen verschlüsselt behalten':' Keep website sessions encrypted'));actions.append(label,keep,button(w.lock,()=>act('lock')));box.append(el('p',lang==='de'?'Nach dem Entsperren stehen gespeicherte Website-Cookies wieder zur Verfügung. Bereits offene Seiten bitte neu laden. Neue Identität verwirft diese Anmeldungen.':'After unlocking, saved website cookies are restored. Reload any open pages. A new identity discards those sessions.'));
       homepageForm(v,box,s);
+    }else if(name==='whois'){
+      whoisView(v,box,actions,rev);
     }else if(name==='analysis'){
       analysisView(v,box,actions);
     }else if(name==='source'){
@@ -268,7 +312,7 @@ window.pbTools=(()=>{
         m.protected?[el('small',w.protected)]:[button(m.kind==='record'?(lang==='de'?'Wiedergabe speichern':'Save playback'):w.download,()=>act('download',m.id))]));
   }
   function init(code){
-    lang=code.split('_')[0];w=window.pbWords(code);
+    lang=code.split('_')[0];w=window.pbWords(code);w.whois='WHOIS / IP';
     for(const n of document.querySelectorAll('[data-word]'))n.textContent=w[n.dataset.word];
     for(const n of document.querySelectorAll('[data-page]')){n.replaceChildren(symbol(n.dataset.page),document.createTextNode(w[n.dataset.page]));n.onclick=()=>act('open',n.dataset.page,false);}
     $('return').replaceChildren(symbol('external'),document.createTextNode(w.back));
