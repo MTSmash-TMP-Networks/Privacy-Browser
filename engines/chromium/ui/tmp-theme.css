@@ -93,3 +93,11 @@ html.tmp-about button{background:var(--tmp-accent);color:var(--tmp-on-accent);bo
 html.tmp-about button:hover{background:var(--tmp-hover);color:var(--tmp-ink)}
 html.tmp-about .tmp-about-logo{display:block;width:clamp(130px,35vw,225px);max-width:100%;height:auto;margin:0 0 12px;filter:none}
 @media(max-width:520px){.tmp-home-hero{padding:24px 12px}.tmp-home-hero .tmp-home-wordmark{margin-bottom:18px}}
+
+/* Native personal search; never injected into visited pages. */
+#toolbox .tmp-search-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:15px 0}
+#toolbox .tmp-search-form input[type=search]{flex:1 1 200px;min-width:120px}
+#toolbox .tmp-search-form select{width:auto;flex:0 1 auto;min-width:110px}
+#toolbox .tmp-search-form input[type=number]{width:100px}
+#toolbox .tmp-search-result small{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55}
+#toolbox .home-config input[readonly]{width:100%;margin:8px 0;user-select:all}
