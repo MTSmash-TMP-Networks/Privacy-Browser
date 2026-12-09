@@ -54,7 +54,7 @@ async function readJSON(response){
 function makeLookup(session){
   let current;
   async function lookup(info,grp,valid){
-    if(!grp?.live||!valid())return null;
+    if(!grp?.live||!valid()||info.local)return null;
     if(!current||current.grp!==grp){
       if(current)void current.ses.closeAllConnections().catch(()=>{});
       const ses=session.fromPartition(partition(),{cache:false}),allowed=new Set();
@@ -88,7 +88,7 @@ function makeLookup(session){
     }
     try{
       await selected.ready;
-      const [domain,ip]=await Promise.all([query('domain',info.domain),query('ip',info.queryIP)]);
+      const [domain,ip]=await Promise.all([query('domain',domainName(info.domain)),query('ip',publicIP(info.queryIP)?info.queryIP:'')]);
       return alive()?{domain,ip}:null;
     }finally{clearTimeout(timer);clearInterval(check);selected.allowed.clear();}
   }
