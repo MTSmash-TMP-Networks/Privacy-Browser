@@ -253,11 +253,15 @@ window.pbTools=(()=>{
       const r=await call(op,id);if(!active())return;if(!r.ok){err(r);return;}
       feedback('');preview.hidden=true;await refresh();await load();
     }
+    async function viewOffline(id){
+      try{const r=await call('view',id);if(active()){if(!r.ok)err(r);else feedback('');}}
+      catch{if(active())feedback(tr('Offline-Webseite konnte nicht geöffnet werden.','Could not open offline page.'));}
+    }
     async function details(id){
       const r=await call('detail',id);if(!active())return;
       if(!r.ok||!r.value){err(r);return;}
       const p=r.value;preview.replaceChildren(el('h2',p.title),el('small',p.url),el('pre',p.body),button(tr('Schließen','Close'),()=>{preview.hidden=true;preview.replaceChildren();}));preview.hidden=false;
-      if(p.archived)preview.append(button(tr('HTML-Archiv exportieren','Export HTML archive'),()=>action('archive',id)));
+      if(p.archived)preview.append(button(tr('Offline-Webseite öffnen','Open offline page'),()=>viewOffline(id)),button(tr('HTML-Archiv exportieren','Export HTML archive'),()=>action('archive',id)));
       preview.scrollIntoView({block:'nearest'});
     }
     async function load(){
@@ -270,11 +274,12 @@ window.pbTools=(()=>{
         for(const row of r.value.rows){
           const buttons=[];
           if(category==='web'){
+            if(row.archived)buttons.push(button(tr('Offline-Webseite öffnen','Open offline page'),()=>viewOffline(row.id)));
             buttons.push(button(tr('Offline-Text','Offline text'),()=>details(row.id)));
             buttons.push(button(row.published?tr('Freigabe zurückziehen','Unpublish'):tr('Freigeben','Publish'),()=>action(row.published?'unpublish':'publish',row.id)));
             buttons.push(button(tr('Löschen','Delete'),()=>action('remove',row.id)));
           }else{
-            buttons.push(button(tr('Quellseite im Archiv','Archived source page'),()=>details(row.page_id)));
+            buttons.push(button(tr('Offline-Webseite öffnen','Open offline page'),()=>viewOffline(row.page_id)),button(tr('Quelltext im Archiv','Archived page text'),()=>details(row.page_id)));
           }
           const item=addRow(row.title||row.url,[row.url,row.summary,row.source,row.updated?new Date(row.updated).toLocaleString():null].filter(Boolean).join('\n'),buttons,()=>api.run('go',row.url));
           item.classList.add('tmp-search-result');results.append(item);

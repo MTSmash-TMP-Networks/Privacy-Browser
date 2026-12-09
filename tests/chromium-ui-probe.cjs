@@ -594,6 +594,49 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
       assert.ok((await local.request('stats')).images>0);
       assert.equal((await local.request('stats')).published,0);
       console.log('PASS native local scraper capture, SQLite FTS5 worker and no server transfer');
+      const {OfflineViewer}=require('./integrations/tmp-scraper/offline-viewer.cjs');
+      const viewer=new OfflineViewer();
+      let networkHits=0;
+      const probeServer=require('node:http').createServer((_req,res)=>{networkHits++;res.end('unexpected network request');});
+      await new Promise((resolve,reject)=>{probeServer.once('error',reject);probeServer.listen(0,'127.0.0.1',resolve);});
+      const probeURL='http://127.0.0.1:'+probeServer.address().port+'/offline-probe';
+      try{
+        // Re-open the actual stored snapshot, without handing HTML to the
+        // trusted shell, and use CDP only in this test to inspect its DOM.
+        assert.equal(await gallery.send(galleryTab,false,true,false,'local'),true);
+        assert.equal(payloads.length,before,'visual local capture must never send to server');
+        assert.equal(gallery.summary().visual,true);
+        const html=await local.request('archiveHTML',result.rows[0].id);
+        assert.ok(html.includes('<style')&&html.includes('Content-Security-Policy'));
+        assert.equal(await viewer.open(html,{parent:win}),true);
+        assert.ok(viewer.record.url.startsWith('privacy-archive://snapshot/'));
+        assert.notEqual(viewer.record.window.webContents.session,win.webContents.session);
+        viewer.close();
+        // Adversarial stored fixture: styles and embedded pixels must render,
+        // but no script, external image, nested page or privileged IPC.
+        const hostile='<html><head><style>#offline-title{color:rgb(8,112,166)} #offline-title{background-image:url('+probeURL+')}</style></head><body><h1 id="offline-title">Offline fixture</h1><img id="embedded" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><img src="'+probeURL+'"><iframe src="'+probeURL+'"></iframe><script>document.body.id="script-executed";fetch("'+probeURL+'")</script></body></html>';
+        const saved=await local.request('ingest',{payload:{url:'https://public.example.org/offline-test',html_content:hostile,text_content:'Offline fixture',image_urls:[],video_urls:[]},title:'Offline fixture'});
+        assert.equal(await viewer.open(await local.request('archiveHTML',saved.id),{parent:win}),true);
+        const offline=viewer.record.window.webContents,prefs=offline.getLastWebPreferences();
+        assert.equal(prefs.sandbox,true);assert.equal(prefs.contextIsolation,true);assert.equal(prefs.nodeIntegration,false);assert.ok(!prefs.preload);
+        offline.debugger.attach('1.3');
+        try{
+          await offline.debugger.sendCommand('DOM.enable');
+          await offline.debugger.sendCommand('CSS.enable');
+          const {root}=await offline.debugger.sendCommand('DOM.getDocument');
+          const find=async selector=>(await offline.debugger.sendCommand('DOM.querySelector',{nodeId:root.nodeId,selector})).nodeId;
+          const heading=await find('#offline-title'),pixel=await find('#embedded');
+          assert.ok(heading&&pixel);
+          const {computedStyle}=await offline.debugger.sendCommand('CSS.getComputedStyleForNode',{nodeId:heading});
+          assert.equal(computedStyle.find(x=>x.name==='color').value,'rgb(8, 112, 166)');
+          const {model}=await offline.debugger.sendCommand('DOM.getBoxModel',{nodeId:pixel});
+          assert.equal(model.width,1);assert.equal(model.height,1);
+          assert.equal(await find('#script-executed'),0);
+          await assert.rejects(offline.session.fetch(probeURL));
+          assert.equal(networkHits,0,'offline viewer must not contact a network destination');
+        }finally{if(offline.debugger.isAttached())offline.debugger.detach();}
+        console.log('PASS offline HTML archive rendering, embedded image, stored CSS and network isolation');
+      }finally{viewer.close();probeServer.closeAllConnections();await new Promise(resolve=>probeServer.close(resolve));}
     }finally{await local.close();fs.rmSync(localDir,{recursive:true,force:true});delete gallery.host.local;}
     // A synthetic Instagram origin tests the actual isolated-world collector
     // without visiting Instagram or forwarding any network requests.
@@ -687,8 +730,10 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   assert.equal((await cmd('tool.open','search')).ok,true);
   await until(()=>win.webContents.executeJavaScript("document.querySelector('[data-page=search]').getAttribute('aria-current')==='page' && !!document.querySelector('.tmp-search-form input[type=search]') && !!document.querySelector('.tmp-search-form select')"),'personal search UI');
   assert.equal((await cmd('tool.search.stats')).ok,true);
+  assert.equal((await cmd('tool.search.view',0)).ok,false,'invalid offline archive ID rejected');
   assert.equal((await cmd('tool.close')).ok,true);
   assert.equal((await cmd('tool.search.stats')).ok,false,'search IPC restricted to open trusted search panel');
+  assert.equal((await cmd('tool.search.view',1)).ok,false,'offline archive command restricted to open trusted search panel');
   console.log('PASS native TMP personal search interface and scoped IPC');
   app.quit();
 })().catch(e=>{console.error(e);app.exit(1);});

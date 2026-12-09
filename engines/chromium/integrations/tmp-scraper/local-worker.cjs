@@ -62,6 +62,7 @@ const actions={
   publish:a=>index.publish(a.id,a.updated),
   unpublish:a=>index.unpublish(a),
   remove:a=>index.remove(a),
+  archiveHTML:id=>{if(!Number.isSafeInteger(id)||id<1)throw Error('invalid');const html=index.archive(id);if(html===null)throw Error('missing');return html;},
   archive:a=>{
     let html=index.archive(a.id);if(html===null)throw Error('missing');
     // Compact captures may contain original image URLs. Enforce an offline
