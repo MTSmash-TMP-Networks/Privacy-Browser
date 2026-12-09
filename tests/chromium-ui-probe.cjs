@@ -48,6 +48,15 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await first.executeJavaScript("(()=>{for(let i=0;i<8;i++){const w=new Worker('/worker.js');w.terminate()}return true})()");
   await sleep(300);assert.ok(!first.isDestroyed(),'terminating a short-lived worker must not close its tab');
   console.log('PASS new tab, shared cart and short-lived workers');
+  // The local fixture must be inspectable without any external WHOIS traffic.
+  const connection=await cmd('tool.list','whois');
+  assert.equal(connection.ok,true);assert.equal(connection.value.local,true);assert.equal(connection.value.ip,'127.0.0.1');
+  assert.equal(connection.value.domain,'');assert.equal(connection.value.queryIP,'');
+  assert.equal((await cmd('tool.open','whois')).ok,true);
+  await until(()=>win.webContents.executeJavaScript("document.getElementById('toolTitle').textContent==='WHOIS / IP' && document.getElementById('toolContent').textContent.includes('127.0.0.1')"),'local WHOIS panel');
+  assert.equal((await cmd('tool.whois')).ok,false);
+  await cmd('tool.close');
+  console.log('PASS local WHOIS/IP panel without external lookups');
   const inputPrefix=url+'fr';
   const hints=await cmd('address.suggest',inputPrefix);
   assert.ok(hints.rows.some(r=>r.url===url+'fresh'));
