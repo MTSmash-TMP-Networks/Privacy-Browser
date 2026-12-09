@@ -14,6 +14,7 @@ function shortcut(input,platform,{busy=false,findOpen=false}={}){
     else if(key==='f3'){action='findStep';arg=shift?-1:1;}
     else if(!shift&&key==='f10')action='menuFocus';
     else if(!shift&&key==='f11')action='fullScreen';
+    else if(!shift&&key==='f12')action='devtools';
     else if(!shift&&key==='escape'&&findOpen)action='findClose';
     else if(!shift&&key==='escape'&&busy)action='stop';
   }
@@ -31,6 +32,8 @@ function shortcut(input,platform,{busy=false,findOpen=false}={}){
   if(!action&&mac&&meta&&alt&&!ctrl&&!shift&&(key==='arrowleft'||key==='arrowright')){
     action='tabCycle';arg=key==='arrowleft'?-1:1;
   }
+  if(!action&&mac&&meta&&alt&&!ctrl&&!shift&&key==='i')action='devtools';
+  if(!action&&!mac&&ctrl&&!meta&&!alt&&shift&&key==='i')action='devtools';
   if(!action&&primary&&!alt){
     if(key==='r')action=shift?'hardReload':'reload';
     else if(key==='t')action=shift?'reopenTab':'new';
@@ -85,7 +88,8 @@ function shortcutRows(de,platform){
     [de?'Chronik / Downloads':'History / downloads',k(mac?shift+'+H':'H')+' / '+k('J')],
     [de?'Lesezeichen hinzufügen / öffnen':'Add / open bookmarks',k('D')+' / '+k('B')],
     [de?'Lesezeichenleiste':'Bookmarks toolbar',k(shift+'+B')],
-    [de?'Quelltext':'Page source',k('U')]
+    [de?'Quelltext':'Page source',k('U')],
+    [de?'Entwicklerwerkzeuge':'Developer tools','F12 / '+(mac?'⌥+⌘+I':mod+'+'+shift+'+I')]
   ];
 }
 module.exports={shortcut,tabTarget,shortcutRows};
