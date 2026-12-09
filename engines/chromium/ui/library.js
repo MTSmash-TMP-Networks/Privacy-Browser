@@ -238,11 +238,16 @@ window.pbTools=(()=>{
       for(const [label,value] of [[tr('Webseiten','Pages'),v.pages],[tr('Bildverweise','Image references'),v.images],[tr('Videoverweise','Video references'),v.videos],[tr('Freigegeben','Published'),v.published],[tr('Komprimierte Archive','Compressed archives'),bytes(v.archiveBytes)]]){
         const c=el('div');c.append(el('strong',value),el('small',label));status.append(c);
       }
-      share.replaceChildren(el('h2',tr('Suchmaschine veröffentlichen','Publish search engine')),el('p',tr('Nur freigegebene Einträge erscheinen in der externen Suche. Der Dienst läuft standardmäßig ausschließlich auf 127.0.0.1:8766; über einen eigenen HTTPS-Reverse-Proxy kann er erreichbar gemacht werden.','Only published entries appear in shared search. The service listens only on 127.0.0.1:8766; your own HTTPS reverse proxy can expose it.')));
+      share.replaceChildren(el('h2',tr('Suchmaschine veröffentlichen','Publish search engine')),el('p',tr('Nur freigegebene Einträge erscheinen in der externen Suche. Standard: nur dieses Gerät. Alternativ eine private LAN-Adresse wählen. Der Dienst verwendet HTTP; für das Internet einen eigenen HTTPS-Reverse-Proxy verwenden.','Only published entries appear in shared search. Default: this device only. Alternatively choose a private LAN address. The service uses HTTP; use your own HTTPS reverse proxy for internet access.')));
       if(v.share){
         const link=el('input');link.value=v.share;link.readOnly=true;link.setAttribute('aria-label',tr('Freigabelink','Share link'));
         share.append(link,el('small',tr('Geheimer Link: nur mit berechtigten Personen teilen.','Secret link: share with authorized people only.')),button(tr('Dienst stoppen','Stop service'),async()=>{const r=await call('stop');if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));
-      }else share.append(button(tr('Freigabedienst starten','Start sharing service'),async()=>{const r=await call('start');if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));
+      }else{
+        const host=el('select');host.setAttribute('aria-label',tr('Netzwerkschnittstelle','Network interface'));
+        for(const addr of v.interfaces||['127.0.0.1']){const opt=el('option',addr==='127.0.0.1'?tr('Nur dieses Gerät (127.0.0.1)','This device only (127.0.0.1)'):addr+' · LAN');opt.value=addr;host.append(opt);}
+        const port=el('input');port.type='number';port.min='1024';port.max='65535';port.value='8766';port.setAttribute('aria-label',tr('Port','Port'));
+        const options=el('div',undefined,'tmp-search-form');options.append(host,port,button(tr('Freigabedienst starten','Start sharing service'),async()=>{if(!port.checkValidity()){port.reportValidity();return;}const r=await call('start',{host:host.value,port:Number(port.value)});if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));share.append(options);
+      }
     }
     async function action(op,id){
       const r=await call(op,id);if(!active())return;if(!r.ok){err(r);return;}
