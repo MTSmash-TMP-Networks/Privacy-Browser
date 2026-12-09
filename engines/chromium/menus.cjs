@@ -29,11 +29,13 @@ function showMenu(id,pos,h){
     'server-size':['Der Server lehnt die Größe ab (HTTP 413).','The server rejected the size (HTTP 413).'],
     server:['Der Server hat die Übertragung abgelehnt.','The server rejected the transfer.'],
     network:['Die Verbindung zum TMP-Indexer ist fehlgeschlagen.','The connection to the TMP indexer failed.'],
-    timeout:['Die Übertragung hat das Zeitlimit überschritten.','The transfer exceeded its time limit.']
+    timeout:['Die Übertragung hat das Zeitlimit überschritten.','The transfer exceeded its time limit.'],
+    'local-quota':['Das lokale Archivlimit ist erreicht.','Local archive quota reached.'],
+    'local-storage':['Die lokale Suchdatenbank konnte nicht speichern.','Local search database could not save.']
   };
   const reason=s=>diagnostics[s.detail]?.[de?0:1]||l[s.message]||l.failed;
-  const manualSend=async collected=>{
-    const ok=await scraper.send(tab,false,true,collected);
+  const manualSend=async (collected,target='server')=>{
+    const ok=await scraper.send(tab,false,true,collected,target);
     if(ok||!current()||tab.scrapeEpoch!==h.epoch)return;
     const s=scraper.summary();
     const info=[reason(s),s.http?'HTTP '+s.http:'',s.payloadBytes?((s.payloadBytes/1048576).toFixed(2)+' MiB'):'',s.collecting?(de?'Die Sammlung bleibt erhalten.':'The collection is retained.'):'',scraper.exportHTML(tab)?(de?'Die erstellte HTML-Kopie kann im Sammler-Menü lokal gespeichert werden.':'Save the generated HTML copy from the scraper menu.'):''].filter(Boolean).join('\n');
@@ -47,6 +49,22 @@ function showMenu(id,pos,h){
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)void manualSend(false);
     },sc.available&&!sc.busy&&!tab?.busy&&!sc.collecting),
     {label:(de?'Kompakt-Automodus für ':'Compact auto-send for ')+(sc.origin||'…'),type:'checkbox',checked:sc.auto,enabled:sc.available&&!sc.collecting,click:entry=>{if(current())scraper.auto(tab,sc.origin,entry.checked);}}];
+  scr.unshift(item(de?'Eigene Suchmaschine öffnen':'Open personal search',()=>h.run('tool.open','search')),sep);
+  const localSave=async collected=>{
+    if(!current()||tab.scrapeEpoch!==h.epoch)return;
+    const c=scraper.collection;
+    const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Networks Search',message:de?'Seite lokal indexieren?':'Index page locally?',detail:de?'HTML-Kopie, Text und Medien-URLs bleiben auf diesem Gerät und werden dauerhaft unverschlüsselt im lokalen Sucharchiv gespeichert. Nur Inhalte erfassen, die du speichern darfst. Keine Übertragung an den Server.':'HTML copy, text and media URLs remain on this device in a persistent unencrypted local search archive. Only capture content you may store. No server transfer.',buttons:de?['Abbrechen','Lokal speichern']:['Cancel','Save locally'],defaultId:0,cancelId:0});
+    if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch&&scraper.collection===c)void manualSend(collected,'local');
+  };
+  if(!sc.collecting){
+    scr.push(item(de?'Seite lokal indexieren …':'Index page locally …',()=>localSave(false),sc.available&&!sc.busy&&!tab?.busy));
+    scr.push({label:(de?'Lokal-Automodus für ':'Local auto-index for ')+(sc.origin||'…'),type:'checkbox',checked:sc.localAuto,enabled:sc.available&&!sc.busy,click:async entry=>{
+      if(!current())return;
+      if(!entry.checked){scraper.auto(tab,sc.origin,false,'local');return;}
+      const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Lokalen Automodus für diese Website aktivieren?':'Enable local auto-index for this site?',detail:de?'Besuchte Seiten dieser Origin werden bis zum Identitätswechsel lokal und dauerhaft gespeichert. Keine Serverübertragung. Nur für geeignete Inhalte aktivieren.':'Visited pages of this origin are saved locally until identity rotation. No server transfer. Enable only for appropriate content.',buttons:de?['Abbrechen','Aktivieren']:['Cancel','Enable'],defaultId:0,cancelId:0});
+      if(answer.response===1&&current()&&tab.scrapeEpoch===h.epoch)scraper.auto(tab,sc.origin,true,'local');
+    }});
+  }else scr.push(item(de?'Sammlung lokal indexieren …':'Index collection locally …',()=>localSave(true),sc.collectionReady));
   scr.push(sep);
   if(!sc.collecting){
     scr.push(item(de?'Bilder sammeln (Scrollen/Galerien) …':'Collect images (scroll/gallery) …',async()=>{
@@ -76,8 +94,8 @@ function showMenu(id,pos,h){
   }
   if(sc.message&&l[sc.message])scr.push(sep,{label:(sc.detail?reason(sc):l[sc.message])+(sc.http?' ('+sc.http+')':''),enabled:false});
   if(sc.payloadBytes)scr.push({label:(de?'Archivgröße: ':'Archive size: ')+(sc.payloadBytes/1048576).toFixed(2)+' MiB',enabled:false});
-  if(sc.busy&&sc.stage)scr.push({label:(de?'Phase: ':'Phase: ')+({scan:de?'Bilder erfassen':'Scan images',snapshot:de?'Offline-Kopie erstellen':'Create offline copy',layout:de?'Profilraster aufbauen':'Build profile grid',serialize:de?'Archiv vorbereiten':'Prepare archive',upload:de?'Übertragen':'Upload'}[sc.stage]||sc.stage),enabled:false});
-  if(sc.message==='sent')scr.push({label:(de?'Bild-URLs gesendet: ':'Image URLs sent: ')+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
+  if(sc.busy&&sc.stage)scr.push({label:(de?'Phase: ':'Phase: ')+({scan:de?'Bilder erfassen':'Scan images',snapshot:de?'Offline-Kopie erstellen':'Create offline copy',layout:de?'Profilraster aufbauen':'Build profile grid',serialize:de?'Archiv vorbereiten':'Prepare archive',upload:de?'Übertragen':'Upload',index:de?'Lokal indexieren':'Index locally'}[sc.stage]||sc.stage),enabled:false});
+  if(sc.message==='sent')scr.push({label:(sc.destination==='local'?(de?'Bild-URLs lokal indexiert: ':'Image URLs indexed locally: '):(de?'Bild-URLs gesendet: ':'Image URLs sent: '))+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
   if(sc.http===413)scr.push({label:de?'Server lehnt die Archivgröße ab (HTTP 413) – Kopie lokal speichern':'Server rejects archive size (HTTP 413) – save copy locally',enabled:false});
   if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
   if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Profilraster: ':'Profile grid: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
@@ -106,7 +124,7 @@ function showMenu(id,pos,h){
     history:[section(w.history,'history'),...tools.history.slice(0,8).map(b=>run((b.title||b.url).slice(0,85).replaceAll('&','&&'),'go',b.url))],
     bookmarks:[item(w.importBookmarks,imp),item(h.bookmarkLabel,star,!!tab?.url),section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])],
     profile:[section(w.profile,'profile'),section(h.passwordLabel,'passwords'),run(l.rotate,'confirmRotate')],
-    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),section('WHOIS / IP','whois'),run(key(h.devtools?(de?'Entwicklerwerkzeuge schließen':'Close developer tools'):(de?'Entwicklerwerkzeuge':'Developer tools'),'F12 / '+(h.platform==='darwin'?'⌥+⌘+I':mod+'+'+shift+'+I')),'devtools',null,!!h.canInspect),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
+    tools:[run(l.title,'panel'),section('Downloads','downloads'),section(h.videosLabel,'videos'),section(w.pageActions,'source'),section(de?'HTML-Analyse':'HTML analysis','analysis'),section('WHOIS / IP','whois'),section(de?'Eigene Suchmaschine':'Personal search','search'),run(key(h.devtools?(de?'Entwicklerwerkzeuge schließen':'Close developer tools'):(de?'Entwicklerwerkzeuge':'Developer tools'),'F12 / '+(h.platform==='darwin'?'⌥+⌘+I':mod+'+'+shift+'+I')),'devtools',null,!!h.canInspect),audioEntry,sep,item('TMP Scraper Sender',popup),run(de?'Als Standardbrowser festlegen…':'Set as default browser…','defaultBrowser')],
     help:[run(de?'Tastenkürzel …':'Keyboard shortcuts …','shortcutHelp'),sep,item(de?'Nach Updates suchen…':'Check for updates…',()=>void h.updates.check()),item(de?'Update-Schlüssel einrichten…':'Configure update key…',()=>void h.updates.configure()),{label:de?'Automatisch nach Updates suchen':'Automatically check for updates',type:'checkbox',checked:!!h.updates?.auto(),click:()=>void h.updates.toggleAuto().catch(()=>{})},sep,item(w.about,()=>h.about())],
     scraper:scr, bookmarkMore:[section(w.bookmarks,'bookmarks'),...(bookmarkItems.length?[sep,...bookmarkItems]:[])]
   };
