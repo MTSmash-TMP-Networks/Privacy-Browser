@@ -10,6 +10,7 @@ function draw(s){
   $('navigation').setAttribute('aria-busy',String(!!s.busy));
   $('reattach').textContent=s.de?'Tab zurückholen':'Return tab';$('reattach').disabled=!s.ready;
   $('go').textContent=s.de?'Öffnen':'Go';
+  $('devtools').disabled=!s.canInspect;$('devtools').textContent='DevTools';$('devtools').setAttribute('aria-pressed',String(!!s.devtools));$('devtools').title=s.de?'Entwicklerwerkzeuge (F12)':'Developer tools (F12)';
   $('warning').hidden=!s.warning&&!s.failed;$('warning').textContent=s.warning?(s.de?'Zertifikatsfehler – unsicher: ':'Certificate error – unsafe: ')+s.warning:s.failed?(s.localNetworkHint?(s.de?'Lokales Netzwerk: macOS-Zugriff unter Datenschutz & Sicherheit prüfen.':'Local network: check macOS access in Privacy & Security.'):(s.de?'Seite konnte nicht geladen werden.':'Page could not be loaded.')):'';
   $('find').hidden=!s.find.open;
   if(!s.find.open){clearTimeout(timer);$('query').value='';}
@@ -22,7 +23,7 @@ api.address(()=>{$('address').focus();$('address').select();});
 api.find(()=>{$('find').hidden=false;$('query').focus();$('query').select();});
 $('navigation').onsubmit=async e=>{e.preventDefault();if(!await api.run('go',$('address').value)){$('address').setCustomValidity(state?.de?'Ungültige Adresse':'Invalid address');$('address').reportValidity();}};
 $('address').oninput=()=>$('address').setCustomValidity('');
-for(const id of ['back','next','reattach','findClose'])$(id).onclick=()=>api.run(id);
+for(const id of ['back','next','reattach','findClose','devtools'])$(id).onclick=()=>api.run(id);
 $('reload').onclick=()=>api.run(state?.busy?'stop':'reload');
 $('find').onsubmit=e=>{e.preventDefault();query(1);};$('previous').onclick=()=>query(-1);
 $('query').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>query(),120);};
