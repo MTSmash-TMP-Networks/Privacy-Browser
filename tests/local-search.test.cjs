@@ -56,12 +56,12 @@ test('offline archive approval is independent, revision-bound, persistent and re
     db.publishArchive(a.id,row.updated);
     const token=db.search({},true).rows[0].offline;
     assert.match(token,/^[a-f0-9]{48}$/);
-    assert.equal(db.sharedArchive(token),p.html_content);
+    assert.equal(db.sharedArchive(token).toString('utf8'),p.html_content);
     assert.equal(db.search({query:'Allowed'},true).rows[0].offline,token);
     assert.equal(db.search({}).rows[0].archivePublished,1);
     assert.equal(db.stats().publishedArchives,1);
     db.close();db=openIndex(dir);
-    assert.equal(db.sharedArchive(token),p.html_content);
+    assert.equal(db.sharedArchive(token).toString('utf8'),p.html_content);
     assert.equal(db.unpublishArchive(a.id),true);
     assert.equal(db.sharedArchive(token),null);
     assert.equal(db.search({},true).rows[0].offline,null);
@@ -83,7 +83,7 @@ test('offline archive approval is independent, revision-bound, persistent and re
   }finally{db.close();}
 });
 function get(raw,options={}){
-  return new Promise((resolve,reject)=>{const req=http.request(raw,{method:options.method||'GET',headers:options.headers||{},agent:false},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts).toString()}));});req.setTimeout(4000,()=>req.destroy(Error('timeout')));req.on('error',reject);req.end();});
+  return new Promise((resolve,reject)=>{const req=http.request(raw,{method:options.method||'GET',headers:options.headers||{},agent:false},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts).toString(),data:Buffer.concat(parts)}));});req.setTimeout(4000,()=>req.destroy(Error('timeout')));req.on('error',reject);req.end();});
 }
 test('real worker and HTTP service only expose curated results, require the link, and stop on request',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-search-worker-')),local=new LocalSearch(dir);
@@ -107,6 +107,11 @@ test('real worker and HTTP service only expose curated results, require the link
     const archive=await get(address+'offline/'+token);
     assert.equal(archive.status,200);
     assert.equal(archive.body,sample().html_content);
+    const gzip=await get(address+'offline/'+token,{headers:{'Accept-Encoding':'gzip, br'}});
+    assert.equal(gzip.status,200);assert.equal(gzip.headers['content-encoding'],'gzip');
+    assert.equal(require('node:zlib').gunzipSync(gzip.data).toString('utf8'),sample().html_content);
+    const plain=await get(address+'offline/'+token,{headers:{'Accept-Encoding':'gzip;q=0, *;q=1'}});
+    assert.equal(plain.headers['content-encoding'],undefined);assert.equal(plain.body,sample().html_content);
     assert.match(archive.headers['content-security-policy'],/^sandbox;/);
     assert.match(archive.headers['content-security-policy'],/script-src 'none'/);
     assert.match(archive.headers['content-security-policy'],/connect-src 'none'/);
