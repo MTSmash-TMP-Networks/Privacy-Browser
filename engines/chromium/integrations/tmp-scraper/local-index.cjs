@@ -121,10 +121,10 @@ function openIndex(directory){
       return true;
     });
   }
-  function sharedArchive(token){
-    if(typeof token!=='string'||! /^[a-f0-9]{48}$/.test(token))return null;
+  function sharedArchive(token,compressed=false){
+    if(typeof token!=='string'||!/^[a-f0-9]{48}$/.test(token))return null;
     const r=db.prepare('SELECT a.data FROM published_archives g JOIN published s ON s.id=g.id JOIN pages p ON p.id=s.id AND p.updated=s.updated AND p.archive=g.hash JOIN archives a ON a.hash=g.hash WHERE g.token=?').get(token);
-    return r?gunzipSync(r.data,{maxOutputLength:MAX_HTML}):null;
+    return r?(compressed===true?Buffer.from(r.data):gunzipSync(r.data,{maxOutputLength:MAX_HTML})):null;
   }
   function remove(id){return tx(()=>{const r=db.prepare('SELECT archive FROM pages WHERE id=?').get(id);db.prepare('DELETE FROM pages WHERE id=?').run(id);gc(r?.archive);return true;});}
   function stats(){return {pages:db.prepare('SELECT COUNT(*) AS n FROM pages').get().n,images:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='image'").get().n,videos:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='video'").get().n,published:db.prepare('SELECT COUNT(*) AS n FROM published').get().n,publishedArchives:db.prepare('SELECT COUNT(*) AS n FROM published_archives').get().n,archiveBytes:db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM archives').get().n};}
