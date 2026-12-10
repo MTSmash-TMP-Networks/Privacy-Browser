@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.39 (Entwicklung)
+# Privacy Browser 0.6.39
 
 ## Offline-Webseiten im externen Suchportal
 
