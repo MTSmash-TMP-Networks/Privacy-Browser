@@ -45,6 +45,43 @@ test('published index only sees explicitly reviewed snippets; recapture revokes 
     assert.equal(tokens('https://abc.de/foo-bar'),'"https"* AND "abc"* AND "de" AND "foo"* AND "bar"*');
   }finally{db.close();}
 });
+test('offline archive approval is independent, revision-bound, persistent and revocable',t=>{
+  const dir=temp(t);let db=openIndex(dir);
+  try{
+    const p=sample(),a=db.ingest(p,'Allowed'),row=db.detail(a.id);
+    assert.throws(()=>db.publishArchive(a.id,row.updated),/publication/);
+    db.publish(a.id,row.updated);
+    assert.equal(db.search({},true).rows[0].offline,null);
+    assert.throws(()=>db.publishArchive(a.id,row.updated-1),/publication/);
+    db.publishArchive(a.id,row.updated);
+    const token=db.search({},true).rows[0].offline;
+    assert.match(token,/^[a-f0-9]{48}$/);
+    assert.equal(db.sharedArchive(token),p.html_content);
+    assert.equal(db.search({query:'Allowed'},true).rows[0].offline,token);
+    assert.equal(db.search({}).rows[0].archivePublished,1);
+    assert.equal(db.stats().publishedArchives,1);
+    db.close();db=openIndex(dir);
+    assert.equal(db.sharedArchive(token),p.html_content);
+    assert.equal(db.unpublishArchive(a.id),true);
+    assert.equal(db.sharedArchive(token),null);
+    assert.equal(db.search({},true).rows[0].offline,null);
+    db.publishArchive(a.id,row.updated);
+    const token2=db.search({},true).rows[0].offline;
+    assert.notEqual(token2,token);
+    db.ingest({...p,html_content:'<html>New private copy</html>'},'New');
+    assert.equal(db.sharedArchive(token2),null);
+    assert.equal(db.stats().publishedArchives,0);
+    const changed=db.detail(a.id);
+    assert.throws(()=>db.publishArchive(a.id,row.updated),/publication/);
+    db.publish(a.id,changed.updated);db.publishArchive(a.id,changed.updated);
+    const token3=db.search({},true).rows[0].offline;
+    db.unpublish(a.id);assert.equal(db.sharedArchive(token3),null);
+    db.publish(a.id,changed.updated);db.publishArchive(a.id,changed.updated);
+    const token4=db.search({},true).rows[0].offline;
+    db.remove(a.id);assert.equal(db.sharedArchive(token4),null);
+    assert.equal(db.stats().publishedArchives,0);
+  }finally{db.close();}
+});
 function get(raw,options={}){
   return new Promise((resolve,reject)=>{const req=http.request(raw,{method:options.method||'GET',headers:options.headers||{},agent:false},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts).toString()}));});req.setTimeout(4000,()=>req.destroy(Error('timeout')));req.on('error',reject);req.end();});
 }
@@ -52,19 +89,47 @@ test('real worker and HTTP service only expose curated results, require the link
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-search-worker-')),local=new LocalSearch(dir);
   try{
     const a=await local.request('ingest',{payload:sample('https://public.example.org/article','PUBLIC_SNIPPET'),title:'<script>unsafe</script>'});
-    await local.request('ingest',{payload:sample('https://public.example.org/private','PRIVATE_ONLY'),title:'Private'});
+    const hidden=await local.request('ingest',{payload:{...sample('https://public.example.org/private','PRIVATE_ONLY'),html_content:'<html>PRIVATE_ARCHIVE</html>'},title:'Private'});
     const row=await local.request('detail',a.id);
     await local.request('publish',{id:a.id,updated:row.updated});
     const address=await local.request('start',{host:'127.0.0.1',port:0});
     assert.ok(address.startsWith('http://127.0.0.1:'));
     const res=await get(address);assert.equal(res.status,200);assert.ok(res.body.includes('PUBLIC_SNIPPET'));assert.ok(!res.body.includes('PRIVATE_ONLY'));assert.ok(!res.body.includes('<script>unsafe</script>'));assert.equal(res.headers['referrer-policy'],'no-referrer');
+    assert.ok(!res.body.includes('Offline-Webseite öffnen'),'metadata-only results must not offer archive');
+    assert.equal((await get(address+'offline/'+a.id)).status,404);
+    assert.equal((await get(address+'offline/'+'a'.repeat(48))).status,404);
+    const privateRow=await local.request('detail',hidden.id);
+    await assert.rejects(local.request('publishArchive',{id:hidden.id,updated:privateRow.updated}),/publication/);
+    await local.request('publishArchive',{id:a.id,updated:row.updated});
+    const listing=await get(address+'api/search');
+    const token=JSON.parse(listing.body).rows[0].offline;
+    assert.match(token,/^[a-f0-9]{48}$/);
+    const archive=await get(address+'offline/'+token);
+    assert.equal(archive.status,200);
+    assert.equal(archive.body,sample().html_content);
+    assert.match(archive.headers['content-security-policy'],/^sandbox;/);
+    assert.match(archive.headers['content-security-policy'],/script-src 'none'/);
+    assert.match(archive.headers['content-security-policy'],/connect-src 'none'/);
+    assert.match(archive.headers['content-security-policy'],/form-action 'none'/);
+    assert.match(archive.headers['cache-control'],/no-store/);
+    assert.equal(archive.headers['referrer-policy'],'no-referrer');
+    assert.equal(archive.headers['x-frame-options'],'DENY');
+    assert.ok((await get(address)).body.includes('offline/'+token));
+    assert.equal((await get(new URL('/'+'b'.repeat(48)+'/offline/'+token,address))).status,404);
+    assert.equal((await get(address+'offline/'+token,{method:'POST'})).status,403);
+    await local.request('unpublishArchive',a.id);
+    assert.equal((await get(address+'offline/'+token)).status,404);
+    assert.ok((await get(address)).body.includes('PUBLIC_SNIPPET'));
+    await local.request('publishArchive',{id:a.id,updated:row.updated});
+    const token2=JSON.parse((await get(address+'api/search')).body).rows[0].offline;
+    assert.notEqual(token2,token);
     const api=await get(address+'api/search?q=PRIVATE_ONLY');assert.equal(JSON.parse(api.body).rows.length,0);
     assert.equal((await get(new URL('/',address))).status,404);
     assert.equal((await get(address,{method:'POST'})).status,403);
     assert.equal((await get(address,{headers:{Host:'untrusted.example'}})).status,403);
     const file=path.join(dir,'archive.html');await local.request('archive',{id:a.id,file});
     assert.ok(fs.readFileSync(file,'utf8').includes('Content-Security-Policy'));
-    await local.request('unpublish',a.id);assert.ok(!(await get(address)).body.includes('PUBLIC_SNIPPET'));
+    await local.request('unpublish',a.id);assert.ok(!(await get(address)).body.includes('PUBLIC_SNIPPET'));assert.equal((await get(address+'offline/'+token2)).status,404);
     await local.request('stop');assert.equal((await local.request('stats')).share,'');
     await assert.rejects(get(address));
   }finally{await local.close();fs.rmSync(dir,{recursive:true,force:true});}
