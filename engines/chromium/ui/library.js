@@ -235,10 +235,10 @@ window.pbTools=(()=>{
     }
     function drawStats(v){
       status.replaceChildren();
-      for(const [label,value] of [[tr('Webseiten','Pages'),v.pages],[tr('Bildverweise','Image references'),v.images],[tr('Videoverweise','Video references'),v.videos],[tr('Freigegeben','Published'),v.published],[tr('Komprimierte Archive','Compressed archives'),bytes(v.archiveBytes)]]){
+      for(const [label,value] of [[tr('Webseiten','Pages'),v.pages],[tr('Bildverweise','Image references'),v.images],[tr('Videoverweise','Video references'),v.videos],[tr('Freigegeben','Published'),v.published],[tr('Offline-Webseiten freigegeben','Shared offline pages'),v.publishedArchives||0],[tr('Komprimierte Archive','Compressed archives'),bytes(v.archiveBytes)]]){
         const c=el('div');c.append(el('strong',value),el('small',label));status.append(c);
       }
-      share.replaceChildren(el('h2',tr('Suchmaschine veröffentlichen','Publish search engine')),el('p',tr('Nur freigegebene Einträge erscheinen in der externen Suche. Standard: nur dieses Gerät. Alternativ eine private LAN-Adresse wählen. Der Dienst verwendet HTTP; für das Internet einen eigenen HTTPS-Reverse-Proxy verwenden.','Only published entries appear in shared search. Default: this device only. Alternatively choose a private LAN address. The service uses HTTP; use your own HTTPS reverse proxy for internet access.')));
+      share.replaceChildren(el('h2',tr('Suchmaschine veröffentlichen','Publish search engine')),el('p',tr('Nur freigegebene Einträge erscheinen in der externen Suche. Offline-Webseiten benötigen eine zusätzliche Freigabe je Eintrag. Standard: nur dieses Gerät. Alternativ eine private LAN-Adresse wählen. Der Dienst verwendet HTTP; für das Internet einen eigenen HTTPS-Reverse-Proxy verwenden.','Only published entries appear in shared search. Offline pages require a separate approval per entry. Default: this device only. Alternatively choose a private LAN address. The service uses HTTP; use your own HTTPS reverse proxy for internet access.')));
       if(v.share){
         const link=el('input');link.value=v.share;link.readOnly=true;link.setAttribute('aria-label',tr('Freigabelink','Share link'));
         share.append(link,el('small',tr('Geheimer Link: nur mit berechtigten Personen teilen.','Secret link: share with authorized people only.')),button(tr('Dienst stoppen','Stop service'),async()=>{const r=await call('stop');if(!active())return;if(!r.ok)err(r);else{feedback('');await refresh();}}));
@@ -277,6 +277,7 @@ window.pbTools=(()=>{
             if(row.archived)buttons.push(button(tr('Offline-Webseite öffnen','Open offline page'),()=>viewOffline(row.id)));
             buttons.push(button(tr('Offline-Text','Offline text'),()=>details(row.id)));
             buttons.push(button(row.published?tr('Freigabe zurückziehen','Unpublish'):tr('Freigeben','Publish'),()=>action(row.published?'unpublish':'publish',row.id)));
+            if(row.published&&row.archived)buttons.push(button(row.archivePublished?tr('Offline-Freigabe zurückziehen','Unshare offline page'):tr('Offline-Webseite freigeben','Share offline page'),()=>action(row.archivePublished?'unpublishArchive':'publishArchive',row.id)));
             buttons.push(button(tr('Löschen','Delete'),()=>action('remove',row.id)));
           }else{
             buttons.push(button(tr('Offline-Webseite öffnen','Open offline page'),()=>viewOffline(row.page_id)),button(tr('Quelltext im Archiv','Archived page text'),()=>details(row.page_id)));

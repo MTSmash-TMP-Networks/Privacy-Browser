@@ -636,6 +636,44 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
           assert.equal(networkHits,0,'offline viewer must not contact a network destination');
         }finally{if(offline.debugger.isAttached())offline.debugger.detach();}
         console.log('PASS offline HTML archive rendering, embedded image, stored CSS and network isolation');
+        viewer.close();
+        // Exercise the HTTP response in an ordinary script-enabled Chromium
+        // window, not the internal offline viewer. Permit the probe URL in
+        // this test session so a missing archive CSP would be observable.
+        const reviewed=await local.request('detail',saved.id);
+        await local.request('publish',{id:saved.id,updated:reviewed.updated});
+        await local.request('publishArchive',{id:saved.id,updated:reviewed.updated});
+        const externalBase=await local.request('start',{host:'127.0.0.1',port:0});
+        const shared=(await local.request('search',{query:'Offline fixture'})).rows.find(x=>x.id===saved.id);
+        assert.equal(shared.archivePublished,1);
+        const {session}=require('electron'),{partition,seal}=require('./network.cjs');
+        const externalSession=session.fromPartition(partition(),{cache:false});
+        seal(externalSession);
+        await externalSession.setProxy({mode:'direct'});
+        const listing=await (await externalSession.fetch(externalBase+'api/search?q=Offline')).json();
+        const token=listing.rows.find(x=>x.id===saved.id).offline;
+        const externalURL=externalBase+'offline/'+token;
+        externalSession.webRequest.onBeforeRequest({urls:['<all_urls>']},(d,cb)=>cb({cancel:!(d.url===externalURL||d.url===probeURL||d.url.startsWith('data:image/'))}));
+        const external=new BrowserWindow({show:false,webPreferences:{session:externalSession,sandbox:true,contextIsolation:true,nodeIntegration:false,javascript:true}});
+        try{
+          await external.loadURL(externalURL);
+          const wc=external.webContents;
+          wc.debugger.attach('1.3');
+          try{
+            await wc.debugger.sendCommand('DOM.enable');await wc.debugger.sendCommand('CSS.enable');
+            const {root}=await wc.debugger.sendCommand('DOM.getDocument');
+            const find=async selector=>(await wc.debugger.sendCommand('DOM.querySelector',{nodeId:root.nodeId,selector})).nodeId;
+            const heading=await find('#offline-title'),pixel=await find('#embedded');
+            assert.ok(heading&&pixel);
+            const {computedStyle}=await wc.debugger.sendCommand('CSS.getComputedStyleForNode',{nodeId:heading});
+            assert.equal(computedStyle.find(x=>x.name==='color').value,'rgb(8, 112, 166)');
+            const {model}=await wc.debugger.sendCommand('DOM.getBoxModel',{nodeId:pixel});
+            assert.equal(model.width,1);assert.equal(model.height,1);
+            assert.equal(await find('#script-executed'),0);
+            assert.equal(networkHits,0,'external archive CSP must block network resources and scripts');
+          }finally{if(wc.debugger.isAttached())wc.debugger.detach();}
+          console.log('PASS external HTTP offline archive rendering and sandbox CSP');
+        }finally{if(!external.isDestroyed())external.destroy();await local.request('stop');}
       }finally{viewer.close();probeServer.closeAllConnections();await new Promise(resolve=>probeServer.close(resolve));}
     }finally{await local.close();fs.rmSync(localDir,{recursive:true,force:true});delete gallery.host.local;}
     // A synthetic Instagram origin tests the actual isolated-world collector

@@ -556,17 +556,27 @@ async function command(action,arg){
         const config=await localSearch.request('stats');
         const host=arg?.host,port=arg?.port;
         if(!config.interfaces.includes(host)||!Number.isInteger(port)||port<1024||port>65535)return {ok:false,error:'invalid'};
-        const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Freigegebene Suche starten?':'Start shared search?',detail: (de?'Nur ausdrücklich veröffentlichte Titel, URLs und Textauszüge. Dienst läuft nur während der Browser geöffnet ist. Unverschlüsseltes HTTP: LAN nur in vertrauenswürdigen Netzen; im Internet ausschließlich über einen eigenen HTTPS-Reverse-Proxy.':'Only explicitly published titles, URLs and snippets. The service runs only while the browser is open. Unencrypted HTTP: use LAN only on trusted networks; use your own HTTPS reverse proxy for internet access.')+'\n\n'+host+':'+port,buttons:de?['Abbrechen','Starten']:['Cancel','Start'],defaultId:0,cancelId:0});
+        const answer=await dialog.showMessageBox(win,{type:'warning',message:de?'Freigegebene Suche starten?':'Start shared search?',detail: (de?'Nur ausdrücklich veröffentlichte Titel, URLs, Textauszüge und separat freigegebene Offline-Webseiten. Dienst läuft nur während der Browser geöffnet ist. Unverschlüsseltes HTTP: LAN nur in vertrauenswürdigen Netzen; im Internet ausschließlich über einen eigenen HTTPS-Reverse-Proxy.':'Only explicitly published titles, URLs, snippets and separately approved offline pages. The service runs only while the browser is open. Unencrypted HTTP: use LAN only on trusted networks; use your own HTTPS reverse proxy for internet access.')+'\n\n'+host+':'+port,buttons:de?['Abbrechen','Starten']:['Cancel','Start'],defaultId:0,cancelId:0});
         if(answer.response!==1||tools.section!=='search')return {ok:false,error:'unavailable'};
         return {ok:true,value:await localSearch.request('start',{host,port})};
       }
       if(!Number.isSafeInteger(arg)||arg<1)return {ok:false,error:'invalid'};
-      if(['detail','unpublish'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
+      if(['detail','unpublish','unpublishArchive'].includes(op))return {ok:true,value:await localSearch.request(op,arg)};
       if(op==='view'){
         const html=await localSearch.request('archiveHTML',arg);
         if(tools.section!=='search'||!panel||rotating||!win||win.isDestroyed())return {ok:false,error:'unavailable'};
         const ok=await offlineViewer.open(html,{parent:win,icon:nativeImage.createFromPath(ICON),de});
         return ok?{ok:true}:{ok:false,error:'storage'};
+      }
+      if(op==='publishArchive'){
+        const row=await localSearch.request('detail',arg);
+        if(!row||!row.archived||!publishURL(row.url)||tools.section!=='search'||!panel)return {ok:false,error:'publication'};
+        const answer=await dialog.showMessageBox(win,{type:'warning',title:'TMP Networks Search',
+          message:de?'Vollständige Offline-Webseite extern freigeben?':'Share the full offline page externally?',
+          detail:[row.title,row.url,de?'Jeder mit dem Freigabelink kann die gespeicherte HTML-Kopie einschließlich eingebetteter Bilder und sämtlicher darin enthaltener Texte herunterladen oder kopieren. Prüfe die Offline-Ansicht vorher. Keine privaten oder vertraulichen Inhalte freigeben. Die Freigabe gilt nur für diese archivierte Version.':'Anyone with the share link can download or copy the stored HTML, including embedded images and all contained text. Review the offline page first. Do not share private or confidential content. Approval applies only to this archived version.'].join('\n\n'),
+          buttons:de?['Abbrechen','Offline-Webseite freigeben']:['Cancel','Share offline page'],defaultId:0,cancelId:0});
+        if(answer.response!==1||tools.section!=='search'||!panel||rotating)return {ok:false,error:'unavailable'};
+        return {ok:true,value:await localSearch.request('publishArchive',{id:arg,updated:row.updated})};
       }
       if(op==='publish'||op==='remove'||op==='archive'){
         const row=await localSearch.request('detail',arg);
