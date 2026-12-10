@@ -1,6 +1,6 @@
 'use strict';
 const {DatabaseSync}=require('node:sqlite');
-const {createHash}=require('node:crypto');
+const {createHash,randomBytes}=require('node:crypto');
 const {gzipSync,gunzipSync}=require('node:zlib');
 const {mkdirSync,chmodSync}=require('node:fs');
 const path=require('node:path');
@@ -42,6 +42,7 @@ function openIndex(directory){
     CREATE TRIGGER IF NOT EXISTS refs_ai AFTER INSERT ON refs BEGIN INSERT INTO refs_fts(rowid,url,label) VALUES(new.id,new.url,new.label); END;
     CREATE TRIGGER IF NOT EXISTS refs_ad AFTER DELETE ON refs BEGIN INSERT INTO refs_fts(refs_fts,rowid,url,label) VALUES('delete',old.id,old.url,old.label); END;
     CREATE TABLE IF NOT EXISTS published(id INTEGER PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,url TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,updated INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS published_archives(id INTEGER PRIMARY KEY REFERENCES published(id) ON DELETE CASCADE,hash TEXT NOT NULL,token TEXT NOT NULL UNIQUE);
     CREATE VIRTUAL TABLE IF NOT EXISTS published_fts USING fts5(title,url,summary,content='published',content_rowid='id',tokenize='unicode61 remove_diacritics 2');
     CREATE TRIGGER IF NOT EXISTS pub_ai AFTER INSERT ON published BEGIN INSERT INTO published_fts(rowid,title,url,summary) VALUES(new.id,new.title,new.url,new.summary); END;
     CREATE TRIGGER IF NOT EXISTS pub_ad AFTER DELETE ON published BEGIN INSERT INTO published_fts(published_fts,rowid,title,url,summary) VALUES('delete',old.id,old.title,old.url,old.summary); END;
@@ -87,13 +88,14 @@ function openIndex(directory){
     const order=sort==='newest'?'updated DESC,id DESC':q?'rank ASC,id DESC':'updated DESC,id DESC';
     let rows;
     if(published){
-      rows=q?db.prepare('SELECT p.id,p.url,p.title,p.summary,p.updated,bm25(published_fts,5,3,1) AS rank FROM published_fts JOIN published p ON p.id=published_fts.rowid WHERE published_fts MATCH ? ORDER BY '+order+' LIMIT ? OFFSET ?').all(q,limit+1,offset):db.prepare('SELECT id,url,title,summary,updated FROM published ORDER BY updated DESC,id DESC LIMIT ? OFFSET ?').all(limit+1,offset);
+      const cols='p.id,p.url,p.title,p.summary,p.updated,(SELECT a.token FROM published_archives a JOIN pages x ON x.id=a.id WHERE a.id=p.id AND a.hash=x.archive AND x.updated=p.updated) AS offline';
+      rows=q?db.prepare('SELECT '+cols+',bm25(published_fts,5,3,1) AS rank FROM published_fts JOIN published p ON p.id=published_fts.rowid WHERE published_fts MATCH ? ORDER BY '+order+' LIMIT ? OFFSET ?').all(q,limit+1,offset):db.prepare('SELECT '+cols+' FROM published p ORDER BY updated DESC,id DESC LIMIT ? OFFSET ?').all(limit+1,offset);
     }else if(['image','video','link'].includes(kind)){
       const cols='r.id,r.page_id,p.url AS source,r.url,r.label AS title,p.updated';
       const ord=sort==='newest'||!q?'p.updated DESC,r.id DESC':'rank ASC,r.id DESC';
       rows=q?db.prepare('SELECT '+cols+',bm25(refs_fts,2,4) AS rank FROM refs_fts JOIN refs r ON r.id=refs_fts.rowid JOIN pages p ON p.id=r.page_id WHERE refs_fts MATCH ? AND r.kind=? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(q,kind,limit+1,offset):db.prepare('SELECT '+cols+' FROM refs r JOIN pages p ON p.id=r.page_id WHERE r.kind=? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(kind,limit+1,offset);
     }else{
-      const cols='p.id,p.url,p.title,p.summary,p.updated,p.archive IS NOT NULL AS archived,EXISTS(SELECT 1 FROM published s WHERE s.id=p.id) AS published';
+      const cols='p.id,p.url,p.title,p.summary,p.updated,p.archive IS NOT NULL AS archived,EXISTS(SELECT 1 FROM published s WHERE s.id=p.id) AS published,EXISTS(SELECT 1 FROM published_archives a JOIN published s ON s.id=a.id WHERE a.id=p.id AND a.hash=p.archive AND s.updated=p.updated) AS archivePublished';
       const ord=sort==='newest'||!q?'p.updated DESC,p.id DESC':'rank ASC,p.id DESC';
       rows=q?db.prepare('SELECT '+cols+',bm25(pages_fts,5,3,1) AS rank FROM pages_fts JOIN pages p ON p.id=pages_fts.rowid WHERE pages_fts MATCH ? ORDER BY '+ord+' LIMIT ? OFFSET ?').all(q,limit+1,offset):db.prepare('SELECT '+cols+' FROM pages p ORDER BY '+ord+' LIMIT ? OFFSET ?').all(limit+1,offset);
     }
@@ -108,8 +110,24 @@ function openIndex(directory){
       return true;
     });
   }
+  // A separate grant pins the exact reviewed revision and archive hash.
+  // Existing published metadata never grants access to the full snapshot.
+  function publishArchive(id,expected){
+    return tx(()=>{
+      const row=db.prepare('SELECT p.id,p.url,p.updated,p.archive FROM pages p JOIN published s ON s.id=p.id AND s.updated=p.updated JOIN archives a ON a.hash=p.archive WHERE p.id=?').get(id);
+      if(!row||row.updated!==expected||!publishURL(row.url))throw Error('publication');
+      db.prepare('DELETE FROM published_archives WHERE id=?').run(id);
+      db.prepare('INSERT INTO published_archives(id,hash,token) VALUES(?,?,?)').run(id,row.archive,randomBytes(24).toString('hex'));
+      return true;
+    });
+  }
+  function sharedArchive(token){
+    if(typeof token!=='string'||! /^[a-f0-9]{48}$/.test(token))return null;
+    const r=db.prepare('SELECT a.data FROM published_archives g JOIN published s ON s.id=g.id JOIN pages p ON p.id=s.id AND p.updated=s.updated AND p.archive=g.hash JOIN archives a ON a.hash=g.hash WHERE g.token=?').get(token);
+    return r?gunzipSync(r.data,{maxOutputLength:MAX_HTML}):null;
+  }
   function remove(id){return tx(()=>{const r=db.prepare('SELECT archive FROM pages WHERE id=?').get(id);db.prepare('DELETE FROM pages WHERE id=?').run(id);gc(r?.archive);return true;});}
-  function stats(){return {pages:db.prepare('SELECT COUNT(*) AS n FROM pages').get().n,images:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='image'").get().n,videos:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='video'").get().n,published:db.prepare('SELECT COUNT(*) AS n FROM published').get().n,archiveBytes:db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM archives').get().n};}
-  return {ingest,search,detail,archive,publish,remove,stats,unpublish:id=>db.prepare('DELETE FROM published WHERE id=?').run(id).changes>0,close:()=>db.close()};
+  function stats(){return {pages:db.prepare('SELECT COUNT(*) AS n FROM pages').get().n,images:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='image'").get().n,videos:db.prepare("SELECT COUNT(*) AS n FROM refs WHERE kind='video'").get().n,published:db.prepare('SELECT COUNT(*) AS n FROM published').get().n,publishedArchives:db.prepare('SELECT COUNT(*) AS n FROM published_archives').get().n,archiveBytes:db.prepare('SELECT COALESCE(SUM(bytes),0) AS n FROM archives').get().n};}
+  return {ingest,search,detail,archive,publish,publishArchive,sharedArchive,unpublishArchive:id=>db.prepare('DELETE FROM published_archives WHERE id=?').run(id).changes>0,remove,stats,unpublish:id=>db.prepare('DELETE FROM published WHERE id=?').run(id).changes>0,close:()=>db.close()};
 }
 module.exports={openIndex,tokens,publishURL};
