@@ -14,11 +14,24 @@ function response(res,status,body,type='text/html; charset=utf-8'){
   res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Cross-Origin-Resource-Policy':'same-origin'});
   res.end(body);
 }
-function serveArchive(res,token){
+function acceptsGzip(header){
+  let gzip=null,wildcard=null;
+  for(const entry of String(header||'').toLowerCase().split(',')){
+    const [encoding,...params]=entry.trim().split(';');
+    if(encoding.trim()!=='gzip'&&encoding.trim()!=='*')continue;
+    const q=params.find(p=>/^\s*q\s*=/.test(p));
+    const weight=q===undefined?1:Number(q.split('=')[1]);
+    const allowed=Number.isFinite(weight)&&weight>0&&weight<=1;
+    if(encoding.trim()==='gzip')gzip=allowed;else wildcard=allowed;
+  }
+  return gzip??wildcard??false;
+}
+function serveArchive(req,res,token){
   // Bound memory use for simultaneous full-size HTML responses. Never read a
   // private archive by page ID or use the local archive export action here.
   if(activeArchives>=2)return response(res,429,'Archive busy','text/plain; charset=utf-8');
-  const html=index.sharedArchive(token);
+  const compressed=acceptsGzip(req.headers['accept-encoding']);
+  const html=index.sharedArchive(token,compressed);
   if(html===null)return response(res,404,'Not found','text/plain; charset=utf-8');
   activeArchives++;
   let released=false;
@@ -28,7 +41,8 @@ function serveArchive(res,token){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':ARCHIVE_CSP,
     'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'X-Robots-Tag':'noindex, nofollow, noarchive','X-Frame-Options':'DENY','X-DNS-Prefetch-Control':'off',
-    'Cross-Origin-Resource-Policy':'same-origin'});
+    'Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin',
+    'Vary':'Accept-Encoding','Content-Length':html.length,...(compressed?{'Content-Encoding':'gzip'}:{})});
   res.end(html);
 }
 function interfaces(){
@@ -57,7 +71,7 @@ function start({port=8766,host='127.0.0.1'}={}){
       if(++requests>100)return response(res,429,'Rate limit','text/plain; charset=utf-8');
       const u=new URL(req.url,'http://127.0.0.1');
       const offline=u.pathname.match(/^\/([a-f0-9]{48})\/offline\/([a-f0-9]{48})$/);
-      if(offline&&equal(offline[1],share)&&!u.search)return serveArchive(res,offline[2]);
+      if(offline&&equal(offline[1],share)&&!u.search)return serveArchive(req,res,offline[2]);
       if(!equal(u.pathname,'/'+share+'/')&&!equal(u.pathname,'/'+share+'/api/search'))return response(res,404,'Not found','text/plain; charset=utf-8');
       const q=(u.searchParams.get('q')||'').slice(0,512),p=Number(u.searchParams.get('page')||1);
       const results=index.search({query:q,page:p},true);
