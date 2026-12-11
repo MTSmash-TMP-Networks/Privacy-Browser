@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.42 (Entwicklung)
+# Privacy Browser 0.6.42
 
 ## Interner Indexer: lokale Namensauflösung und direkte Verbindung
 
