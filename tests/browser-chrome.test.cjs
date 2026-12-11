@@ -117,6 +117,19 @@ test('navigation, tab switch or reset during collection drops collected page dat
   }
 });
 
+test('a pending indexer probe cannot authorize capture after navigation or reset',async()=>{
+  for(const change of [f=>{f.tab.scrapeEpoch++;},f=>f.select(null),f=>f.scraper.reset(),f=>f.setURL('https://news.example/else')]){
+    const f=fixture();let complete,captures=0;
+    f.scraper.transport.probe=()=>new Promise(resolve=>{complete=resolve;});
+    f.setHandler(()=>{captures++;throw Error('capture must not start');});
+    const job=f.scraper.send(f.tab);
+    assert.equal(typeof complete,'function');
+    change(f);complete(true);
+    assert.equal(await job,false);
+    assert.equal(captures,0);assert.equal(f.posted.length,0);
+  }
+});
+
 test('transport admits only OPTIONS and POST on one target, uses the chosen proxy and omits credentials, cache and redirects',async()=>{
   const seen=[],permissions={},s={webRequest:{onBeforeRequest(_urls,fn){s.filter=fn;}},
     async setProxy(p){seen.push(p);},async fetch(url,options){seen.push({url,options});return {status:204,url,redirected:false,headers:new Headers({allow:'OPTIONS, POST'}),body:null};},
