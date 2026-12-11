@@ -1,0 +1,66 @@
+name: Release request 0.6.42
+# Explicit one-time release request. Ordinary pushes do not trigger this.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-request-0642.yml'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: release-request-0642
+  cancel-in-progress: false
+jobs:
+  checks-then-build:
+    if: github.repository == 'MTSmash-TMP-Networks/Privacy-Browser' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ github.sha }}
+      RELEASE_VERSION: '0.6.42'
+    steps:
+      - name: Verify the exact requested source and dispatch full browser checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          test "$head_sha" = "$SOURCE_SHA"
+          version=$(gh api "repos/$GH_REPO/contents/engines/chromium/package.json?ref=$SOURCE_SHA" --jq .content | base64 -d | jq -r .version)
+          test "$version" = "$RELEASE_VERSION"
+          # Do not start a duplicate release of this version.
+          existing=$(gh api --method GET "repos/$GH_REPO/actions/workflows/publish-stable.yml/runs" -f head_sha="$SOURCE_SHA" -f branch=main --jq '.workflow_runs | length')
+          test "$existing" -eq 0
+          gh workflow run check.yml --repo "$GH_REPO" --ref main -f macos_arm_runner=macos-26
+      - name: Require successful full checks for the exact commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ((attempt=0; attempt<240; attempt++)); do
+            head_sha=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+            test "$head_sha" = "$SOURCE_SHA" || { echo "Main changed; stop this release request."; exit 1; }
+            runs=$(gh api --method GET "repos/$GH_REPO/actions/workflows/check.yml/runs" -f head_sha="$SOURCE_SHA" -f branch=main -f event=workflow_dispatch -f per_page=30)
+            latest=$(jq -c '.workflow_runs | sort_by(.id) | last // empty' <<< "$runs")
+            if [[ -n "$latest" ]]; then
+              run_id=$(jq -r .id <<< "$latest")
+              status=$(jq -r .status <<< "$latest")
+              conclusion=$(jq -r .conclusion <<< "$latest")
+              echo "Browser checks $run_id: $status / $conclusion"
+              if [[ "$status" == completed ]]; then
+                test "$conclusion" = success || { echo "Full checks failed. Build not started."; exit 1; }
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          echo "Checks did not finish within the allotted time. Build not started."
+          exit 1
+      - name: Dispatch the existing stable release build (human approval remains required)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$SOURCE_SHA"
+          gh workflow run publish-stable.yml --repo "$GH_REPO" --ref main -f version="$RELEASE_VERSION" -f mode=publish -f macos_arm_runner=macos-26
+          echo "Stable release workflow dispatched. Its existing exact-source checks and production-release approval remain in force."
