@@ -1,204 +1,102 @@
-# Privacy Browser 0.6.40
+# Privacy Browser
 
 ![Privacy Browser Logo](docs/privacy-browser-logo.jpg)
 
-**Hersteller:** TMP-SYSTEM-SERVICE GmbH  
-**Programmierer:** Marek Templin
+**Ein Desktop-Browser für mehr Kontrolle über die eigene Privatsphäre.**
 
-Desktop-Browser mit privater Sitzung, lokalem Dashboard und einem gemeinsamen C++17-Regelkern. Der Chromium-Paketbau verwendet Electron 45.5.0 und Chromium 156.0.8078.109. Für Gecko gibt es eine zweite, unter Linux mit Firefox 160.0.1 geprüfte Produktvariante. Zur Laufzeit lädt die Anwendung keine Browser-Engine oder Filterlisten nach.
+Privacy Browser ist ein eigenständiges, quelloffenes Browserprojekt der **TMP-SYSTEM-SERVICE GmbH**. Entwickelt wird die Anwendung von Marek Templin. Unser Ziel ist ein alltagstauglicher Browser, der moderne Webtechnologien mit transparenten Datenschutzfunktionen und nützlichen lokalen Werkzeugen verbindet.
 
-Neu in 0.6.40: [Website-Anmeldungen beim Beenden und Neustarten](docs/Version-0.6.40.md).
+Wir stellen den Browser auch externen Anwenderinnen und Anwendern zur Verfügung. Das Projekt wird laufend weiterentwickelt. Wer den Browser ausprobiert, im Alltag nutzt oder Verbesserungsvorschläge hat, ist herzlich eingeladen, uns Rückmeldung zu geben.
 
-Seit 0.6.39: [Offline-Webseiten im externen Suchportal](docs/Version-0.6.39.md).
+[**Aktuelle Version herunterladen**](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/releases/latest) · [**Fehler melden und Funktionen vorschlagen**](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/issues) · [Versionshistorie](docs/Versionshistorie.md)
 
-Seit 0.6.38: [Visueller Offline-Betrachter für TMP Networks Search](docs/Version-0.6.38.md).
+## Was bietet Privacy Browser?
 
-Seit 0.6.37: [Lokale TMP Networks Suchmaschine und optionale Freigabe](docs/Version-0.6.37.md).
+| Bereich | Funktionen |
+| --- | --- |
+| Datenschutz | Flüchtige Browsersitzungen, lokale Tracking-Regeln, Einschränkung von Drittanbieter-Cookies, konfigurierbare Schutzstufen und Identitätswechsel. |
+| Alltag | Tabs und separate Fenster, Lesezeichen, Chronik, Adressvervollständigung, PDF-Anzeige, Seitensuche, Downloads und Druck. |
+| Persönliches Profil | Verschlüsselter Passworttresor, Passwortimport aus Firefox und Chrome, Autofill und optionales Behalten geeigneter Website-Cookies. |
+| Webseitenarchiv | Visuelle Offline-Kopien mit gespeicherten Bildern, Layout und CSS, lokale Volltextsuche sowie Bild-, Video- und Linkindex. |
+| Eigene Suchmaschine | Lokaler SQLite-/FTS5-Index, komprimierte HTML-Archive und optional freigegebene Suchergebnisse und Offline-Webseiten für andere Browser. |
+| Medien | Download unterstützter Videos und Reels, unter anderem von Instagram und Facebook, soweit die Quelle technisch zugänglich ist und die Nutzung erlaubt ist. |
+| Werkzeuge | HTML-Analyse, Quelltext, WHOIS/IP-Informationen und native Chromium-Entwicklerwerkzeuge. |
+| Netzwerk | Systemverbindung einschließlich VPN oder selbst konfigurierte SOCKS5-Ausgänge. |
 
-Seit 0.6.36: [Einheitliches TMP Networks Corporate Design](docs/Version-0.6.36.md).
+## Download und Installation
 
-Seit 0.6.35: [Native Chromium-Entwicklerwerkzeuge](docs/Version-0.6.35.md).
+Die reguläre Desktop-Ausgabe basiert auf Chromium und Electron. Die passenden Installationspakete stehen bei den [GitHub Releases](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/releases) zur Verfügung. Bitte die neueste tatsächlich veröffentlichte Version verwenden.
 
-Seit 0.6.34: [Integriertes WHOIS- und IP-Werkzeug](docs/Version-0.6.34.md).
+| Betriebssystem | Paket |
+| --- | --- |
+| Windows x64 | `Privacy-Browser-*-Windows-x64-Setup.exe` |
+| macOS ab 13, Apple Silicon (M-Serie) | `Privacy-Browser-*-macOS-Apple-Silicon.pkg` |
+| macOS ab 13, Intel | `Privacy-Browser-*-macOS-Intel.pkg` |
+| Debian, Ubuntu und Linux Mint (amd64) | `Privacy-Browser-*-Linux-amd64.deb` |
 
-Seit 0.6.33: [Vollständige macOS-App-Signierung und Installer-Signaturprüfung](docs/Version-0.6.33.md).
-
-Seit 0.6.32: [macOS-Zugriff auf lokale IP-Adressen und Berechtigungshinweis](docs/Version-0.6.32.md).
-
-Seit 0.6.31: [Robustere Zertifikatswarnungen und native Dialoge](docs/Version-0.6.31.md).
-
-Seit 0.6.30: [Passwortimport aus Firefox und Chrome (CSV)](docs/Version-0.6.30.md).
-
-Seit 0.6.29: [Verbesserte mehrstufige und einfache JavaScript-Anmeldungen](docs/Version-0.6.29.md).
-
-Seit 0.6.28: [Robustere JavaScript-Navigation und HTTP-Weiterleitungen](docs/Version-0.6.28.md).
-
-Seit 0.6.27: [Ladeanzeige pro Tab und flüssigere JavaScript-Navigation](docs/Version-0.6.27.md).
-
-Seit 0.6.26: [JavaScript-Navigation, Neuladen und dynamische Login-Formulare](docs/Version-0.6.26.md).
-
-Seit 0.6.25: [Tabs in separate Fenster verschieben](docs/Version-0.6.25.md).
-
-Seit 0.6.24: [Browser-Tastenkürzel und Seitensuche](docs/Version-0.6.24.md).
-
-Seit 0.6.23: [Integrierte PDF-Anzeige](docs/Version-0.6.23.md).
-
-Seit 0.6.22: [Eingebettete Bilder und gerenderte Grafiken speichern](docs/Version-0.6.22.md).
-
-Seit 0.6.21: [Lokale Adressvervollständigung und allgemeine Login-PIN-Erkennung](docs/Version-0.6.21.md).
-
-Seit 0.6.20: [Sparkassen-Anmeldeformular und Online-Banking-PIN](docs/Version-0.6.20.md).
-
-Seit 0.6.19: [Spielton (WebAudio) pro Tab und Origin](docs/Version-0.6.19.md).
-
-Seit 0.6.18: [Pointer Lock für Browser-Spiele und 3D-Steuerung](docs/Version-0.6.18.md).
-
-Seit 0.6.17: [Website-Symbole und Standardbrowser-Integration](docs/Version-0.6.17.md).
-
-Seit 0.6.16: [Kopierbuttons und System-Zwischenablage](docs/Version-0.6.16.md).
-
-Seit 0.6.15: [Instagram-Profilraster statt Zusatzgalerie, größere Offline-Archive](docs/Version-0.6.15.md).
-
-Seit 0.6.14: [Kontextmenüs, lokale MHTML-Archivierung und Offline-Diagnose](docs/Version-0.6.14.md).
-
-Seit 0.6.13: [TMP Scraper – Offline-Bildgalerie und lokale Vorschau-Zwischenspeicherung](docs/Version-0.6.13.md).
-
-Seit 0.6.12: [TMP Scraper – Instagram-Karussells und visuelle Standardkopie](docs/Version-0.6.12.md).
-
-Seit 0.6.11: [TMP Scraper – dynamische Galerien, verknüpfte Beiträge und höher aufgelöste Bilder](docs/Version-0.6.11.md).
-
-Seit 0.6.9: [Originales TMP-Networks-Logo im Werkzeugbereich](docs/Version-0.6.9.md).
-
-Seit 0.6.8: [TMP-Networks-Design und stabilere Initialisierung externer Tabs](docs/Version-0.6.8.md).
-
-Seit 0.6.7: [Browserkennung, Original-Downloadnavigation und gesicherte Anfrage-Zuordnung](docs/Version-0.6.7.md).
-
-Seit 0.6.6: [CHIP-Navigation, Download-Tab und lokale Weiterleitungsdiagnose](docs/Version-0.6.6.md).
-
-Seit 0.6.5: [Persönliche Startseite und lokale HTML-Analyse](docs/Version-0.6.5.md).
-
-Seit 0.6.4: [Download-Manager, konsistente Browserkennung und CHIP-Downloadweiterleitung](docs/Version-0.6.4.md).
-
-Seit 0.6.3: [Eigenes Browser-Logo, plattformübergreifende App-Icons und neues Info-Fenster](docs/Version-0.6.3.md).
-
-Seit 0.6.2: [Visuelle Webseitenkopie und GitHub-Release-Ablauf](docs/Version-0.6.2.md).
-
-Seit 0.6.1: [Signierter GitHub-Update-Kanal](docs/Version-0.6.1.md).
-
-Seit 0.6.0: [Verbesserte Bild-Erfassung im TMP Scraper Sender](docs/Version-0.6.0.md).
-
-Seit 0.5.9: [Erweitertes Autofill und mehrstufige Anmeldungen](docs/Version-0.5.9.md).
-
-Seit 0.5.8: [Login-Lebenszyklus und datensparsame Formular-Diagnose](docs/Version-0.5.8.md).
-
-Seit 0.5.7: [Robustere Login-Speicherung und manueller Fallback](docs/Version-0.5.7.md).
-
-Vorher: [Flexiblere Login-Erkennung 0.5.6](docs/Version-0.5.6.md).
-
-Seit 0.5.5: [Verschlüsselte Website-Anmeldungen über Neustarts und Zertifikatswarnungen](docs/Version-0.5.5.md).
-
-Seit 0.5.4: [Stabileres Passwort-Autofill](docs/Version-0.5.4.md).
-
-Seit 0.5.3: [Automatische Passwortverwaltung](docs/Version-0.5.3.md).
-
-Die Chromium-Anwendung enthält die neue Oberfläche mit Menüzeile, abgerundeten Tabs, Adressleiste und eigener Lesezeichenleiste. Der TMP Scraper Sender sitzt als Spinnensymbol rechts der Adresse. Chronik, Passwortverwaltung, Quelltext und Video-Downloads lassen sich auch über die Menüs öffnen. Die separate Gecko-Vorschau baut auf Version 0.3.1 auf.
-
-Der Sender überträgt nach einer Freigabe eine visuelle, inaktive Kopie (bei Größenlimit eine kompakte Kopie mit Hinweis) sowie Medien-URLs im bisherigen JSON-Format an den HTTP-Endpunkt des mitgelieferten Plugins. Standardmäßig ist der kompakte Automodus aus. Nur öffentliche Inhalte ohne persönliche oder vertrauliche Daten senden. Bedienung, Datenfelder und Grenzen beschreibt [Version 0.5.0](docs/Version-0.5.0.md).
-
-## Videos von Instagram und Facebook
-
-Öffne einen Beitrag, ein Reel oder ein Facebook-Watch-Video im Browser. Klicke auf den Downloadpfeil rechts in der Symbolleiste. Wähle den Eintrag „Instagram – …“ oder „Facebook – …“ und dann „Herunterladen“. Wenn der Eintrag zunächst fehlt, starte das Video. Der offene Downloadbereich sucht bei leerer Liste automatisch alle 2,5 Sekunden erneut. Die manuelle Suche bleibt verfügbar. Die MP4-Ausgabe übernimmt vorhandene Tonspuren auch dann, wenn Bild und Ton getrennt geliefert werden. Im Feed hilft das Öffnen des einzelnen Beitrags, wenn mehrere Videos zur Auswahl stehen.
-
-Für geeignete Player steht „Wiedergabe speichern“ als WebM zur Verfügung. Der Zusatz „gesamter Clip in Echtzeit“ bedeutet, dass der Browser an den Anfang springt, die Wiedergabe bis zum Ende aufzeichnet und die vorherige Position wiederherstellt. Abgelaufene Quellen lassen sich durch erneutes Laden des Beitrags aktualisieren. Die Änderungen sind in [Version 0.5.2](docs/Version-0.5.2.md) dokumentiert. Der vorliegende Quellstand enthält keine neu gebauten Plattforminstaller.
-
-## Installation
-
-| System | Paket | Start |
-| --- | --- | --- |
-| Windows x64 | Windows-x64-Setup.exe | Installer ausführen. Im Startmenü „Privacy Browser“ öffnen. Installation pro Benutzer, Entfernung über „Installierte Apps“. |
-| macOS ab 13, Apple Silicon | macOS-Apple-Silicon.pkg | Passendes Paket im Installer öffnen. Anschließend „Privacy Browser“ in Programme starten. |
-| macOS ab 13, Intel | macOS-Intel.pkg | Entsprechendes Intel-Paket verwenden. Der Prozess benutzt die mitgelieferte Intel-Engine. |
-| Debian/Ubuntu/Linux Mint, amd64 | Linux-amd64.deb | Mit der Paketverwaltung installieren. Der Starter heißt „Privacy Browser“. |
-| Linux, optionaler Gecko-Adapter aus dem Quellbaum | Mit packaging/gecko_deb.py herstellbar | Der separate Starter verwendet eine Kopie eines lokal installierten Firefox. |
-
-Die eigenen Pakete sind unsignierte Entwicklungspakete. Gatekeeper, SmartScreen oder eine Unternehmensrichtlinie können die Ausführung verweigern. Eine Freigabe für verwaltete Geräte erfordert eine vom Betreiber vertrauenswürdig signierte Ausgabe. Die native Abnahme auf Windows und macOS ist offen.
-
-Für Linux Mint mit Chromium:
+Unter Windows oder macOS das passende Installationspaket öffnen und die Anwendung anschließend über das Startmenü bzw. Programme starten. Unter Debian-basierten Linux-Systemen kann die heruntergeladene DEB-Datei mit der Paketverwaltung oder beispielsweise im Downloadordner per Terminal installiert werden:
 
 ```sh
-sudo apt install ./Privacy-Browser-0.6.40-Linux-amd64.deb
+sudo apt install ./Privacy-Browser-*-Linux-amd64.deb
 privacy-browser
 ```
 
-Für Linux Mint mit Gecko und einer nativen Firefox-Installation:
+Der Platzhalter setzt voraus, dass sich genau ein passendes Paket im aktuellen Verzeichnis befindet. Die Veröffentlichungen enthalten geprüfte Paketprüfsummen und einen signierten Update-Manifest-Kanal. Die Betriebssystem-Vertrauensprüfung (z. B. Gatekeeper und SmartScreen) ist davon unabhängig; eine notarielle oder kommerzielle Herstellersignatur ist nicht für jedes Paket vorausgesetzt. Sicherheitswarnungen sollten nicht ungeprüft umgangen werden.
 
-```sh
-sudo apt install ./Privacy-Browser-0.4.0-Gecko-Linux.deb
-privacy-browser-gecko
-```
+## Datenschutz und eigene Daten
 
-Falls Firefox als Snap/Flatpak oder mit bestehenden Unternehmensrichtlinien verwaltet wird, kann ein separates entpacktes, überprüftes Firefox-Programmverzeichnis verwendet werden:
+Beim normalen Surfen verwendet Privacy Browser eine getrennte, flüchtige Sitzung. Mit einem freiwillig angelegten persönlichen Profil lassen sich Lesezeichen, Passwörter und geeignete Website-Anmeldungen verschlüsselt behalten. Nach einem Neustart muss das Profil mit dem Masterpasswort entsperrt werden. Bereits geöffnete Webseiten gegebenenfalls neu laden.
 
-```sh
-privacy-browser-gecko --firefox /opt/firefox https://example.org
-```
+Die lokale Suchmaschine und das Webseitenarchiv sind unabhängig vom Passworttresor. Nur ausdrücklich erfasste Inhalte werden dauerhaft gespeichert. Die Archivdatenbank ist derzeit nicht verschlüsselt. Eine Veröffentlichung von Suchtreffern und vollständigen Offline-Webseiten erfordert jeweils eine ausdrückliche Freigabe. Bereits heruntergeladene Kopien können nach einem Widerruf nicht zurückgerufen werden.
 
-Die Integration prüft die Versionsuntergrenze 160.0.1 bzw. die 153er-ESR-Reihe ab 153.7. Für den Einsatz gilt jeweils der noch gepflegte, aktuelle Sicherheitsstand dieser Engine. Beim Start kopiert sie die Programmdateien in einen temporären Bereich. Das kostet mehrere hundert MB und beim ersten Seitenaufruf zusätzliche Zeit. Die ursprüngliche Firefox-Installation und das persönliche Profil werden nicht für die Sitzung verwendet.
+Die öffentliche Nutzung setzt keinen eigenen Server voraus. Lokale Erfassung, Archiv und Suche funktionieren unabhängig von einer optionalen internen Indexer-Anbindung. Beim Öffnen des Archivmenüs wird deren Verfügbarkeit mit einer kurzen Anfrage ohne Seiteninhalte und Cookies geprüft; nur bei erfolgreicher Prüfung werden interne Übertragungsfunktionen angezeigt. Keine automatische Übertragung ohne entsprechende Nutzerfreigabe. Interne Dienste sind nicht Bestandteil des öffentlichen Angebots.
 
-## Sammlung und Videos
+Der Browser ist kein Anonymitätsdienst und ersetzt kein VPN, keinen gepflegten Betriebssystem-Sicherheitsstand oder eine sorgfältige Prüfung sensibler Vorgänge. Ein Website-Login bleibt für den jeweiligen Dienst erkennbar. Kamera, Mikrofon und Desktopaufnahme sind bewusst eingeschränkt. Einzelne Login-Verfahren, DRM-Medien oder Webseiten können aufgrund der Schutzfunktionen nicht vollständig funktionieren. Ein unabhängiger Sicherheitsaudit des Gesamtprodukts ist nicht als abgeschlossen ausgewiesen.
 
-| Funktion | Bedienung |
-| --- | --- |
-| Chronik | Menü „Chronik“ oder Strg/Cmd+H öffnen. Nach Seitentitel oder Adresse suchen, besuchte Seiten öffnen und einzelne Einträge oder die ganze sichtbare Chronik löschen. |
-| Lesezeichen | Stern oder Strg/Cmd+D wählen. Beim ersten Mal ein Profil anlegen. Strg/Cmd+B öffnet die Liste zum Umbenennen, Öffnen und Löschen. |
-| Passwörter | Profil mit einem Masterpasswort ab zwölf Zeichen anlegen oder entsperren. Anmeldungen werden bei vertrauenswürdigen Login-Aktionen erkannt; die Browserleiste bietet Speichern bzw. Aktualisieren an. Beim erneuten Besuch werden passende leere Felder bei genau einem gespeicherten Konto automatisch ausgefüllt. Beide Funktionen lassen sich unter Sammlung → Passwörter getrennt abschalten. Bei mehreren Konten bitte den passenden Eintrag über „Ausfüllen“ wählen. Nur bei entsperrtem Profil und exakt gleichem HTTPS-Ursprung einschließlich Port. |
-| Seitenquelltext | Strg/Cmd+U oder Kontextmenü → Seitenquelltext anzeigen. Die lokale Ansicht zeigt den Text der ursprünglichen Antwort bis 8 MiB, auch nach einem Formular-POST. Markieren und Kopieren ist möglich. |
-| Video als Datei | Video auf der Website öffnen und das Downloadsymbol rechts neben der Adresse wählen. Bei Bedarf die Wiedergabe kurz starten und „Erneut suchen“ wählen. Direkte Dateien und zugängliche Blob-Dateien werden gespeichert. Für verarbeitbare HLS- und DASH-Quellen entsteht eine MP4 mit den vorhandenen Bild- und Tonspuren. Bei mehreren Varianten wird die höchste angebotene Bitrate, bei separatem Ton die Standardspur gewählt. |
-| Laufende Wiedergabe | „Wiedergabe speichern“ zeichnet ein zugängliches Video ab der aktuellen Position in Echtzeit als WebM auf. „Aufnahme abschließen“ beendet die Datei, „Abbrechen“ verwirft den Auftrag. Bei einem erkannten HLS-Livestream kann ein laufender MP4-Mitschnitt ebenfalls abgeschlossen werden. Der Quelltab muss geöffnet bleiben. |
+[Datenschutz, Bedrohungsmodell und Betriebsgrenzen](docs/Datenschutz.md)
 
-Die Sitzungs-Chronik ist standardmäßig flüchtig. Unter Sammlung → Profil kann der Nutzer „Chronik verschlüsselt behalten“ einschalten. Erst künftige Besuche mit entsperrtem Profil werden dann dauerhaft gespeichert. Lesezeichen und bestätigte Logins überstehen den Neustart im ausdrücklich erstellten Profil. Website-Anmeldungen werden bei entsperrtem Profil standardmäßig anhand geeigneter First-Party-Cookies verschlüsselt wiederhergestellt. Unter Sammlung → Profil kann „Website-Anmeldungen verschlüsselt behalten“ ausgeschaltet werden. Nach erneutem Entsperren bereits offene Seiten neu laden. „Neue Identität“ sperrt das Profil, verwirft gespeicherte Website-Cookies und die Sitzungs-Chronik und beendet aktive Downloads. Gespeicherte Dateien bleiben im gewählten Zielordner.
+## Webseiten lokal archivieren und durchsuchen
 
-Das Profil verwendet scrypt mit einem zufälligen Salt und AES-256-GCM. Ein vergessenes Masterpasswort kann der Anbieter nicht zurücksetzen. Das Produkt greift bei der Wiedergabeaufnahme ausschließlich auf das ausgewählte Videoelement zu. Kameras, Mikrofone und Desktop-Aufnahme bleiben gesperrt. DRM, unzugängliche Medienquellen, Formatwechsel sowie abgelaufene Sitzungslinks können einen Export verhindern. Bei Fehlern erscheint der Grund in der Videoliste. Enthält eine direkte Quelle weder eine erkennbare Dateiendung noch einen aussagekräftigen Medientyp, schlägt der Speicherdialog die Endung .mp4 vor. Der Dateiname ist dort änderbar.
+Über das Archivsymbol in der Symbolleiste lässt sich eine geeignete Webseite visuell lokal indexieren. Unter Werkzeuge → Eigene Suchmaschine können gespeicherte Seiten durchsucht und direkt offline geöffnet werden. Visuelle Kopien zeigen die tatsächlich gespeicherten Bilder und Layoutinformationen; ältere kompakte Kopien enthalten möglicherweise weniger Daten.
 
-## Bedienung
+Wer ausgewählte Inhalte über einen anderen Browser bereitstellen möchte, kann den optionalen Freigabedienst ausdrücklich starten und einzelne Suchtreffer bzw. Offline-Seiten freigeben. Für Zugriffe über das Internet ist ein selbst verwalteter HTTPS-Reverse-Proxy erforderlich. Den geheimen Freigabelink nur berechtigten Personen geben. Bitte nur Inhalte archivieren, herunterladen und veröffentlichen, für die die nötigen Rechte vorliegen.
 
-**Alltagsmodus.** JavaScript, CSS, Webfonts, Bilder, eingebettete Seiten, Worker, IndexedDB, Medien und normale Formulare stehen beim Start zur Verfügung. Eigene Sitzungscookies tragen die vom Dienst ausgestellten Werte. Das hält einen angemeldeten Warenkorb über mehrere Tabs hinweg zusammen. Chromium blockiert unpartitionierte Drittanbieter-Cookies und erlaubt ausdrücklich an die Hauptwebsite gebundene Cookies (CHIPS). Gecko verwendet Firefox’ seitenspezifische Cookie-Partitionierung.
+## Hilf uns, Privacy Browser zu verbessern
 
-**Chromium bedienen.** Die Adressleiste öffnet eine URL oder startet bei Enter eine Suche mit DuckDuckGo. Strg/Cmd+T öffnet einen Tab, +W schließt ihn, +L fokussiert die Adressleiste, +F sucht auf der Seite, +P druckt. Zurück und Vor verwenden den Verlauf des jeweiligen Tabs. Von Webseiten geöffnete Fenster erscheinen als Tabs, etwa für eine Anmeldebestätigung. Ein vom Nutzer gestarteter Download öffnet den nativen Speicherdialog. Abgelegte Dateien bleiben am gewählten Ort.
+Wir freuen uns ausdrücklich über Störungsmeldungen, Hinweise auf inkompatible Webseiten und Vorschläge für neue Funktionen. Rückmeldungen aus der praktischen Nutzung helfen uns, Fehler zu reproduzieren und den Browser zuverlässiger zu machen.
 
-**Neue Identität.** Im Privacy-Dashboard über „Neue Identität“ den Wechsel bestätigen. Die Tabs schließen, eine neue Speicherpartition beginnt und der Browser verwirft Cookies, Webspeicher und Anmeldungen der alten Sitzung. Der Wechsel kann in Chromium auch alle 15, 30 oder 60 Minuten erfolgen. Die Vorgabe ist manuell, damit Bestellungen und Formulare während der Bearbeitung erhalten bleiben. Regeln und Ausgänge gelten bis zum Programmende.
+**[Störung melden](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/issues/new/choose)**
 
-**Zertifikatswarnungen.** Bei nicht vertrauenswürdigen, abgelaufenen oder nicht zum Namen passenden Zertifikaten kann der Nutzer die Hauptseite nach einer nativen Warnung ausdrücklich öffnen. Keine globale Abschaltung der TLS-Prüfung. Gespeicherte Zugangsdaten bleiben auf betroffenen Hosts gesperrt. Widerrufene Zertifikate und fehlgeschlagene TLS-Verbindungen bleiben Fehler. Bei unverschlüsselten Servern gegebenenfalls ausdrücklich `http://` eingeben.
+Für eine hilfreiche Meldung bitte möglichst angeben:
 
-**Netzwerkausgang.** Ohne eigene Konfiguration verwendet der Browser die Systemverbindung, einschließlich eines aktiven System-VPN. Im Chromium-Dashboard einen oder mehrere erreichbare SOCKS5-Ausgänge mit explizitem Port eintragen, je Zeile einen. Bei jedem Identitätswechsel wird der nächste Eintrag verwendet. Übernehmen einer neuen Liste leert die Sitzung. Das Dashboard zeigt den gewählten Ausgang. Eine andere sichtbare IP oder Region erfordert einen tatsächlich anderen Netzausgang. Der Browser bringt keinen Proxy-Dienst mit. Ein Login verrät dem Dienst das benutzte Konto.
+- Browser-Version, Betriebssystem und Architektur (z. B. macOS Apple Silicon).
+- Betroffene Funktion bzw. Website, soweit sie öffentlich genannt werden darf.
+- Schritte, mit denen sich der Fehler reproduzieren lässt.
+- Erwartetes Verhalten und tatsächliches Ergebnis.
+- Optional einen bereinigten Screenshot oder eine relevante Fehlermeldung.
 
-**Schutzstufen und Ton.** Im Alltagsmodus blockiert der lokale Filter bekannte Tracking-Domains, typische Pixel und Pings. Strengere Skriptregeln sind wählbar. Falls eine Seite ein blockiertes Login-SDK braucht, lässt sich das genaue Paar aus Hauptseite und HTTPS-Skriptquelle freigeben. Eigene Sperren haben Vorrang. Normale Audio- und Videowiedergabe ist möglich. Für Web-Audio-Anwendungen kann in Chromium eine exakte HTTP- oder HTTPS-Origin freigegeben werden. Unter Extras → Spielton (WebAudio) erlauben … ist dies für die aktuelle Website im ausgewählten Tab möglich; der Tab wird dabei nach Bestätigung neu geladen. WebAudio ermöglicht gegebenenfalls Fingerprinting. Mikrofon, Kamera und Bildschirmaufnahme bleiben dabei gesperrt. Videokonferenzen mit eigener Kamera oder Mikrofon fallen damit aus. Kommerzielle DRM-Dienste sind nicht abgenommen.
+Bitte keine Passwörter, Cookies, Sitzungstoken, privaten URL-Parameter, Kundendaten oder vollständigen persönlichen Profile in öffentlichen Issues veröffentlichen. Sicherheitslücken bitte vertraulich nach den Hinweisen in [SECURITY.md](SECURITY.md) melden.
 
-**Optionale Gecko-Vorschau unter Linux.** Bei einigen Kaltstarts im Headless-Test stockten eingebettete Seiten. Für den täglichen Einsatz ist Chromium der Standard. Der Browser verwendet die native Firefox-Oberfläche. Alt+Umschalt+P öffnet das Dashboard. Der bestätigte Wechsel wird im Firefox-Menü Extras/Tools unter „Privacy Browser · Neue Identität“ ausgelöst. Der Starter schließt Firefox, verwirft das Profil und startet ein frisches Fenster. Eigene SOCKS5-Ausgänge über wiederholtes `--proxy socks5://HOST:PORT` oder die Umgebungsvariable `PRIVACY_BROWSER_PROXIES` angeben. Gecko lässt HTML-Medienwiedergabe zu und sperrt Web Audio in dieser Fassung global.
+## Quellcode, Entwicklung und technische Dokumentation
 
-## Quellcode und Nachbau
+Der eigene Quellcode steht unter der MIT-Lizenz. Die mitgelieferten Komponenten behalten ihre jeweiligen Lizenzen. Die Hauptausgabe verwendet Electron 45.5.0 und Chromium 156.0.8078.109; der optionale Gecko-Adapter ist eine separate Linux-Vorschau. Die Engine und lokalen Filter werden mit dem Build bereitgestellt.
 
-Python 3.12, ein C++17-Compiler und Node.js 24.22.3 reichen für die Kern- und Adaptertests. Die geprüften Medienbibliotheken werden lokal mitgeliefert. Ihre ursprünglichen npm-Quellarchive und das Build-Rezept liegen unter packaging/media/.
+- [Versionshistorie](docs/Versionshistorie.md)
+- [Architektur und Projektstruktur](docs/Architektur.md)
+- [Schnittstellen und Regelsyntax](docs/API.md)
+- [Build und Verifikation](docs/Build.md)
+- [GitHub-Release-Ablauf](docs/GitHub-Release.md)
+- [Prüfergebnisse und Betriebsgrenzen](docs/Pruefung.md)
+- [Komponenten und Lizenzen](docs/Komponenten.md)
+- [MIT-Lizenz](LICENSE)
+
+Mit Python 3.12, einem C++17-Compiler und Node.js 24.22.3 lassen sich die Kern- und Adaptertests ausführen. Weitere Informationen zum Nachbau stehen in der Build-Dokumentation.
 
 ```sh
 python3 tools/build.py --engine gecko --test
 python3 tools/build.py --engine chromium --out out-chromium
-npm ci --prefix packaging --ignore-scripts
-python3 tools/ci_runtime.py linux-x64 electron-linux.zip
-python3 packaging/release.py linux-x64 electron-linux.zip --output dist
 ```
 
-Zum Entwickeln mit einer vorhandenen verifizierten Electron-Laufzeit dient `python3 desktop/chromium.py --electron /pfad/zu/electron`. Für Gecko lässt sich `python3 desktop/start.py --firefox /pfad/zu/firefox` ausführen. Unter Windows diese Befehle mit `py -3` ausführen und den Firefox-Programmordner angeben. Für die Gecko-Integration auf macOS ist ein neu versiegeltes, dediziertes Anwendungsbundle erforderlich. Die ausgelieferten macOS-Installer verwenden Chromium.
+**TMP-SYSTEM-SERVICE GmbH · Privacy Browser**
 
-## Dokumentation
-
-- [Architektur, Projektstruktur und Roadmap](docs/Architektur.md)
-- [Schnittstellen und Regelsyntax](docs/API.md)
-- [Datenschutzerklärung, DSFA und Betriebsgrenzen](docs/Datenschutz.md)
-- [Build, Verifikation, Schlüssel und Updates](docs/Build.md)
-- [GitHub-Release ohne lokalen Mac: Einrichtung und Freigabe](docs/GitHub-Release.md)
-- [Prüfergebnisse und ausstehende Abnahmen](docs/Pruefung.md)
-- [Prüfauftrag für externe Reviewer](SECURITY.md)
-- [Komponenten und Lizenzen](docs/Komponenten.md)
-
-Der eigene Quellcode steht unter der MIT-Lizenz. Die Installer enthalten die jeweiligen Lizenztexte der mitgelieferten Upstream-Komponenten.
+Vielen Dank an alle, die das Projekt ausprobieren, Fehler melden und zu seiner Weiterentwicklung beitragen.

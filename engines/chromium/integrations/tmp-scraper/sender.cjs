@@ -13,34 +13,75 @@ const PROFILE_SCRIPT = '(' + collect.toString() + ')(true,false,0,true)';
 const IMAGE_SCRIPT = '(' + collect.toString() + ')(false,true,500)';
 const MAX = 128 * 1024 * 1024;
 // The target is compiled into the trusted process. The page supplies neither the endpoint nor a command.
+// OPTIONS is a body-free, non-mutating check of the actual Flask POST route.
+// A generic host response, redirect, captive portal or login page is not enough.
+function indexerResponse(response){
+  return response.status>=200&&response.status<300&&!response.redirected&&
+    response.url===ENDPOINT&&String(response.headers.get('allow')||'').split(',').some(m=>m.trim().toUpperCase()==='POST');
+}
 function makeTransport(session) {
   let state;
+  function get(group){
+    if(!group?.live)throw Error('cancelled');
+    if(!state||state.group!==group){
+      if(state){state.controller?.abort();void state.ses.closeAllConnections().catch(()=>{});}
+      const ses=session.fromPartition(partition(),{cache:false});seal(ses);
+      ses.webRequest.onBeforeRequest({urls:['<all_urls>']},(d,done)=>done({cancel:!['OPTIONS','POST'].includes(d.method)||d.url!==ENDPOINT}));
+      const ready=ses.setProxy(group.route?{mode:'fixed_servers',proxyRules:group.route,proxyBypassRules:'<-loopback>'}:{mode:'system'});
+      ready.catch(()=>{});
+      state={group,ses,ready,availableUntil:0,checking:null,controller:null};
+    }
+    return state;
+  }
+  async function probe(group,signal){
+    let selected;
+    try{selected=get(group);}catch{return false;}
+    if(selected.checking)return selected.checking;
+    const controller=new AbortController();selected.controller=controller;
+    const abort=()=>controller.abort();
+    if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+    const options={method:'OPTIONS',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal};
+    let timer;
+    const work=async()=>{
+      await selected.ready;
+      if(controller.signal.aborted||state!==selected||!group.live)return false;
+      const response=await selected.ses.fetch(ENDPOINT,options);
+      const ok=indexerResponse(response);
+      if(response.body)void response.body.cancel().catch(()=>{});
+      return ok&&!controller.signal.aborted&&state===selected&&group.live;
+    };
+    selected.checking=Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(false);},1800);})])
+      .catch(()=>false).then(ok=>{selected.availableUntil=ok?Date.now()+30000:0;return ok;})
+      .finally(()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);selected.checking=null;selected.controller=null;});
+    return selected.checking;
+  }
   return {
-    async post(body, group, signal) {
-      if (!state || state.group !== group) {
-        const ses = session.fromPartition(partition(),{cache:false});
-        seal(ses);
-        ses.webRequest.onBeforeRequest({urls:['<all_urls>']},(d,done)=>done({cancel:d.method!=='POST'||d.url!==ENDPOINT}));
-        const ready = ses.setProxy(group.route ? {mode:'fixed_servers',proxyRules:group.route,proxyBypassRules:'<-loopback>'} : {mode:'system'});
-        state={group,ses,ready};
-      }
-      const selected=state; await selected.ready;
-      if (signal.aborted || selected!==state || !group.live) throw Error('cancelled');
-      const response = await selected.ses.fetch(ENDPOINT,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body,signal});
-      const code=response.status;
-      if (response.body) await response.body.cancel().catch(()=>{});
-      return code;
+    probe,
+    available(group){return !!group?.live&&state?.group===group&&state.availableUntil>Date.now();},
+    async post(body,group,signal){
+      const selected=get(group);
+      // Recheck immediately before a transfer, even if the native menu was
+      // opened while the service was reachable. Never fall back to another URL.
+      if(signal.aborted||!await probe(group,signal)||signal.aborted||selected!==state||!group.live)throw Error('indexer-unavailable');
+      try{
+        const response=await selected.ses.fetch(ENDPOINT,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body,signal});
+        const code=response.status;
+        if(response.body)await response.body.cancel().catch(()=>{});
+        if(code===404||code===405||code>=500)selected.availableUntil=0;
+        return code;
+      }catch(error){selected.availableUntil=0;throw error;}
     },
-    reset(){const previous=state;state=null;if(previous)void previous.ses.closeAllConnections().catch(()=>{});}
+    reset(){const previous=state;state=null;if(previous){previous.controller?.abort();void previous.ses.closeAllConnections().catch(()=>{});}}
   };
 }
 class Scraper {
   constructor(host,transport) {this.host=host;this.transport=transport;this.origins=new Set();this.localOrigins=new Set();this.destination='server';this.generation=0;this.last=new WeakMap();this.job=null;this.timer=null;this.message='';this.http=0;this.images=0;this.visual=false;this.embedded=0;this.missing=0;this.collection=null;this.collectionTimer=null;this.collectionExpiry=null;this.limited=false;this.snapshotFallback=false;this.archiveEmbedded=0;this.archiveMissing=0;this.lastExport=null;this.detail='';this.stage='';this.payloadBytes=0;}
   active(tab) {return !!tab && this.host.current()===tab && !tab.contents.isDestroyed() && this.host.group()?.live;}
   context(tab=this.host.current()) {if(!this.active(tab))return null;return webURL(tab.contents.getURL());}
+  async checkServer(){const group=this.host.group();const ok=await this.transport.probe(group);if(this.host.group()!==group||!group?.live)return false;if(!ok){this.origins.clear();this.host.send();}return ok;}
   summary() {
     const url=this.context(),c=this.collection;
-    return {available:!!url,origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),localAuto:!!url&&this.localOrigins.has(url.origin),destination:this.destination,busy:!!this.job||!!c?.flushing,message:this.message,http:this.http,detail:this.detail,stage:this.stage,payloadBytes:this.payloadBytes,profileTemplate:!!c?.profileTemplate,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
+    return {available:!!url,serverAvailable:this.transport.available(this.host.group()),origin:url?.origin||'',auto:!!url&&this.origins.has(url.origin),localAuto:!!url&&this.localOrigins.has(url.origin),destination:this.destination,busy:!!this.job||!!c?.flushing,message:this.message,http:this.http,detail:this.detail,stage:this.stage,payloadBytes:this.payloadBytes,profileTemplate:!!c?.profileTemplate,images:this.images,visual:this.visual,embedded:this.embedded,missing:this.missing,
       collecting:!!c,collected:c?.images.size||0,cached:c?.previews.size||0,profilePosts:c?.profileTiles.size||0,previewLimited:!!c?.previewLimited,archiveEmbedded:this.archiveEmbedded,archiveMissing:this.archiveMissing,collectionLimited:!!c?.limited,collectionReady:!!(c&&url&&c.atHome(url)&&c.images.size&&!this.job&&!c.tab.busy&&!c.navigating&&!c.flushing),collectionReturn:!!(c&&url&&!c.atHome(url)),limited:this.limited,snapshotFallback:this.snapshotFallback};
   }
   exportHTML(tab){const e=this.lastExport;return e&&this.active(tab)&&!this.job&&e.tab===tab&&e.group===this.host.group()&&e.epoch===tab.scrapeEpoch&&e.url===this.context(tab)?.href?e.html:'';}
@@ -55,7 +96,7 @@ class Scraper {
   startCollection(tab){
     const url=this.context(tab),group=this.host.group();
     if(!url||tab.busy||this.job||this.collection)return false;
-    this.cancel();this.origins.delete(url.origin);this.localOrigins.delete(url.origin);
+    this.cancel();this.destination='local';this.origins.delete(url.origin);this.localOrigins.delete(url.origin);
     const c=new ImageCollection(tab,group,url);
     c.responseIndex=new ResponseIndex(tab.contents.debugger);
     this.collection=c;
@@ -140,6 +181,7 @@ class Scraper {
     this.timer=setTimeout(()=>{if(this.active(tab)&&tab.scrapeEpoch===epoch){const target=this.localOrigins.has(url.origin)?'local':this.origins.has(url.origin)?'server':null;if(target)void this.send(tab,true,false,false,target);}},1200);
   }
   auto(tab,origin,on,target='server'){const url=this.context(tab);if(!url||url.origin!==origin||this.collection||!['local','server'].includes(target)||target==='local'&&!this.host.local)return false;
+    if(on&&target==='server'&&!this.transport.available(this.host.group()))return false;
     const chosen=target==='local'?this.localOrigins:this.origins,other=target==='local'?this.origins:this.localOrigins;
     if(on){other.delete(origin);chosen.add(origin);this.last.delete(tab);}else {chosen.delete(origin);this.cancel();}
     this.schedule(tab);this.host.send();return true;
@@ -149,6 +191,11 @@ class Scraper {
     const url=this.context(tab),group=this.host.group(),epoch=tab?.scrapeEpoch,c=this.collection;
     if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!(target==='local'?this.localOrigins:this.origins).has(url.origin)||this.last.get(tab)===epoch))return false;
     if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||c.navigating||c.flushing||automatic):!!c)return false;
+    if(target==='server'){
+      const beforeProbe=this.generation;
+      const available=await this.checkServer();
+      if(!available||this.generation!==beforeProbe||!this.active(tab)||this.host.group()!==group||tab.scrapeEpoch!==epoch||this.context(tab)?.href!==url.href||this.collection!==c||this.job||tab.busy||automatic&&!this.origins.has(url.origin))return false;
+    }
     // Finish the active observation window (or take one final window) before
     // the compact snapshot. A send racing a scan must not lose its last images.
     if(collected){
@@ -210,10 +257,11 @@ class Scraper {
       if(target==='local'&&!current())return false;
       const status=target==='local'?(await this.host.local.request('ingest',{payload:{...p,page_links:indexMeta?.links,image_labels:indexMeta?.imageLabels},title:indexMeta?.title||tab.title}),200):await this.transport.post(body,group,controller.signal);
       if(!current())return false;
+      if(target==='server'&&!this.transport.available(group))this.origins.clear();
       const ok=status>=200&&status<300;this.images=p.image_urls.length;
       if(ok&&collected&&this.collection===c)this.stopCollection();this.notice(ok?'sent':status===413?'size':'failed',target==='local'?0:status,ok?'':status===413?'server-size':'server');return ok;
-    }catch(error){if(this.generation===generation)this.notice('failed',0,controller.signal.aborted?'timeout':this.stage==='index'?(error.message==='archive-quota'?'local-quota':'local-storage'):this.stage==='upload'?'network':this.stage==='layout'?'layout':'snapshot');return false;}
+    }catch(error){if(target==='server'&&this.host.group()===group&&!this.transport.available(group))this.origins.clear();if(this.generation===generation)this.notice('failed',0,controller.signal.aborted?'timeout':this.stage==='index'?(error.message==='archive-quota'?'local-quota':'local-storage'):this.stage==='upload'?'network':this.stage==='layout'?'layout':'snapshot');return false;}
     finally{clearTimeout(timeout);if(this.job===controller){this.job=null;this.stage='';if(this.collection===c&&c)this.collectLater(tab);this.host.send();}}
   }
 }
-module.exports={Scraper,makeTransport,ENDPOINT,MAX};
+module.exports={Scraper,makeTransport,indexerResponse,ENDPOINT,MAX};

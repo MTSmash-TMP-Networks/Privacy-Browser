@@ -36,7 +36,7 @@ test('sender collects locally; explicit confirmed export from start page merges 
     if(scripts[0].code.endsWith('(false,true,500)'))return next;
     return {documentURL:url,payload:{url,html_content:'<html>fixture</html>',text_content:'fixture',image_urls:[image(2),image(3)],video_urls:[]}};
   }}};
-  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset:()=>{}});
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:async body=>{sent.push(JSON.parse(body));return 201;},reset:()=>{}});
   t.after(()=>scraper.reset());
   scraper.origins.add(new URL(home).origin);
   assert.equal(scraper.startCollection(tab),true);
@@ -61,7 +61,7 @@ test('sender collects locally; explicit confirmed export from start page merges 
 test('stale asynchronous scan cannot repopulate a discarded collection',async t=>{
   let finish;
   const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:()=>new Promise(r=>finish=r)}};
-  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
   t.after(()=>s.reset());
   assert.equal(s.startCollection(tab),true);s.cancel();
   finish(row(home,[image(1)]));await new Promise(r=>setImmediate(r));
@@ -69,7 +69,7 @@ test('stale asynchronous scan cannot repopulate a discarded collection',async t=
 });
 test('sensitive document discards local collection without transmission',async t=>{
   const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>home,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:async()=>({error:'sensitive'})}};
-  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
   t.after(()=>s.reset());assert.equal(s.startCollection(tab),true);
   await new Promise(r=>setImmediate(r));
   assert.equal(s.summary().collecting,false);assert.equal(s.summary().message,'sensitive');
@@ -94,12 +94,14 @@ test('send waits for last active scan and preserves its images',async t=>{
     }
     return {documentURL:home,payload:{url:home,html_content:'<html>fixture</html>',text_content:'fixture',image_urls:[image(3)],video_urls:[]}};
   }}};
-  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset:()=>{}});
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:async body=>{sent.push(JSON.parse(body));return 201;},reset:()=>{}});
   t.after(()=>scraper.reset());
   assert.equal(scraper.startCollection(tab),true);
   await new Promise(r=>setImmediate(r));
   const scan=scraper.captureCollection(tab);
   const sending=scraper.send(tab,false,false,true);
+  // Allow the capability probe to finish while the final image scan is still pending.
+  await new Promise(r=>setImmediate(r));
   assert.equal(sent.length,0);assert.equal(scraper.summary().collectionReady,false);
   finish(row(home,[image(2)]));
   assert.equal(await scan,true);
@@ -109,7 +111,7 @@ test('send waits for last active scan and preserves its images',async t=>{
 test('redirect or committed unexpected URL discards collection',async t=>{
   let url=home;
   const group={live:true},tab={busy:false,scrapeEpoch:0,contents:{getURL:()=>url,isDestroyed:()=>false,executeJavaScriptInIsolatedWorld:async()=>row(url,[image(1)],['/p/abc'])}};
-  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
   t.after(()=>scraper.reset());
   assert.equal(scraper.startCollection(tab),true);await new Promise(r=>setImmediate(r));
   scraper.navigation(tab,post,false);
@@ -141,7 +143,7 @@ test('in-flight collection survives an Instagram same-document slide change with
     if(++calls===1)return new Promise(r=>finish=r);
     return row(url,[image(3)]);
   }}};
-  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
+  const scraper=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:()=>{throw Error('unexpected transfer');},reset:()=>{}});
   t.after(()=>scraper.reset());
   assert.equal(scraper.startCollection(tab),true);
   const scan=scraper.captureCollection(tab);
@@ -173,7 +175,7 @@ test('original profile grid restores 77 observed posts in order without a separa
       return {documentURL:home,payload:{url:home,html_content:'<html><body><main><header>fixture</header><div id="'+marker+'"></div><footer>end</footer></main></body></html>',text_content:'fixture',image_urls:urls,video_urls:[]},snapshot:{assets:[],omitted:0,profile:{marker,...geometry}}};
     }
   }};
-  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{post:async body=>{sent.push(JSON.parse(body));return 201;},reset(){}});
+  const s=new Scraper({current:()=>tab,group:()=>group,send:()=>{}},{probe:async()=>true,available:()=>true,post:async body=>{sent.push(JSON.parse(body));return 201;},reset(){}});
   t.after(()=>s.reset());
   urls=all.slice(0,25);assert.equal(s.startCollection(tab),true);
   await s.captureCollection(tab);
@@ -259,7 +261,7 @@ test('missing grid keeps collection and reports a specific preparation error wit
     if(scripts[0].code.endsWith('(false,true,500)'))return {...row(home,[img],[path]),profile_tiles:[{path,image:img,source:img,ratio:1,fit:'cover',radius:0}]};
     return {documentURL:home,payload:{url:home,html_content:'<html><body>profile</body></html>',text_content:'profile',image_urls:[img],video_urls:[]},snapshot:{assets:[],omitted:0}};
   }}};
-  const s=new Scraper({current:()=>tab,group:()=>group,send(){}},{post:async()=>{posts++;return 201;},reset(){}});
+  const s=new Scraper({current:()=>tab,group:()=>group,send(){}},{probe:async()=>true,available:()=>true,post:async()=>{posts++;return 201;},reset(){}});
   t.after(()=>s.reset());assert.equal(s.startCollection(tab),true);await s.captureCollection(tab);
   assert.equal(await s.send(tab,false,true,true),false);
   assert.equal(posts,0);assert.equal(s.summary().detail,'layout');assert.equal(s.summary().collecting,true);assert.equal(s.summary().collected,1);
@@ -269,7 +271,7 @@ test('HTTP 413 retains collection, archive and byte count for retry or local exp
     if(scripts[0].code.endsWith('(false,true,500)'))return row(home,[img]);
     return {documentURL:home,payload:{url:home,html_content:'<html><body>profile</body></html>',text_content:'profile',image_urls:[img],video_urls:[]},snapshot:{assets:[],omitted:0}};
   }}};
-  const s=new Scraper({current:()=>tab,group:()=>group,send(){}},{post:async()=>413,reset(){}});
+  const s=new Scraper({current:()=>tab,group:()=>group,send(){}},{probe:async()=>true,available:()=>true,post:async()=>413,reset(){}});
   t.after(()=>s.reset());assert.equal(s.startCollection(tab),true);await s.captureCollection(tab);
   assert.equal(await s.send(tab,false,true,true),false);assert.equal(s.summary().http,413);assert.equal(s.summary().detail,'server-size');assert.ok(s.summary().payloadBytes>0);assert.equal(s.summary().collecting,true);assert.match(s.exportHTML(tab),/profile/);
 });
