@@ -5,7 +5,10 @@ const {cachePreviews,previewFor}=require('./archive.cjs');
 const {insertProfileGrid}=require('./profile-grid.cjs');
 const {ImageCollection,MAX_AGE}=require('./collection.cjs');
 const {ResponseIndex}=require('./response-index.cjs');
-const {webURL, partition, seal} = require('../../network.cjs');
+const {webURL} = require('../../network.cjs');
+const {request,Agent}=require('node:http');
+const {lookup}=require('node:dns');
+const {isIP}=require('node:net');
 const ENDPOINT = 'http://tmp-search.de:7001/api/index_full';
 const SCRIPT = '(' + collect.toString() + ')()';
 const VISUAL_SCRIPT = '(' + collect.toString() + ')(true)';
@@ -19,59 +22,87 @@ function indexerResponse(response){
   return response.status>=200&&response.status<300&&!response.redirected&&
     response.url===ENDPOINT&&String(response.headers.get('allow')||'').split(',').some(m=>m.trim().toUpperCase()==='POST');
 }
-function makeTransport(session) {
+// Use the OS resolver (getaddrinfo/NSS, including hosts files and split DNS)
+// and a dedicated direct HTTP agent. Never inherit Chromium's SOCKS route,
+// PAC/system proxy, HTTP_PROXY environment or an external DNS resolver.
+function makeTransport({resolve=lookup,sendRequest=request}={}) {
+  const endpoint=new URL(ENDPOINT);
   let state;
+  function dispose(selected){
+    if(!selected)return;
+    selected.controller?.abort();
+    selected.agent.destroy();
+  }
   function get(group){
     if(!group?.live)throw Error('cancelled');
     if(!state||state.group!==group){
-      if(state){state.controller?.abort();void state.ses.closeAllConnections().catch(()=>{});}
-      const ses=session.fromPartition(partition(),{cache:false});seal(ses);
-      ses.webRequest.onBeforeRequest({urls:['<all_urls>']},(d,done)=>done({cancel:!['OPTIONS','POST'].includes(d.method)||d.url!==ENDPOINT}));
-      const ready=ses.setProxy(group.route?{mode:'fixed_servers',proxyRules:group.route,proxyBypassRules:'<-loopback>'}:{mode:'system'});
-      ready.catch(()=>{});
-      state={group,ses,ready,availableUntil:0,checking:null,controller:null};
+      dispose(state);
+      state={group,agent:new Agent({keepAlive:false,proxyEnv:{}}),address:'',availableUntil:0,checking:null,controller:null};
     }
     return state;
+  }
+  function exchange(selected,method,signal,body,address=''){
+    return new Promise((resolveResponse,reject)=>{
+      if(signal.aborted||state!==selected||!selected.group.live)return reject(Error('cancelled'));
+      const headers={Host:endpoint.host,Connection:'close','Cache-Control':'no-store'};
+      if(method==='POST'){
+        headers['Content-Type']='application/json';
+        headers['Content-Length']=Buffer.byteLength(body);
+      }
+      // Only OPTIONS on the fixed hostname may resolve DNS. POST is pinned
+      // to the address actually reached by the immediately preceding probe.
+      const options={protocol:'http:',hostname:address||endpoint.hostname,port:Number(endpoint.port),
+        path:endpoint.pathname,method,headers,agent:selected.agent,signal,
+        lookup:resolve,autoSelectFamily:true};
+      if(address)options.family=isIP(address);
+      const req=sendRequest(options,res=>{
+        const peer=res.socket?.remoteAddress||'';
+        const result={status:res.statusCode,url:ENDPOINT,redirected:false,
+          headers:{get:name=>res.headers[name.toLowerCase()]},address:peer};
+        // Do not download a response document or follow a redirect.
+        res.destroy();
+        resolveResponse(result);
+      });
+      req.once('error',reject);
+      req.end(method==='POST'?body:undefined);
+    });
   }
   async function probe(group,signal){
     let selected;
     try{selected=get(group);}catch{return false;}
     if(selected.checking)return selected.checking;
     const controller=new AbortController();selected.controller=controller;
+    selected.availableUntil=0;selected.address='';
     const abort=()=>controller.abort();
     if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
-    const options={method:'OPTIONS',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal};
     let timer;
     const work=async()=>{
-      await selected.ready;
-      if(controller.signal.aborted||state!==selected||!group.live)return false;
-      const response=await selected.ses.fetch(ENDPOINT,options);
-      const ok=indexerResponse(response);
-      if(response.body)void response.body.cancel().catch(()=>{});
-      return ok&&!controller.signal.aborted&&state===selected&&group.live;
+      const response=await exchange(selected,'OPTIONS',controller.signal);
+      return indexerResponse(response)&&isIP(response.address)&&!controller.signal.aborted&&state===selected&&group.live?response.address:'';
     };
-    selected.checking=Promise.race([work(),new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(false);},1800);})])
-      .catch(()=>false).then(ok=>{selected.availableUntil=ok?Date.now()+30000:0;return ok;})
+    selected.checking=Promise.race([work(),new Promise(resolveTimeout=>{timer=setTimeout(()=>{controller.abort();resolveTimeout('');},1800);})])
+      .catch(()=>'').then(address=>{
+        if(state!==selected||controller.signal.aborted||!group.live)address='';
+        selected.address=address;selected.availableUntil=address?Date.now()+30000:0;
+        return !!address;
+      })
       .finally(()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);selected.checking=null;selected.controller=null;});
     return selected.checking;
   }
   return {
     probe,
-    available(group){return !!group?.live&&state?.group===group&&state.availableUntil>Date.now();},
+    available(group){return !!group?.live&&state?.group===group&&!!state.address&&state.availableUntil>Date.now();},
     async post(body,group,signal){
       const selected=get(group);
-      // Recheck immediately before a transfer, even if the native menu was
-      // opened while the service was reachable. Never fall back to another URL.
-      if(signal.aborted||!await probe(group,signal)||signal.aborted||selected!==state||!group.live)throw Error('indexer-unavailable');
+      if(signal.aborted||!await probe(group,signal)||signal.aborted||selected!==state||!group.live||!selected.address)throw Error('indexer-unavailable');
       try{
-        const response=await selected.ses.fetch(ENDPOINT,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body,signal});
-        const code=response.status;
-        if(response.body)await response.body.cancel().catch(()=>{});
-        if(code===404||code===405||code>=500)selected.availableUntil=0;
+        const result=await exchange(selected,'POST',signal,body,selected.address);
+        const code=result.status;
+        if(code===404||code===405||code>=500){selected.availableUntil=0;selected.address='';}
         return code;
-      }catch(error){selected.availableUntil=0;throw error;}
+      }catch(error){selected.availableUntil=0;selected.address='';throw error;}
     },
-    reset(){const previous=state;state=null;if(previous){previous.controller?.abort();void previous.ses.closeAllConnections().catch(()=>{});}}
+    reset(){const previous=state;state=null;dispose(previous);}
   };
 }
 class Scraper {

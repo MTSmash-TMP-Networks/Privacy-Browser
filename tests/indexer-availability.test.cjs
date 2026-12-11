@@ -2,33 +2,76 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {Scraper,makeTransport,indexerResponse,ENDPOINT}=require('../engines/chromium/integrations/tmp-scraper/sender.cjs');
 const response=(status=204,allow='OPTIONS, POST',url=ENDPOINT,redirected=false)=>({status,url,redirected,headers:new Headers({allow}),body:null});
-function harness(){
-  const calls=[],hooks=[],sessions=[];
-  let handler=async(_url,opts)=>opts.method==='OPTIONS'?response():response(201);
-  const api={fromPartition(){
-    const ses={setSpellCheckerEnabled(){},setSpellCheckerLanguages(){},setPermissionCheckHandler(){},setPermissionRequestHandler(){},setDevicePermissionHandler(){},setDisplayMediaRequestHandler(){},on(){},webRequest:{onBeforeRequest(_filter,fn){hooks.push(fn);}},setProxy:async config=>{ses.proxy=config;},closeAllConnections:async()=>{},fetch:async(url,opts)=>{calls.push({url,opts});return handler(url,opts);}};
-    sessions.push(ses);return ses;
-  }};
-  return {calls,hooks,sessions,transport:makeTransport(api),setHandler:fn=>{handler=fn;}};
+const http=require('node:http');
+async function harness(t){
+  const calls=[],requests=[],lookups=[];
+  let status=204,allow='OPTIONS, POST',location='',lookupError=false,stall=false;
+  const server=http.createServer((req,res)=>{
+    const parts=[];
+    req.on('data',chunk=>parts.push(chunk));
+    req.on('end',()=>{
+      requests.push({method:req.method,url:req.url,headers:req.headers,body:Buffer.concat(parts).toString()});
+      if(stall)return;
+      res.writeHead(req.method==='OPTIONS'?status:201,{'Allow':allow,...(location?{Location:location}:{})});
+      res.end();
+    });
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const service=makeTransport({
+    resolve(host,options,callback){
+      lookups.push({host,options});
+      if(lookupError)return callback(Object.assign(Error('local DNS failure'),{code:'ENOTFOUND'}));
+      if(options.all)callback(null,[{address:'127.0.0.1',family:4}]);
+      else callback(null,'127.0.0.1',4);
+    },
+    sendRequest(options,callback){
+      calls.push(options);
+      // Override only the fixture port, not the hostname, resolver or agent.
+      return http.request({...options,port:server.address().port},callback);
+    }
+  });
+  t.after(async()=>{service.reset();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
+  return {calls,requests,lookups,service,setStatus:v=>status=v,setAllow:v=>allow=v,setLocation:v=>location=v,setLookupError:v=>lookupError=v,setStall:v=>stall=v};
 }
 test('only the exact index endpoint advertising POST is accepted',()=>{
   assert.equal(indexerResponse(response()),true);
   for(const r of [response(404),response(401),response(403),response(500),response(200,'GET, OPTIONS'),response(200,'POST','http://another.example/'),response(200,'POST',ENDPOINT,true)])assert.equal(indexerResponse(r),false);
 });
-test('body-free probe uses isolated route, hides unreachable service and denies upload',async()=>{
-  const h=harness(),group={live:true,route:'socks5://127.0.0.1:1080'};
-  assert.equal(h.transport.available(group),false);assert.equal(h.calls.length,0);
-  assert.equal(await h.transport.probe(group),true);assert.equal(h.transport.available(group),true);
-  const p=h.calls[0];assert.equal(p.url,ENDPOINT);assert.equal(p.opts.method,'OPTIONS');assert.equal(p.opts.body,undefined);assert.equal(p.opts.credentials,'omit');assert.equal(p.opts.redirect,'error');assert.equal(p.opts.referrerPolicy,'no-referrer');assert.equal(h.sessions[0].proxy.proxyRules,group.route);
-  const allow=(method,url)=>new Promise(resolve=>h.hooks[0]({method,url},r=>resolve(!r.cancel)));
-  assert.equal(await allow('OPTIONS',ENDPOINT),true);assert.equal(await allow('POST',ENDPOINT),true);assert.equal(await allow('GET',ENDPOINT),false);assert.equal(await allow('POST',ENDPOINT+'/other'),false);
-  h.setHandler(async()=>response(503));
-  await assert.rejects(h.transport.post('PRIVATE_FIXTURE',group,new AbortController().signal),/indexer-unavailable/);
-  assert.equal(h.transport.available(group),false);assert.ok(h.calls.every(c=>c.opts.method==='OPTIONS'&&c.opts.body===undefined));
-  h.setHandler(async(_url,opts)=>opts.method==='OPTIONS'?response():response(201));
-  assert.equal(await h.transport.post('reviewed payload',group,new AbortController().signal),201);
-  assert.equal(h.calls.at(-1).opts.body,'reviewed payload');
-  h.transport.reset();assert.equal(h.transport.available(group),false);
+test('OS lookup and direct socket reach internal endpoint without Chromium proxy; POST pins actual peer',async t=>{
+  const h=await harness(t),group={live:true,route:'socks5://127.0.0.1:1'};
+  const {service,calls,requests,lookups}=h,target=new URL(ENDPOINT);
+  assert.equal(service.available(group),false);assert.equal(calls.length,0);
+  assert.equal(await service.probe(group),true);assert.equal(service.available(group),true);
+  assert.equal(lookups[0].host,target.hostname);
+  assert.equal(calls[0].hostname,target.hostname);assert.equal(calls[0].port,Number(target.port));assert.equal(calls[0].path,target.pathname);
+  assert.equal(requests[0].method,'OPTIONS');assert.equal(requests[0].body,'');
+  assert.equal(requests[0].headers.host,target.host);
+  assert.equal(requests[0].headers.cookie,undefined);assert.equal(requests[0].headers.referer,undefined);assert.equal(requests[0].headers.authorization,undefined);assert.equal(requests[0].headers['proxy-authorization'],undefined);
+  assert.equal(calls[0].agent.options.keepAlive,false);
+  assert.deepEqual(calls[0].agent.options.proxyEnv,{});
+  assert.equal(await service.post('reviewed payload',group,new AbortController().signal),201);
+  assert.deepEqual(requests.map(r=>r.method),['OPTIONS','OPTIONS','POST']);
+  assert.equal(lookups.length,2,'POST must not resolve DNS again');
+  assert.equal(calls.at(-1).hostname,'127.0.0.1');
+  assert.equal(requests.at(-1).headers.host,target.host);
+  assert.equal(requests.at(-1).body,'reviewed payload');
+  assert.equal(requests.at(-1).headers['content-length'],String(Buffer.byteLength('reviewed payload')));
+  service.reset();assert.equal(service.available(group),false);
+});
+test('unreachable, redirected or incompatible service never receives an upload',async t=>{
+  const h=await harness(t),group={live:true};
+  assert.equal(await h.service.probe(group),true);
+  h.setStatus(503);
+  await assert.rejects(h.service.post('PRIVATE_FIXTURE',group,new AbortController().signal),/indexer-unavailable/);
+  assert.equal(h.service.available(group),false);
+  h.setStatus(302);h.setLocation('http://127.0.0.1:1/other');
+  assert.equal(await h.service.probe(group),false);
+  h.setStatus(204);h.setAllow('OPTIONS, GET');
+  assert.equal(await h.service.probe(group),false);
+  h.setAllow('OPTIONS, POST');h.setLookupError(true);
+  await assert.rejects(h.service.post('PRIVATE_FIXTURE',group,new AbortController().signal),/indexer-unavailable/);
+  assert.equal(h.service.available(group),false);
+  assert.ok(h.requests.every(r=>r.method==='OPTIONS'&&r.body===''));
 });
 test('local indexing is independent of internal service and an unavailable service disables remote auto mode',async()=>{
   let probes=0,posts=0,ingests=0,reachable=true;
@@ -45,10 +88,10 @@ test('local indexing is independent of internal service and an unavailable servi
     assert.equal(ingests,1);assert.equal(probes,before);assert.equal(posts,0);
   }finally{scraper.reset();}
 });
-test('timed out capability check never permits upload or leaves a stale positive state',async()=>{
-  const h=harness(),group={live:true};
-  h.setHandler(async()=>new Promise(()=>{}));
-  assert.equal(await h.transport.probe(group),false);
-  assert.equal(h.transport.available(group),false);
-  assert.ok(h.calls[0].opts.signal.aborted);
+test('timed out capability check never permits upload or leaves a stale positive state',async t=>{
+  const h=await harness(t),group={live:true};
+  h.setStall(true);
+  assert.equal(await h.service.probe(group),false);
+  assert.equal(h.service.available(group),false);
+  assert.ok(h.calls[0].signal.aborted);
 });
