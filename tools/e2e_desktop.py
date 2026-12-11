@@ -72,6 +72,25 @@ def check(engine,binary):
                 print('PASS single Verify navigation, single attachment, stylesheet requested and noreferrer respected:',counts,flush=True)
                 parent=Path((stage/'qa-session.txt').read_text()).parent
                 assert not parent.exists(),'Ephemeral session directory still exists'
+                # Exercise the actual native app across fresh OS processes.
+                # All test credentials and vault data stay in this temporary
+                # stage, never the operator's installed profile.
+                meta['main']='session-restart-entry.cjs'
+                package.write_text(json.dumps(meta),encoding='utf-8')
+                (stage/'session-restart-entry.cjs').write_text((ROOT/'tests/chromium-session-restart-probe.cjs').read_text(encoding='utf-8'),encoding='utf-8')
+                restart_log=stage/'qa-restart.log'
+                try:
+                    for phase in range(3):
+                        (stage/'qa-restart-phase.txt').write_text(str(phase),encoding='ascii')
+                        subprocess.run([str(binary),*args,str(stage)],timeout=60,check=True,env=env)
+                        session_root=Path((stage/'qa-restart-session.txt').read_text()).parent
+                        deadline=time.monotonic()+16
+                        while session_root.exists() and time.monotonic()<deadline:
+                            time.sleep(.1)
+                        assert not session_root.exists(),'Restart probe ephemeral session still exists'
+                    assert 'PASS native process restart after application quit and window close' in restart_log.read_text(encoding='utf-8')
+                finally:
+                    if restart_log.is_file():print(restart_log.read_text(encoding='utf-8',errors='replace')[-10000:],flush=True)
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('engine',choices=['chromium','gecko']);p.add_argument('runtime',type=Path)
     a=p.parse_args();check(a.engine,a.runtime.resolve(strict=True))
