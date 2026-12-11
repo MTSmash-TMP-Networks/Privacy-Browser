@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.41 (Entwicklung)
+# Privacy Browser 0.6.41
 
 ## Öffentliche Nutzung und interne Indexer-Anbindung
 
