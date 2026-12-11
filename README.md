@@ -65,7 +65,7 @@ Wer ausgewählte Inhalte über einen anderen Browser bereitstellen möchte, kann
 
 Wir freuen uns ausdrücklich über Störungsmeldungen, Hinweise auf inkompatible Webseiten und Vorschläge für neue Funktionen. Rückmeldungen aus der praktischen Nutzung helfen uns, Fehler zu reproduzieren und den Browser zuverlässiger zu machen.
 
-**[Störung melden](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/issues/new)**
+**[Störung melden](https://github.com/MTSmash-TMP-Networks/Privacy-Browser/issues/new/choose)**
 
 Für eine hilfreiche Meldung bitte möglichst angeben:
 
