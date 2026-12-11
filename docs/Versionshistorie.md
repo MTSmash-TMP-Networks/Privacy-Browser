@@ -1,5 +1,7 @@
 # Versionshistorie
 
+In Entwicklung: [0.6.42 – Interner Indexer mit lokaler Namensauflösung](Version-0.6.42.md).
+
 Neu in 0.6.41: [Öffentliche Nutzung und interne Indexer-Anbindung](Version-0.6.41.md).
 
 Seit 0.6.40: [Website-Anmeldungen beim Beenden und Neustarten](Version-0.6.40.md).
