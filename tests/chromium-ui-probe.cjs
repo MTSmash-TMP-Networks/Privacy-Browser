@@ -562,7 +562,7 @@ async function until(fn,label){for(let i=0;i<350;i++){const v=await fn();if(v)re
   await cmd('go',url+'scraper-collection');
   await until(async()=>first.getURL()===url+'scraper-collection'&&!first.isLoading()&&await first.executeJavaScript("!!document.querySelector('#photo')"),'gallery fixture');
   const {Scraper}=require('./integrations/tmp-scraper/sender.cjs'), galleryTab={contents:first,busy:false,scrapeEpoch:0}, galleryGroup={live:true}, payloads=[];
-  const gallery=new Scraper({current:()=>galleryTab,group:()=>galleryGroup,send:()=>{}},{post:async body=>{payloads.push(JSON.parse(body));return 201;},reset:()=>{}});
+  const gallery=new Scraper({current:()=>galleryTab,group:()=>galleryGroup,send:()=>{}},{probe:async()=>true,available:()=>true,post:async body=>{payloads.push(JSON.parse(body));return 201;},reset:()=>{}});
   try{
     assert.equal(gallery.startCollection(galleryTab),true);
     await until(()=>gallery.summary().collected===1,'initial gallery image');
