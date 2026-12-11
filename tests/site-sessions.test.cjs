@@ -20,6 +20,36 @@ test('encrypted profile survives a close and unlock, preserving session cookies 
  p=new Profile(dir);await p.access(phrase,false);s=new SiteSessions(p);g=group();await s.restore(g);assert.equal(g.state.cookies[0].value,'secret-fixture-cookie');assert.equal(g.state.cookies[0].session,true);g.state.cookies=[];await s.finish(g);p.lock();await p.access(phrase,false);assert.equal(p.read().websiteSessions.cookies.length,0);
  }finally{p.lock();fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('final checkpoint can read the cookie jar through another live protected tab',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-site-session-retry-'));const p=new Profile(dir);
+ try{
+  await p.access(phrase,true);const s=new SiteSessions(p),g=group([cookie()]);
+  await s.restore(g);
+  const old=g.tabs.get(1),next=group([cookie({value:'newest-fixture'})]).tabs.get(1);
+  old.contents.debugger.sendCommand=async()=>{throw Error('Target closed');};
+  g.tabs.set(2,next);
+  await s.finish(g);assert.equal(p.read().websiteSessions.cookies[0].value,'newest-fixture');
+ }finally{p.lock();fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('failed or partial cookie restoration cannot overwrite the last successful encrypted snapshot',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-site-session-failed-'));const p=new Profile(dir);
+ try{
+  await p.access(phrase,true);let s=new SiteSessions(p),g=group([cookie(),cookie({name:'second'})]);
+  await s.restore(g);await s.finish(g);
+  const previous=p.read().websiteSessions;
+  s=new SiteSessions(p);g=group();
+  const dbg=g.tabs.get(1).contents.debugger,send=dbg.sendCommand.bind(dbg);
+  dbg.sendCommand=async(m,arg)=>{if(m==='Network.setCookie'&&arg.name==='second')return {success:false};return send(m,arg);};
+  await assert.rejects(s.restore(g),/session-unavailable/);
+  assert.equal(g.state.cookies.length,1);
+  await s.save(g);
+  await assert.rejects(s.finish(g),/session-unavailable/);
+  assert.deepEqual(p.read().websiteSessions,previous);
+  s=new SiteSessions(p);g=group();await s.restore(g);assert.equal(g.state.cookies.length,2);
+  g.tabs.clear();await assert.rejects(s.finish(g),/session-unavailable/);
+  assert.deepEqual(p.read().websiteSessions,previous);
+ }finally{p.lock();fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('new identity while locked discards saved cookie snapshot at the next unlock; opt-out removes stored cookies',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pb-site-session-'));const p=new Profile(dir);try{await p.access(phrase,true);let s=new SiteSessions(p),g=group([cookie()]);await s.restore(g);await s.finish(g);p.lock();await s.finish(g,{forget:true});assert.ok(fs.existsSync(path.join(dir,'discard-website-sessions')));await p.access(phrase,false);g=group();await s.restore(g);assert.equal(g.state.cookies.length,0);assert.equal(p.read().websiteSessions,undefined);g.state.cookies=[cookie()];await s.save(g);await s.option(g,false);assert.equal(p.read().rememberSessions,false);assert.equal(p.read().websiteSessions,undefined);await s.finish(g);assert.equal(p.read().websiteSessions,undefined);}finally{p.lock();fs.rmSync(dir,{recursive:true,force:true});}
 });
