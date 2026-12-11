@@ -661,6 +661,13 @@ async function command(action,arg){
   if(action==='audioSite')return changeSiteAudio(t,arg);
   if(action==='confirmRotate'){win.webContents.send('rotate-confirm');return true;}
   if(typeof action==='string'&&action.startsWith('menu.')){
+    const owner=group;
+    // Do not probe the internal service at startup, during browsing or on
+    // opening ordinary menus. Only an explicit archive-menu request checks it.
+    if(action==='menu.scraper'){
+      await scraper.checkServer();
+      if(shuttingDown||owner!==group||current()!==t||!win||win.isDestroyed())return false;
+    }
     const lang=language(), words=chromeWords(lang.code), extra=lang.labels;
     return showMenu(action.slice(5),arg,{win,platform:process.platform,code:lang.code,words,labels:extra,tools,tab:t,current,
       epoch:t?.scrapeEpoch,canInspect:canInspect(t,group),devtools:!!t&&!t.contents.isDestroyed()&&t.contents.isDevToolsOpened(),canReopen:!!group?.closedTabs.length,audioSite:audioSite(t),scraper,updates,about:openAbout,version:app.getVersion(),bar:bookmarkBar,bookmarks:tools.bar,panel,
