@@ -43,7 +43,7 @@ function showMenu(id,pos,h){
     await dialog.showMessageBox(win,{type:'warning',title:de?'Webseitenarchiv':'Web archive',message:target==='local'?(de?'Lokale Speicherung nicht abgeschlossen':'Local capture not completed'):(de?'Übertragung nicht abgeschlossen':'Transfer not completed'),detail:info});
   };
   const scr=sc.serverAvailable?[{label:de?'Interner TMP-Indexer':'Internal TMP indexer',enabled:false},{label:ENDPOINT,enabled:false},
-    {label:de?'Unverschlüsseltes HTTP · direkte lokale Verbindung · HTML, Text und Medien-URLs':'Unencrypted HTTP · HTML, text and media URLs',enabled:false},sep,
+    {label:de?'Unverschlüsseltes HTTP · direkte lokale Verbindung · HTML, Text und Medien-URLs':'Unencrypted HTTP · direct local connection · HTML, text and media URLs',enabled:false},sep,
     item(de?'Seite jetzt senden …':'Send page now …',async()=>{
       if(!current()||tab.scrapeEpoch!==h.epoch)return;
       const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',message:de?'Visuelle Kopie dieser Seite übertragen?':'Send a visual copy of this page?',detail:de?'Nur öffentliche Seiten ohne persönliche oder vertrauliche Inhalte senden. Layout, sichtbare Texte und geladene Bilder (soweit verfügbar; bei Größenlimit kompakte Kopie) werden an '+ENDPOINT+' über unverschlüsseltes HTTP übertragen. Die Kopie enthält keine aktiven Skripte.':'Only send public pages without personal or confidential content. Layout, visible text and loaded images (where available; compact copy on size limit) are sent to '+ENDPOINT+' over unencrypted HTTP. The copy contains no active scripts.',buttons:de?['Abbrechen','Kopie senden']:['Cancel','Send copy'],defaultId:0,cancelId:0});
