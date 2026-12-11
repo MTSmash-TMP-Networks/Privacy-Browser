@@ -1,4 +1,4 @@
-# Privacy Browser 0.6.40 (Entwicklung)
+# Privacy Browser 0.6.40
 
 ## Website-Anmeldungen beim Beenden und Neustarten
 
