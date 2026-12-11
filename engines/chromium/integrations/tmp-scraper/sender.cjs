@@ -192,8 +192,9 @@ class Scraper {
     if(!url||this.job||tab.busy||(automatic&&visual)||automatic&&(!(target==='local'?this.localOrigins:this.origins).has(url.origin)||this.last.get(tab)===epoch))return false;
     if(collected?(!c||c.tab!==tab||c.group!==group||!c.atHome(url)||!c.images.size||c.navigating||c.flushing||automatic):!!c)return false;
     if(target==='server'){
+      const beforeProbe=this.generation;
       const available=await this.checkServer();
-      if(!available||!this.active(tab)||this.host.group()!==group||tab.scrapeEpoch!==epoch||this.context(tab)?.href!==url.href||this.collection!==c||this.job||tab.busy||automatic&&!this.origins.has(url.origin))return false;
+      if(!available||this.generation!==beforeProbe||!this.active(tab)||this.host.group()!==group||tab.scrapeEpoch!==epoch||this.context(tab)?.href!==url.href||this.collection!==c||this.job||tab.busy||automatic&&!this.origins.has(url.origin))return false;
     }
     // Finish the active observation window (or take one final window) before
     // the compact snapshot. A send racing a scan must not lose its last images.
