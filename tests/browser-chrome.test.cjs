@@ -13,7 +13,7 @@ const {parseBookmarks}=require(path.join(root,'bookmarks.cjs'));
 const {raster,cachedIcon}=require(path.join(root,'favicon.cjs'));
 
 function fixture(){
-  let url='https://news.example/article',answer,handler,status=201;
+  let url='https://news.example/article',answer,handler,status=201,reachable=true;
   const posted=[],group={live:true,route:'socks5://localhost:1080'};
   const tab={scrapeEpoch:1,contents:{isDestroyed:()=>false,getURL:()=>url,
     async executeJavaScriptInIsolatedWorld(id,scripts){
@@ -22,8 +22,8 @@ function fixture(){
       return answer||{documentURL:url,payload:{url,html_content:'<p>A</p>',text_content:'A',image_urls:[],video_urls:[]}};
     }}};
   let current=tab;
-  const scraper=new Scraper({current:()=>current,group:()=>group,send(){}},{reset(){},post:async(body,g,signal)=>{assert.equal(g,group);assert.equal(signal.aborted,false);posted.push(JSON.parse(body));return status;}});
-  return {tab,group,scraper,posted,setURL(v){url=v;},setAnswer(v){answer=v;},setHandler(v){handler=v;},select(v){current=v;},setStatus(v){status=v;}};
+  const scraper=new Scraper({current:()=>current,group:()=>group,send(){}},{reset(){},probe:async g=>{assert.equal(g,group);return reachable;},available:g=>g===group&&reachable,post:async(body,g,signal)=>{assert.equal(g,group);assert.equal(signal.aborted,false);posted.push(JSON.parse(body));return status;}});
+  return {tab,group,scraper,posted,setURL(v){url=v;},setAnswer(v){answer=v;},setHandler(v){handler=v;},select(v){current=v;},setStatus(v){status=v;},setReachable(v){reachable=v;}};
 }
 
 test('menubar has the eight reference labels and every supported locale has complete toolbar text',()=>{
@@ -50,6 +50,13 @@ test('native TMP menu discloses receiver and cleartext before sending and ignore
   assert.equal(coords.x,0);assert.equal(coords.y,82);
   const auto=template.find(x=>x.type==='checkbox');assert.equal(auto.checked,false);assert.match(auto.label,/news\.example/);
   assert.equal(template.some(x=>x.label==='Kompakt senden'),false);
+  f.setReachable(false);
+  assert.equal(module.exports.showMenu('scraper',{},host),true);
+  assert.ok(!template.some(x=>x.label===ENDPOINT||x.label?.includes('Unverschlüsseltes HTTP')||x.label==='Seite jetzt senden …'||x.label?.startsWith('Kompakt-Automodus')));
+  assert.ok(template.some(x=>x.label==='Eigene Suchmaschine öffnen'));
+  assert.ok(template.some(x=>x.label==='Seite lokal indexieren …'));
+  f.setReachable(true);
+  assert.equal(module.exports.showMenu('scraper',{},host),true);
   f.tab.scrapeEpoch++;template.find(x=>x.label==='Seite jetzt senden …').click();assert.equal(f.scraper.job,null);
   // The menu is intentionally evaluated in an isolated VM without a
   // global process object. The trusted host supplies the OS explicitly.
@@ -102,23 +109,40 @@ test('navigation, tab switch or reset during collection drops collected page dat
   for(const change of [f=>{f.tab.scrapeEpoch++;},f=>f.select(null),f=>f.scraper.reset(),f=>f.setURL('https://news.example/else')]){
     const f=fixture();let finish;
     f.setHandler(()=>new Promise(r=>{finish=r;}));
-    const job=f.scraper.send(f.tab);change(f);
+    const job=f.scraper.send(f.tab);
+    // Wait until the capability probe completes and the DOM capture is pending.
+    await new Promise(setImmediate);assert.equal(typeof finish,'function');change(f);
     finish({documentURL:'https://news.example/article',payload:{url:'https://news.example/article',html_content:'x',text_content:'x',image_urls:[],video_urls:[]}});
     assert.equal(await job,false);assert.equal(f.posted.length,0);
   }
 });
 
-test('transport admits only one POST target, uses the chosen proxy and omits credentials, cache and redirects',async()=>{
+test('a pending indexer probe cannot authorize capture after navigation or reset',async()=>{
+  for(const change of [f=>{f.tab.scrapeEpoch++;},f=>f.select(null),f=>f.scraper.reset(),f=>f.setURL('https://news.example/else')]){
+    const f=fixture();let complete,captures=0;
+    f.scraper.transport.probe=()=>new Promise(resolve=>{complete=resolve;});
+    f.setHandler(()=>{captures++;throw Error('capture must not start');});
+    const job=f.scraper.send(f.tab);
+    assert.equal(typeof complete,'function');
+    change(f);complete(true);
+    assert.equal(await job,false);
+    assert.equal(captures,0);assert.equal(f.posted.length,0);
+  }
+});
+
+test('transport admits only OPTIONS and POST on one target, uses the chosen proxy and omits credentials, cache and redirects',async()=>{
   const seen=[],permissions={},s={webRequest:{onBeforeRequest(_urls,fn){s.filter=fn;}},
-    async setProxy(p){seen.push(p);},async fetch(url,options){seen.push({url,options});return {status:204,body:null};},
+    async setProxy(p){seen.push(p);},async fetch(url,options){seen.push({url,options});return {status:204,url,redirected:false,headers:new Headers({allow:'OPTIONS, POST'}),body:null};},
     on(){},setSpellCheckerEnabled(){},setSpellCheckerLanguages(){},async closeAllConnections(){}};
   for(const k of ['PermissionCheck','PermissionRequest','DisplayMediaRequest','DevicePermission'])s['set'+k+'Handler']=fn=>{permissions[k]=fn;};
   const service=makeTransport({fromPartition(name,options){assert.ok(!name.startsWith('persist:'));assert.equal(options.cache,false);return s;}});
   const group={live:true,route:'socks5://localhost:1080'};
   assert.equal(await service.post('{}',group,new AbortController().signal),204);
   assert.equal(seen[0].proxyRules,group.route);assert.equal(seen[1].url,ENDPOINT);
-  assert.deepEqual([seen[1].options.method,seen[1].options.credentials,seen[1].options.redirect,seen[1].options.cache,seen[1].options.referrerPolicy],['POST','omit','error','no-store','no-referrer']);
-  for(const [method,url,allowed] of [['POST',ENDPOINT,true],['GET',ENDPOINT,false],['POST',ENDPOINT+'/other',false]])
+  assert.equal(seen.length,3);assert.equal(seen[2].url,ENDPOINT);
+  assert.deepEqual(seen.slice(1).map(({options:o})=>[o.method,o.credentials,o.redirect,o.cache,o.referrerPolicy]),[['OPTIONS','omit','error','no-store','no-referrer'],['POST','omit','error','no-store','no-referrer']]);
+  assert.equal(seen[1].options.body,undefined);assert.equal(seen[2].options.body,'{}');
+  for(const [method,url,allowed] of [['OPTIONS',ENDPOINT,true],['POST',ENDPOINT,true],['GET',ENDPOINT,false],['POST',ENDPOINT+'/other',false],['OPTIONS',ENDPOINT+'/other',false]])
     s.filter({method,url},result=>assert.equal(result.cancel,!allowed));
   assert.equal(permissions.PermissionCheck(),false);service.reset();
 });
