@@ -130,21 +130,28 @@ test('a pending indexer probe cannot authorize capture after navigation or reset
   }
 });
 
-test('transport admits only OPTIONS and POST on one target, uses the chosen proxy and omits credentials, cache and redirects',async()=>{
-  const seen=[],permissions={},s={webRequest:{onBeforeRequest(_urls,fn){s.filter=fn;}},
-    async setProxy(p){seen.push(p);},async fetch(url,options){seen.push({url,options});return {status:204,url,redirected:false,headers:new Headers({allow:'OPTIONS, POST'}),body:null};},
-    on(){},setSpellCheckerEnabled(){},setSpellCheckerLanguages(){},async closeAllConnections(){}};
-  for(const k of ['PermissionCheck','PermissionRequest','DisplayMediaRequest','DevicePermission'])s['set'+k+'Handler']=fn=>{permissions[k]=fn;};
-  const service=makeTransport({fromPartition(name,options){assert.ok(!name.startsWith('persist:'));assert.equal(options.cache,false);return s;}});
+test('internal indexer uses a fixed endpoint, no browser proxy, and no credentials or redirects',async()=>{
+  const seen=[],bodies=[],target=new URL(ENDPOINT);
+  const {EventEmitter}=require('node:events');
+  const service=makeTransport({sendRequest(options,callback){
+    seen.push(options);
+    const req=new EventEmitter();
+    req.end=body=>{bodies.push(body);callback({statusCode:204,socket:{remoteAddress:'192.168.1.20'},headers:{allow:'OPTIONS, POST'},destroy(){}});};
+    return req;
+  }});
   const group={live:true,route:'socks5://localhost:1080'};
-  assert.equal(await service.post('{}',group,new AbortController().signal),204);
-  assert.equal(seen[0].proxyRules,group.route);assert.equal(seen[1].url,ENDPOINT);
-  assert.equal(seen.length,3);assert.equal(seen[2].url,ENDPOINT);
-  assert.deepEqual(seen.slice(1).map(({options:o})=>[o.method,o.credentials,o.redirect,o.cache,o.referrerPolicy]),[['OPTIONS','omit','error','no-store','no-referrer'],['POST','omit','error','no-store','no-referrer']]);
-  assert.equal(seen[1].options.body,undefined);assert.equal(seen[2].options.body,'{}');
-  for(const [method,url,allowed] of [['OPTIONS',ENDPOINT,true],['POST',ENDPOINT,true],['GET',ENDPOINT,false],['POST',ENDPOINT+'/other',false],['OPTIONS',ENDPOINT+'/other',false]])
-    s.filter({method,url},result=>assert.equal(result.cancel,!allowed));
-  assert.equal(permissions.PermissionCheck(),false);service.reset();
+  try{
+    assert.equal(await service.post('{}',group,new AbortController().signal),204);
+    assert.deepEqual(seen.map(o=>o.method),['OPTIONS','POST']);
+    assert.deepEqual(bodies,[undefined,'{}']);
+    assert.equal(seen[0].hostname,target.hostname);assert.equal(seen[1].hostname,'192.168.1.20');
+    for(const o of seen){
+      assert.equal(o.port,Number(target.port));assert.equal(o.path,target.pathname);assert.equal(o.headers.Host,target.host);
+      assert.equal(o.headers.Cookie,undefined);assert.equal(o.headers.Referer,undefined);assert.equal(o.headers.Authorization,undefined);assert.equal(o.headers['Proxy-Authorization'],undefined);
+      assert.equal(o.headers['Cache-Control'],'no-store');
+      assert.equal(o.agent.options.keepAlive,false);assert.deepEqual(o.agent.options.proxyEnv,{});
+    }
+  }finally{service.reset();}
 });
 
 test('collection skips password documents and private UI before reading DOM contents',()=>{
