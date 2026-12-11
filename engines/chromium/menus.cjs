@@ -14,6 +14,7 @@ function showMenu(id,pos,h){
   const key=(label,keys)=>label+' ('+keys+')',modKey=(label,k)=>key(label,mod+'+'+k);
   const focusAddress=()=>{win.webContents.focus();win.webContents.send('address-focus');};
   const bm=h.bookmarks,sc=scraper.summary();
+  const visibleResult=sc.destination==='local'||sc.serverAvailable||sc.collecting;
   const popup=()=>h.run('menu.scraper');
   const imp=()=>win.webContents.send('bookmark-import');
   const star=()=>win.webContents.send('bookmark-action');
@@ -48,7 +49,7 @@ function showMenu(id,pos,h){
       const result=await dialog.showMessageBox(win,{type:'warning',title:'TMP Scraper Sender',message:de?'Visuelle Kopie dieser Seite übertragen?':'Send a visual copy of this page?',detail:de?'Nur öffentliche Seiten ohne persönliche oder vertrauliche Inhalte senden. Layout, sichtbare Texte und geladene Bilder (soweit verfügbar; bei Größenlimit kompakte Kopie) werden an '+ENDPOINT+' über unverschlüsseltes HTTP übertragen. Die Kopie enthält keine aktiven Skripte.':'Only send public pages without personal or confidential content. Layout, visible text and loaded images (where available; compact copy on size limit) are sent to '+ENDPOINT+' over unencrypted HTTP. The copy contains no active scripts.',buttons:de?['Abbrechen','Kopie senden']:['Cancel','Send copy'],defaultId:0,cancelId:0});
       if(result.response===1&&current()&&tab.scrapeEpoch===h.epoch)void manualSend(false);
     },sc.available&&!sc.busy&&!tab?.busy&&!sc.collecting),
-    {label:(de?'Kompakt-Automodus für ':'Compact auto-send for ')+(sc.origin||'…'),type:'checkbox',checked:sc.auto,enabled:sc.available&&!sc.collecting,click:entry=>{if(current())scraper.auto(tab,sc.origin,entry.checked);}}]:[];
+    {label:(de?'Kompakt-Automodus für ':'Compact auto-send for ')+(sc.origin||'…'),type:'checkbox',checked:sc.auto,enabled:sc.available&&!sc.collecting,click:async entry=>{if(!current())return;if(!entry.checked){scraper.auto(tab,sc.origin,false);return;}const decision=await dialog.showMessageBox(win,{type:'warning',title:de?'Interner TMP-Indexer':'Internal TMP indexer',message:de?'Interne automatische Übertragung aktivieren?':'Enable internal automatic transfer?',detail:de?'Besuchte öffentliche Seiten dieser Origin werden bis zum Identitätswechsel in kompakter Form über unverschlüsseltes HTTP an den internen Indexer gesendet. Keine vertraulichen Inhalte erfassen.':'Visited public pages on this origin are sent in compact form over unencrypted HTTP to the internal indexer until identity rotation. Do not capture confidential content.',buttons:de?['Abbrechen','Aktivieren']:['Cancel','Enable'],defaultId:0,cancelId:0});if(decision.response===1&&current()&&tab.scrapeEpoch===h.epoch&&await scraper.checkServer()&&current()&&tab.scrapeEpoch===h.epoch)scraper.auto(tab,sc.origin,true);}}]:[];
   scr.unshift({label:de?'Webseitenarchiv':'Web archive',enabled:false},item(de?'Eigene Suchmaschine öffnen':'Open personal search',()=>h.run('tool.open','search')),sep);
   const localSave=async collected=>{
     if(!current()||tab.scrapeEpoch!==h.epoch)return;
@@ -93,14 +94,14 @@ function showMenu(id,pos,h){
     },sc.collectionReady));
     scr.push(item(de?'Sammlung verwerfen':'Discard collection',()=>{if(current())scraper.discardCollection(tab);},!sc.busy));
   }
-  if((sc.destination==='local'||sc.serverAvailable||sc.collecting)&&sc.message&&l[sc.message])scr.push(sep,{label:(sc.detail?reason(sc):l[sc.message])+(sc.http?' ('+sc.http+')':''),enabled:false});
-  if(sc.payloadBytes)scr.push({label:(de?'Archivgröße: ':'Archive size: ')+(sc.payloadBytes/1048576).toFixed(2)+' MiB',enabled:false});
-  if(sc.busy&&sc.stage)scr.push({label:(de?'Phase: ':'Phase: ')+({scan:de?'Bilder erfassen':'Scan images',snapshot:de?'Offline-Kopie erstellen':'Create offline copy',layout:de?'Profilraster aufbauen':'Build profile grid',serialize:de?'Archiv vorbereiten':'Prepare archive',upload:de?'Übertragen':'Upload',index:de?'Lokal indexieren':'Index locally'}[sc.stage]||sc.stage),enabled:false});
-  if(sc.message==='sent')scr.push({label:(sc.destination==='local'?(de?'Bild-URLs lokal indexiert: ':'Image URLs indexed locally: '):(de?'Bild-URLs gesendet: ':'Image URLs sent: '))+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
+  if(visibleResult&&sc.message&&l[sc.message])scr.push(sep,{label:(sc.detail?reason(sc):l[sc.message])+(sc.http?' ('+sc.http+')':''),enabled:false});
+  if(visibleResult&&sc.payloadBytes)scr.push({label:(de?'Archivgröße: ':'Archive size: ')+(sc.payloadBytes/1048576).toFixed(2)+' MiB',enabled:false});
+  if(visibleResult&&sc.busy&&sc.stage)scr.push({label:(de?'Phase: ':'Phase: ')+({scan:de?'Bilder erfassen':'Scan images',snapshot:de?'Offline-Kopie erstellen':'Create offline copy',layout:de?'Profilraster aufbauen':'Build profile grid',serialize:de?'Archiv vorbereiten':'Prepare archive',upload:de?'Übertragen':'Upload',index:de?'Lokal indexieren':'Index locally'}[sc.stage]||sc.stage),enabled:false});
+  if(visibleResult&&sc.message==='sent')scr.push({label:(sc.destination==='local'?(de?'Bild-URLs lokal indexiert: ':'Image URLs indexed locally: '):(de?'Bild-URLs gesendet: ':'Image URLs sent: '))+sc.images+(sc.limited?(de?' (Limit erreicht)':' (limit reached)'):''),enabled:false});
   if(sc.serverAvailable&&sc.http===413)scr.push({label:de?'Server lehnt die Archivgröße ab (HTTP 413) – Kopie lokal speichern':'Server rejects archive size (HTTP 413) – save copy locally',enabled:false});
-  if(sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
-  if(sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Profilraster: ':'Profile grid: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
-  if(sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
+  if(visibleResult&&sc.message==='sent'&&sc.snapshotFallback)scr.push({label:de?'Visuelle Kopie zu groß – kompakte Kopie gesendet':'Visual copy too large – compact copy sent',enabled:false});
+  if(visibleResult&&sc.message==='sent'&&(sc.archiveEmbedded||sc.archiveMissing))scr.push({label:(de?'Profilraster: ':'Profile grid: ')+sc.archiveEmbedded+'/'+(sc.archiveEmbedded+sc.archiveMissing)+(de?' eingebettet · Nicht verfügbar: ':' embedded · Unavailable: ')+sc.archiveMissing,enabled:false});
+  if(visibleResult&&sc.message==='sent'&&sc.visual)scr.push({label:(de?'Eingebettete Bilder: ':'Embedded images: ')+sc.embedded+(de?' · Nicht verfügbar: ':' · Unavailable: ')+sc.missing,enabled:false});
   if(scraper.exportHTML(tab))scr.push(item(de?'Erstellte HTML-Kopie lokal speichern …':'Save generated HTML copy locally …',async()=>{
     if(!current()||tab.scrapeEpoch!==h.epoch)return;
     const html=scraper.exportHTML(tab);if(!html)return;
