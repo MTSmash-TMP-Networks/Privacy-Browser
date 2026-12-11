@@ -38,7 +38,7 @@ function drivers(grp){
 }
 async function cookieCommand(wc,method,params){
   let timer;
-  try{return await Promise.race([wc.debugger.sendCommand(method,params),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('session-unavailable')),4000);})]);}
+  try{return await Promise.race([(params===undefined?wc.debugger.sendCommand(method):wc.debugger.sendCommand(method,params)),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('session-unavailable')),4000);})]);}
   finally{clearTimeout(timer);}
 }
 async function readCookies(grp){
@@ -60,19 +60,19 @@ class SiteSessions{
   enabled(){return this.profile.unlocked&&this.profile.read().rememberSessions!==false;}
   stop(){clearTimeout(this.timer);this.timer=null;this.active=null;this.restoreFailed=null;}
   async restore(grp){
-    this.stop();if(!this.profile.unlocked)return;this.profile.applyWebsiteSessionDiscard();if(!grp||!this.enabled())return;
+    this.stop();await this.pending;if(!this.profile.unlocked)return;this.profile.applyWebsiteSessionDiscard();if(!grp||!this.enabled())return;
     this.restoreFailed=grp;
     if(!drivers(grp).length)throw Error('session-unavailable');
     const d=this.profile.read().websiteSessions;
     if(d&&Array.isArray(d.hosts)&&Array.isArray(d.cookies)){
       const hosts=new Set(d.hosts.filter(h=>hostOf(h)===h).slice(0,2000));
-      let failures=0;
       for(const c of d.cookies.slice(0,MAX)){
         const param=cookieParam(c,hosts,grp.unsafeHosts);if(!param)continue;
-        try{const wc=drivers(grp)[0];if(!wc)throw Error('session-unavailable');const result=await cookieCommand(wc,'Network.setCookie',param);if(result?.success===false)failures++;}catch{failures++;}
+        const wc=drivers(grp)[0];if(!wc)throw Error('session-unavailable');
+        const result=await cookieCommand(wc,'Network.setCookie',param);
+        if(result?.success===false)throw Error('session-unavailable');
       }
       for(const h of hosts)grp.trustedHosts.add(h);
-      if(failures)throw Error('session-unavailable');
     }
     this.restoreFailed=null;this.active=grp;
   }
