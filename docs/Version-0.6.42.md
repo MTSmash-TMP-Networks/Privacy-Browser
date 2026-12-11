@@ -1,0 +1,9 @@
+# Privacy Browser 0.6.42 (Entwicklung)
+
+## Interner Indexer: lokale Namensauflösung und direkte Verbindung
+
+Der TMP-Indexer verwendet jetzt ausschließlich die Namensauflösung des Betriebssystems (`dns.lookup`/getaddrinfo) und eine direkte HTTP-Verbindung mit einem eigenen Agent ohne Proxy-Konfiguration. Damit können lokale DNS-Server, Split-DNS (auch über ein VPN) und die Hosts-Datei berücksichtigt werden. Der eingestellte Browser-SOCKS5-Ausgang, der System-HTTP-Proxy und externe Browser-DNS-Dienste werden für diesen festen Endpunkt nicht verwendet. Andere Browseranfragen und Proxy-Regeln bleiben unverändert.
+
+Wie zuvor wird nur beim Öffnen des Archivmenüs oder vor ausdrücklich autorisierter Übertragung der fest konfigurierte Indexierungs-Endpunkt per OPTIONS ohne Nutzdaten geprüft. Die Antwort muss erfolgreich sein und POST erlauben. Die Prüfung ist auf 1,8 Sekunden begrenzt. Bei einem Fehler bleiben interne Funktionen verborgen; lokale Indexierung und Suche sind unabhängig. Der POST verwendet die tatsächlich erreichte IP des unmittelbar vorausgehenden Tests, bei unverändertem Host-Header und Pfad. Weiterleitungen werden nicht befolgt. Keine Cookies, Referrer, Proxy-Authentifizierung oder Zugangsdaten werden automatisch übertragen. Der Dienst bleibt unverschlüsseltes HTTP und darf nur in vertrauenswürdigen Netzen verwendet werden.
+
+Das Betriebssystem entscheidet weiterhin über DNS-Server und IP-Routing; die Änderung ist keine Garantie für eine private IP-Adresse und ersetzt keine Zugriffskontrolle auf dem Server. Wenn die lokale Auflösung fehlschlägt oder der Dienst OPTIONS nicht korrekt beantwortet, bleibt die Anbindung verborgen. Die neuen Tests verwenden einen echten lokalen HTTP-Server und eine simulierte lokale DNS-Antwort, einen unerreichbaren Browser-Proxy, negative Antwortfälle und Zeitüberschreitung. Native CI und die Prüfung am realen internen Dienst stehen noch aus.
