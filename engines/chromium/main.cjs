@@ -70,7 +70,7 @@ const {publishURL}=require('./integrations/tmp-scraper/local-index.cjs');
 const localSearch=new LocalSearch(path.join(path.dirname(profileDirectory),'Search'));
 const {OfflineViewer}=require('./integrations/tmp-scraper/offline-viewer.cjs');
 const offlineViewer=new OfflineViewer();
-const scraper=new Scraper({current,group:()=>group,send,local:localSearch},makeTransport(session));
+const scraper=new Scraper({current,group:()=>group,send,local:localSearch},makeTransport());
 const seals={sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,
   webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,devTools:false,spellcheck:false,navigateOnDragDrop:false,safeDialogs:true};
 let win,aboutWindow=null,group=null,selected=null,panel=false,timer=null,rotating=false,serial=Promise.resolve();
