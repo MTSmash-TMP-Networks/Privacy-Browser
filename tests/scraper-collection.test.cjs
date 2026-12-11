@@ -100,6 +100,8 @@ test('send waits for last active scan and preserves its images',async t=>{
   await new Promise(r=>setImmediate(r));
   const scan=scraper.captureCollection(tab);
   const sending=scraper.send(tab,false,false,true);
+  // Allow the capability probe to finish while the final image scan is still pending.
+  await new Promise(r=>setImmediate(r));
   assert.equal(sent.length,0);assert.equal(scraper.summary().collectionReady,false);
   finish(row(home,[image(2)]));
   assert.equal(await scan,true);
