@@ -96,7 +96,7 @@ class Scraper {
   startCollection(tab){
     const url=this.context(tab),group=this.host.group();
     if(!url||tab.busy||this.job||this.collection)return false;
-    this.cancel();this.origins.delete(url.origin);this.localOrigins.delete(url.origin);
+    this.cancel();this.destination='local';this.origins.delete(url.origin);this.localOrigins.delete(url.origin);
     const c=new ImageCollection(tab,group,url);
     c.responseIndex=new ResponseIndex(tab.contents.debugger);
     this.collection=c;
