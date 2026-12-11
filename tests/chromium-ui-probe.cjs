@@ -2,6 +2,8 @@
 'use strict';
 const {app,BrowserWindow,webContents,clipboard}=require('electron');
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
+// Native QA must never use the operator's installed vault or local search DB.
+const qaData=path.join(__dirname,'qa-app-data');fs.mkdirSync(qaData,{recursive:true,mode:0o700});app.setPath('appData',qaData);
 const url=FIXTURE_URL, sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const log=path.join(__dirname,'qa-probe.log');
 function report(...args){try{fs.appendFileSync(log,args.map(x=>x instanceof Error?x.stack||x.message:String(x)).join(' ')+'\n','utf8');}catch{}}

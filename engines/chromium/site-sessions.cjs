@@ -33,26 +33,48 @@ function snapshot(cookies,hosts,blocked,now=Date.now()/1000){
   return {hosts:[...hosts].filter(h=>rows.some(c=>matches(c.domain,h))),cookies:rows};
 }
 function trustedHost(raw){const u=webURL(raw);return u?.protocol==='https:'?u.hostname:null;}
-function driver(grp){return [...grp?.tabs.values()||[]].map(t=>t.contents).find(w=>!w.isDestroyed()&&w.debugger?.isAttached());}
+function drivers(grp){
+  return [...grp?.tabs.values()||[]].filter(t=>!t.closing&&!t.setupFailed).map(t=>t.contents).filter(w=>!w.isDestroyed()&&w.debugger?.isAttached());
+}
+async function cookieCommand(wc,method,params){
+  let timer;
+  try{return await Promise.race([(params===undefined?wc.debugger.sendCommand(method):wc.debugger.sendCommand(method,params)),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('session-unavailable')),4000);})]);}
+  finally{clearTimeout(timer);}
+}
+async function readCookies(grp){
+  // A tab may disappear during native window teardown. The cookie jar is
+  // shared by the group's session; another protected tab can read it.
+  // Never substitute Electron cookies.get(), which does not preserve the
+  // partition/source metadata needed by the first-party snapshot policy.
+  const tried=new Set();
+  for(let n=0;n<3;n++){
+    const available=drivers(grp),wc=available.find(w=>!tried.has(w))||available[0];
+    if(!wc)break;
+    tried.add(wc);
+    try{const data=await cookieCommand(wc,'Network.getAllCookies');if(Array.isArray(data?.cookies))return data.cookies;}catch{}
+  }
+  throw Error('session-unavailable');
+}
 class SiteSessions{
-  constructor(profile,onError=()=>{}){this.profile=profile;this.onError=onError;this.timer=null;this.pending=Promise.resolve();this.active=null;}
+  constructor(profile,onError=()=>{}){this.profile=profile;this.onError=onError;this.timer=null;this.pending=Promise.resolve();this.active=null;this.restoreFailed=null;}
   enabled(){return this.profile.unlocked&&this.profile.read().rememberSessions!==false;}
-  stop(){clearTimeout(this.timer);this.timer=null;this.active=null;}
+  stop(){clearTimeout(this.timer);this.timer=null;this.active=null;this.restoreFailed=null;}
   async restore(grp){
-    this.stop();if(!this.profile.unlocked)return;this.profile.applyWebsiteSessionDiscard();if(!grp||!this.enabled())return;
-    const wc=driver(grp);if(!wc)throw Error('session-unavailable');
+    this.stop();await this.pending;if(!this.profile.unlocked)return;this.profile.applyWebsiteSessionDiscard();if(!grp||!this.enabled())return;
+    this.restoreFailed=grp;
+    if(!drivers(grp).length)throw Error('session-unavailable');
     const d=this.profile.read().websiteSessions;
     if(d&&Array.isArray(d.hosts)&&Array.isArray(d.cookies)){
       const hosts=new Set(d.hosts.filter(h=>hostOf(h)===h).slice(0,2000));
-      let failures=0;
       for(const c of d.cookies.slice(0,MAX)){
         const param=cookieParam(c,hosts,grp.unsafeHosts);if(!param)continue;
-        try{const result=await wc.debugger.sendCommand('Network.setCookie',param);if(result?.success===false)failures++;}catch{failures++;}
+        const wc=drivers(grp)[0];if(!wc)throw Error('session-unavailable');
+        const result=await cookieCommand(wc,'Network.setCookie',param);
+        if(result?.success===false)throw Error('session-unavailable');
       }
       for(const h of hosts)grp.trustedHosts.add(h);
-      if(failures){this.active=grp;throw Error('session-unavailable');}
     }
-    this.active=grp;
+    this.restoreFailed=null;this.active=grp;
   }
   schedule(grp){
     if(this.active!==grp||this.timer)return;
@@ -61,11 +83,9 @@ class SiteSessions{
   save(grp){
     const run=async()=>{
       if(!grp||this.active!==grp||!this.enabled())return;
-      const wc=driver(grp);if(!wc)throw Error('session-unavailable');
-      const data=await wc.debugger.sendCommand('Network.getAllCookies');
-      if(!Array.isArray(data.cookies))throw Error('session-unavailable');
+      const cookies=await readCookies(grp);
       if(this.active!==grp||!this.enabled())return;
-      const value=snapshot(data.cookies,grp.trustedHosts,grp.unsafeHosts);
+      const value=snapshot(cookies,grp.trustedHosts,grp.unsafeHosts);
       this.profile.change(d=>{if(d.rememberSessions!==false)d.websiteSessions=value;});
     };
     const result=this.pending.then(run);this.pending=result.catch(()=>{});return result;
@@ -73,12 +93,12 @@ class SiteSessions{
   async finish(grp,{forget=false}={}){
     clearTimeout(this.timer);this.timer=null;
     if(forget){this.stop();await this.pending;this.profile.forgetWebsiteSessions();}
-    else {try{await this.save(grp);}finally{this.stop();await this.pending;}}
+    else {try{if(grp&&this.restoreFailed===grp&&this.enabled())throw Error('session-unavailable');await this.save(grp);}finally{this.stop();await this.pending;}}
   }
   async option(grp,enabled){
     if(!this.profile.unlocked)throw Error('locked');
     if(!enabled){this.stop();await this.pending;this.profile.change(d=>{d.rememberSessions=false;delete d.websiteSessions;});}
-    else {this.profile.change(d=>{d.rememberSessions=true;});this.active=grp;await this.save(grp);}
+    else {this.profile.change(d=>{d.rememberSessions=true;});if(this.restoreFailed===grp){await this.restore(grp);return;}this.active=grp;await this.save(grp);}
   }
 }
 module.exports={SiteSessions,cookieParam,snapshot,hostOf,matches,trustedHost};

@@ -74,13 +74,14 @@ const scraper=new Scraper({current,group:()=>group,send,local:localSearch},makeT
 const seals={sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,
   webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,devTools:false,spellcheck:false,navigateOnDragDrop:false,safeDialogs:true};
 let win,aboutWindow=null,group=null,selected=null,panel=false,timer=null,rotating=false,serial=Promise.resolve();
+let shuttingDown=false,shutdownComplete=false;
 let linkReady=false;const pendingLinks=externalLinks(process.argv.slice(1));
 // macOS can deliver a URL before ready. The installed native launcher also
 // forwards its initial Apple Event URLs as ordinary validated arguments.
 app.on('open-url',(event,raw)=>{
   event.preventDefault();const url=webURL(raw)?.href;if(!url)return;
   if(!linkReady){if(pendingLinks.length<16&&!pendingLinks.includes(url))pendingLinks.push(url);return;}
-  if(group?.live&&win&&!win.isDestroyed())void enqueue(async()=>{if(!group?.live)return false;const ok=await makeTab(url);if(ok){win.show();win.focus();}return ok;});
+  if(!shuttingDown&&group?.live&&win&&!win.isDestroyed())void enqueue(async()=>{if(!group?.live)return false;const ok=await makeTab(url);if(ok){win.show();win.focus();}return ok;});
 });
 function enqueue(fn) {const result=serial.then(fn); serial=result.catch(()=>{});return result;}
 function current(){const t=group?.tabs.get(selected);return t&&!t.detached?t:undefined;}
@@ -296,7 +297,7 @@ function detach(t){
   if(t.detached)disposeDetached(t.detached);else if(win&&!win.isDestroyed())win.contentView.removeChildView(t.view);
   if(!t.contents.isDestroyed())t.contents.close({waitForBeforeUnload:false});
 }
-function armRotation(){clearTimeout(timer);if(source.minutes)timer=setTimeout(()=>void enqueue(()=>reset()),source.minutes*60000);}
+function armRotation(){clearTimeout(timer);if(!shuttingDown&&source.minutes)timer=setTimeout(()=>void enqueue(()=>reset()),source.minutes*60000);}
 async function reset(preserve=false){
   if(rotating)return false;rotating=true;offlineViewer.close();pageFind.close();for(const e of detachedWindows.values()){e.find.close();e.window.hide();}scraper.reset();whois.reset();const previous=group;group=null;selected=null;panel=false;send();
   try{
@@ -545,6 +546,7 @@ function go(t,url,directChoice=false){
   return true;
 }
 async function command(action,arg){
+  if(shuttingDown)return false;
   const t=current(), wc=t?.contents, hist=wc?.navigationHistory;
   if(action==='tool.list'&&arg==='search'||typeof action==='string'&&action.startsWith('tool.search.')){
     if(tools.section!=='search'||!panel)return {ok:false,error:'unavailable'};
@@ -775,12 +777,39 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
   });
   toolbarKeys(win.webContents);win.on('resize',layout);
   win.on('blur',()=>releasePointerLock(current()));
-  let closing=false;
+  // On macOS Cmd+Q/application termination starts before individual window
+  // close events. Hold that entire native shutdown until the vault commit
+  // completes. Repeated close/quit requests must not bypass the barrier.
+  const beginShutdown=()=>{
+    if(shuttingDown)return;
+    shuttingDown=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();offlineViewer.close();
+    void enqueue(async()=>{
+      const old=group;if(old)old.live=false;
+      let ready=false;
+      try{await tools.rotate(old,{forget:false});ready=!tools.sessionError;}
+      catch{console.error('Privacy Browser: session shutdown failed');}
+      try{
+        group=null;if(old)for(const t of old.tabs.values())detach(t);
+        await localSearch.close();
+        if(ready)await updates.launchPending();
+        else{
+          const file=updates.pending?.file;updates.pending=null;
+          const de=language().code==='de';
+          console.error('Privacy Browser: website session checkpoint failed; previous encrypted snapshot retained');
+          if(!win.isDestroyed())await dialog.showMessageBox(win,{type:'warning',title:'Privacy Browser',
+            message:de?'Website-Anmeldungen konnten nicht vollständig gespeichert werden.':'Website sessions could not be fully saved.',
+            detail:(de?'Der zuletzt erfolgreich gespeicherte verschlüsselte Stand bleibt erhalten.':'The last successfully saved encrypted snapshot is retained.')+(file?(de?' Update abgebrochen.':' Update cancelled.'):'')});
+        }
+      }finally{shutdownComplete=true;app.quit();}
+    }).catch(()=>{console.error('Privacy Browser: shutdown cleanup failed');shutdownComplete=true;app.quit();});
+  };
+  app.on('before-quit',event=>{
+    if(shutdownComplete)return;
+    event.preventDefault();beginShutdown();
+  });
   win.on('close',event=>{
-    if(closing)return;
-    event.preventDefault();closing=true;clearTimeout(timer);pageFind.close();scraper.reset();updates.cancel();offlineViewer.close();void localSearch.close();
-    const old=group;if(old)old.live=false;
-    void enqueue(async()=>{let ready=false;try{await tools.rotate(old,{forget:false});ready=!tools.sessionError;}finally{group=null;if(old)for(const t of old.tabs.values())detach(t);if(ready)await updates.launchPending();else if(updates.pending){const file=updates.pending.file;updates.pending=null;await dialog.showMessageBox(win,{type:'warning',message:'Privacy Browser: Website-Anmeldungen konnten nicht gespeichert werden. Update abgebrochen.',detail:file});}win.close();}});
+    if(shutdownComplete)return;
+    event.preventDefault();beginShutdown();
   });
   ipcMain.on('login-candidate',(event,value)=>tools.candidate(event,value));
   ipcMain.on('login-observation',(event,value)=>tools.observation(event,value));
@@ -789,11 +818,13 @@ nativeTheme.on('updated',()=>{if(win&&!win.isDestroyed()&&process.platform!=='da
     const e=detachedWindows.get(event.sender.id);
     if(!e||e.window.isDestroyed()||event.sender!==e.window.webContents||event.senderFrame!==event.sender.mainFrame||event.senderFrame.url!==detachedURL)throw Error('Invalid detached sender');
     if(action==='snapshot')return detachedState(e);
+    if(shuttingDown)return false;
     return enqueue(()=>detachedCommand(e,action,arg));
   });
   ipcMain.handle('command',(event,action,arg)=>{
     if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||event.senderFrame.url!==uiURL)throw Error('Invalid sender');
     if(action==='snapshot')return state();
+    if(shuttingDown)return false;
     if(action==='address.suggest'){
       if(rotating||!group?.live||typeof arg!=='string'||arg.length>512)return {revision:tools.addressRevision,rows:[]};
       try{return {revision:tools.addressRevision,rows:tools.addressSuggestions(arg)};}catch{return {revision:tools.addressRevision,rows:[]};}
